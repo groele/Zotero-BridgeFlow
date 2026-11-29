@@ -246,7 +246,10 @@ export class ReaderMarginSession {
 			pageEl.setAttribute('data-zbf-margins', 'active');
 			return;
 		}
-		if (layer && this.editingKey && layer.querySelector('textarea.zbf-mc-editor')) return;
+		if (layer && this.editingKey && !pageItems.some((it) => it.key === this.editingKey)) {
+			if (layer.querySelector('textarea.zbf-mc-editor')) this.editingKey = null;
+		}
+		if (layer && this.editingKey && pageItems.some((it) => it.key === this.editingKey) && layer.querySelector('textarea.zbf-mc-editor')) return;
 
 		if (!layer) {
 			layer = doc.createElementNS(HTML_NS, 'div') as HTMLElement;

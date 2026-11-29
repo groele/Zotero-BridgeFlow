@@ -72,12 +72,18 @@ export function subscribeReaderPdfLifecycle(
  */
 export function getLiveReaderAnnotationKeys(reader: any): ReadonlySet<string> | null {
 	try {
-		const liveList = reader?._internalReader?._state?.annotations;
+		const internal = reader?._internalReader;
+		const liveList = internal?._annotationManager?._annotations
+			?? internal?._state?.annotations
+			?? internal?._view?._annotations
+			?? internal?._pdfView?._annotations;
 		if (!Array.isArray(liveList)) return null;
 		const keys = new Set<string>();
 		for (const entry of liveList) {
-			const k = String(entry?.id || entry?.key || '').trim().toUpperCase();
-			if (k) keys.add(k);
+			const idKey = String(entry?.id || '').trim().toUpperCase();
+			const rawKey = String(entry?.key || '').trim().toUpperCase();
+			if (idKey) keys.add(idKey);
+			if (rawKey) keys.add(rawKey);
 		}
 		return keys;
 	} catch {

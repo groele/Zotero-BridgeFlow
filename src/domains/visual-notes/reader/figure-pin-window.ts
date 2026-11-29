@@ -302,12 +302,12 @@ function parseAnnotationPageIndex(ann: any): number {
 	return Number.isFinite(labelNum) && labelNum > 0 ? Math.floor(labelNum) - 1 : 0;
 }
 
-export function pinAnnotationAsFloatingCard(
+export async function pinAnnotationAsFloatingCard(
 	doc: Document,
 	ann: any,
 	titleHint?: string,
 	manager: FigurePinManager = defaultPinManager,
-): boolean {
+): Promise<boolean> {
 	if (!doc || !ann) return false;
 	const zotero = (globalThis as any).Zotero;
 	const zh = Boolean(zotero?.locale?.startsWith?.('zh'));
@@ -318,10 +318,15 @@ export function pinAnnotationAsFloatingCard(
 	const commentText = String(ann.annotationComment || '').trim();
 
 	let imageUrl = '';
-	if (ann.annotationType === 'image' || typeof zotero?.Annotations?.getCacheImagePath === 'function') {
+	if ((ann.annotationType === 'image' || ann.annotationType === 'ink') && typeof zotero?.Annotations?.getCacheImagePath === 'function') {
 		try {
-			const cachePath = zotero?.Annotations?.getCacheImagePath?.(ann);
-			if (typeof cachePath === 'string' && cachePath.trim()) imageUrl = localPathToFileUrl(cachePath);
+			const cachePath = zotero.Annotations.getCacheImagePath(ann);
+			if (typeof cachePath === 'string' && cachePath.trim()) {
+				const exists = typeof zotero.Annotations.hasCacheImage === 'function'
+					? await zotero.Annotations.hasCacheImage(ann)
+					: (typeof (globalThis as any).IOUtils?.exists !== 'function' || await (globalThis as any).IOUtils.exists(cachePath));
+				if (exists) imageUrl = localPathToFileUrl(cachePath);
+			}
 		} catch { /* ignore */ }
 	}
 	if (!imageUrl && !quoteText && !commentText) return false;
@@ -331,7 +336,7 @@ export function pinAnnotationAsFloatingCard(
 	const attachmentID = Number(ann.parentItemID || ann.parentItem?.id || 0);
 	const onNavigate = () => {
 		const loc: Record<string, unknown> = { pageIndex };
-		if (annKey) loc.annotationKey = annKey;
+		if (annKey) loc.annotationID = annKey;
 		if (attachmentID > 0) {
 			const existing = getHostReaders().find((r) => Number(r?.itemID) === attachmentID && !r._isTabClosed);
 			if (existing && typeof existing.navigate === 'function') {

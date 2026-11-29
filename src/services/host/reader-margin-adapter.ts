@@ -190,7 +190,7 @@ export async function navigateToParsedAnnotationLink(
 
 	const locArg: Record<string, unknown> = {};
 	if (link.page && link.page > 0) locArg.pageIndex = link.page - 1;
-	if (link.annotationKey) locArg.annotationKey = link.annotationKey;
+	if (link.annotationKey) locArg.annotationID = link.annotationKey;
 
 	// 1. Same open PDF attachment
 	if (currentSurface && Number(targetItem.id) === currentSurface.attachmentID) {
@@ -286,7 +286,40 @@ export async function updateNativeAnnotation(
 export function selectAnnotationInReader(reader: any, annotationKey: string): void {
 	if (!reader || !annotationKey) return;
 	try {
-		reader.navigate?.({ annotationKey });
+		reader.navigate?.({ annotationID: annotationKey });
+	} catch { /* ignore */ }
+}
+
+/**
+ * Resolves Zotero Reader `createAnnotationContextMenu` `params.ids` entries,
+ * which are annotation item keys (e.g. "ABCD1234") in Zotero 10 or numeric itemIDs.
+ */
+export function resolveContextMenuAnnotationItem(rawId: unknown, reader?: any): any | null {
+	const zotero = (globalThis as any).Zotero;
+	if (!zotero?.Items) return null;
+	const rawStr = String(rawId ?? '').trim();
+	if (!rawStr) return null;
+	if (/^\d+$/.test(rawStr)) {
+		const byNum = zotero.Items.get?.(Number(rawStr));
+		if (byNum && !byNum.deleted) return byNum;
+	}
+	const parentAtt = Number(reader?.itemID) > 0 ? zotero.Items.get?.(Number(reader.itemID)) : null;
+	const libID = Number(parentAtt?.libraryID || zotero.Libraries?.userLibraryID || 1);
+	const byKey = zotero.Items.getByLibraryAndKey?.(libID, rawStr.toUpperCase());
+	if (byKey && !byKey.deleted) return byKey;
+	return null;
+}
+
+export function showHostToast(headline: string, message: string): void {
+	try {
+		const Zotero = (globalThis as any).Zotero;
+		if (typeof Zotero?.ProgressWindow === 'function') {
+			const pw = new Zotero.ProgressWindow({ closeOnClick: true });
+			pw.changeHeadline(headline);
+			pw.addDescription(message);
+			pw.show();
+			pw.startCloseTimer(4200);
+		}
 	} catch { /* ignore */ }
 }
 

@@ -90,6 +90,37 @@ test('formatEvidenceBadgeText formats zh/en semantic badges and related-only fal
 	assert.equal(formatCompactEvidenceBadgeText(relatedOnly), '🔗 1');
 });
 
+test('AnnotationLinkIndex.removeAnnotation purges both outgoing and orphan target edges', () => {
+	const index = new AnnotationLinkIndex();
+	index.reindexAnnotation({
+		annotationKey: 'SRCA0001',
+		attachmentKey: 'ATTA0001',
+		libraryID: 1,
+		pageLabel: '1',
+		color: '#2ea8e5',
+		comment: 'see [Supports · B](zotero://open-pdf/library/items/ATTB0001?page=2&annotation=TGTB0001)',
+	});
+	index.reindexAnnotation({
+		annotationKey: 'SRCC0001',
+		attachmentKey: 'ATTC0001',
+		libraryID: 1,
+		pageLabel: '3',
+		color: '#ff6666',
+		comment: 'also [Related · A](zotero://open-pdf/library/items/ATTA0001?page=1&annotation=SRCA0001)',
+	});
+
+	assert.equal(index.getOutgoing('SRCA0001').length, 1);
+	assert.equal(index.getBacklinks('TGTB0001').length, 1);
+	assert.equal(index.getBacklinks('SRCA0001').length, 1);
+
+	assert.equal(index.removeAnnotation('SRCA0001'), true);
+	assert.equal(index.getOutgoing('SRCA0001').length, 0);
+	assert.equal(index.getBacklinks('SRCA0001').length, 0);
+	assert.equal(index.getOutgoing('SRCC0001').length, 0);
+	assert.equal(index.getBacklinks('TGTB0001').length, 0);
+	assert.equal(index.removeAnnotation('missing'), false);
+});
+
 test('collectItemAnnotations populates normalized uppercase annotationKey', () => {
 	const fakeAttachment = {
 		id: 501,

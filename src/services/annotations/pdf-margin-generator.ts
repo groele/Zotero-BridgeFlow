@@ -78,36 +78,50 @@ export function widenPdfBytes(pdfBytes: Uint8Array, ratios: PdfMarginRatios): Wi
 
 	const startXrefMatch = text.match(/startxref\s+(\d+)\s+%%EOF\s*$/);
 	const prevXref = startXrefMatch ? Number(startXrefMatch[1]) : -1;
-	const rootMatch = text.match(/\/Root\s+(\d+\s+\d+\s+R)/);
-	const sizeMatch = text.match(/\/Size\s+(\d+)/);
+	const rootMatches = [...text.matchAll(/\/Root\s+(\d+\s+\d+\s+R)/g)];
+	const rootMatch = rootMatches.length ? rootMatches[rootMatches.length - 1] : null;
+	let maxObjNum = 0;
+	for (const sm of text.matchAll(/\/Size\s+(\d+)/g)) {
+		const candidate = Number(sm[1]) - 1;
+		if (candidate > maxObjNum) maxObjNum = candidate;
+	}
 
-	// Locate objects containing /MediaBox [x1 y1 x2 y2]
+	// Locate objects containing /MediaBox or /CropBox [x1 y1 x2 y2]
 	const objRe = /(\d+)\s+(\d+)\s+obj\b([\s\S]*?)endobj/g;
 	const boxRe = /\/(MediaBox|CropBox)\s*\[\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*\]/g;
 	const updatedObjects: Array<{ objNum: number; genNum: number; body: string }> = [];
-	let maxObjNum = sizeMatch ? Number(sizeMatch[1]) - 1 : 0;
 
+	const pageLike: Array<{ objNum: number; genNum: number; body: string }> = [];
+	const boxOnly: Array<{ objNum: number; genNum: number; body: string }> = [];
 	for (const m of text.matchAll(objRe)) {
 		const objNum = Number(m[1]);
 		const genNum = Number(m[2]);
 		if (objNum > maxObjNum) maxObjNum = objNum;
 		const body = m[3];
-		if (!/\/Type\s*\/Page\b|\/Type\s*\/Pages\b/.test(body) || !body.includes('/MediaBox')) continue;
-		if (/stream[\r\n]/.test(body)) continue;
-
+		if ((!body.includes('/MediaBox') && !body.includes('/CropBox')) || /stream[\r\n]/.test(body)) continue;
+		const entry = { objNum, genNum, body };
+		if (/\/Type\s*\/Page\b|\/Type\s*\/Pages\b|\/Contents\b|\/Parent\b/.test(body)) pageLike.push(entry);
+		else boxOnly.push(entry);
+	}
+	for (const entry of (pageLike.length ? pageLike : boxOnly)) {
 		let touched = false;
-		const nextBody = body.replace(boxRe, (_all, boxName, sx1, sy1, sx2, sy2) => {
+		const nextBody = entry.body.replace(boxRe, (_all, boxName, sx1, sy1, sx2, sy2) => {
 			touched = true;
 			const expanded = expandBoxValues([Number(sx1), Number(sy1), Number(sx2), Number(sy2)], ratios);
 			return `/${boxName} [${expanded.join(' ')}]`;
 		});
-		if (touched) {
-			updatedObjects.push({ objNum, genNum, body: nextBody });
-		}
+		if (touched) updatedObjects.push({ objNum: entry.objNum, genNum: entry.genNum, body: nextBody });
 	}
 
 	if (!updatedObjects.length) {
-		return { ok: false, pagesModified: 0, reason: 'No uncompressed /MediaBox page dictionary found (object-stream PDF)' };
+		const hasObjStm = /\/ObjStm\b|\/Type\s*\/XRef\b/.test(text);
+		return {
+			ok: false,
+			pagesModified: 0,
+			reason: hasObjStm
+				? 'This PDF uses compressed object streams (/ObjStm); please re-save or linearize without object streams before widening margins.'
+				: 'No uncompressed /MediaBox or /CropBox page dictionary found.',
+		};
 	}
 
 	let appendStr = '\n';

@@ -119,13 +119,16 @@ export function buildMarginCardElement(
 	if (ctx.editingKey === item.key) {
 		card.appendChild(buildInlineEditor(ctx, item));
 	} else {
+		const zh = isZhLocale();
 		const cleanEnabled = shouldCleanDisplayText(kernel);
 		const displayComment = cleanEnabled ? sanitizeMarginDisplayText(item.comment) : item.comment;
 		const body = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
 		body.className = 'zbf-mc-body';
 		if (!displayComment) {
 			body.setAttribute('data-empty', 'true');
-			body.textContent = '点击添加页边评注（输入 [[ 插入批注互链）…';
+			body.textContent = zh
+				? '点击添加页边评注（输入 [[ 插入批注互链）…'
+				: 'Click to add a margin comment (type [[ to insert a link)…';
 		} else if (kernel.prefs.get('visualNotes.annotationLinks.enable')) {
 			renderCommentSegmentsWithLinks({
 				doc,
@@ -150,16 +153,18 @@ export function buildMarginCardElement(
 			const toggleBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 			toggleBtn.type = 'button';
 			toggleBtn.className = 'zbf-mc-expand-btn';
-			toggleBtn.textContent = '展开 ⌄';
+			const expandLabel = zh ? '展开 ⌄' : 'Expand ⌄';
+			const collapseLabel = zh ? '收起 ⌃' : 'Collapse ⌃';
+			toggleBtn.textContent = expandLabel;
 			toggleBtn.addEventListener('click', (ev) => {
 				ev.stopPropagation();
 				const collapsed = body.getAttribute('data-collapsed') === 'true';
 				if (collapsed) {
 					body.removeAttribute('data-collapsed');
-					toggleBtn.textContent = '收起 ⌃';
+					toggleBtn.textContent = collapseLabel;
 				} else {
 					body.setAttribute('data-collapsed', 'true');
-					toggleBtn.textContent = '展开 ⌄';
+					toggleBtn.textContent = expandLabel;
 				}
 			});
 			card.appendChild(toggleBtn);
@@ -176,7 +181,9 @@ export function buildMarginCardElement(
 		if (backlinks.length) {
 			const blBox = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
 			blBox.className = 'zbf-mc-backlinks';
-			blBox.textContent = `↩ ${backlinks.length} 条反向引用`;
+			blBox.textContent = isZhLocale()
+				? `↩ ${backlinks.length} 条反向引用`
+				: `↩ ${backlinks.length} backlink${backlinks.length === 1 ? '' : 's'}`;
 			for (const edge of backlinks.slice(0, 4)) {
 				const btn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 				btn.type = 'button';
@@ -195,6 +202,10 @@ export function buildMarginCardElement(
 		}
 	}
 	return card;
+}
+
+function isZhLocale(): boolean {
+	return Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
 }
 
 function buildTagsRow(ctx: MarginCardViewContext, item: MarginAnnotationItem): HTMLElement {

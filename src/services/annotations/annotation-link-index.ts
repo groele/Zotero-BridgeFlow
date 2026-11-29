@@ -129,19 +129,38 @@ export class AnnotationLinkIndex {
 	}
 
 	removeAnnotation(annotationKey: string): boolean {
-		const fromKey = String(annotationKey || '').trim().toUpperCase();
-		if (!fromKey || !this.outgoing.has(fromKey)) return false;
-		const prev = this.outgoing.get(fromKey) || [];
-		this.outgoing.delete(fromKey);
-		for (const old of prev) {
-			const list = this.incoming.get(old.toKey);
-			if (!list) continue;
-			const filtered = list.filter((e) => e.fromKey !== fromKey);
-			if (filtered.length) this.incoming.set(old.toKey, filtered);
-			else this.incoming.delete(old.toKey);
+		const key = String(annotationKey || '').trim().toUpperCase();
+		if (!key) return false;
+		let changed = false;
+
+		// Drop edges that originate from the deleted annotation.
+		const prevOutgoing = this.outgoing.get(key) || [];
+		if (this.outgoing.delete(key) || prevOutgoing.length) {
+			changed = true;
+			for (const old of prevOutgoing) {
+				const list = this.incoming.get(old.toKey);
+				if (!list) continue;
+				const filtered = list.filter((e) => e.fromKey !== key);
+				if (filtered.length) this.incoming.set(old.toKey, filtered);
+				else this.incoming.delete(old.toKey);
+			}
 		}
-		this.schedulePersist();
-		return true;
+
+		// Drop edges that targeted the deleted annotation (stale backlinks / orphan targets).
+		const prevIncoming = this.incoming.get(key) || [];
+		if (this.incoming.delete(key) || prevIncoming.length) {
+			changed = true;
+			for (const edge of prevIncoming) {
+				const outList = this.outgoing.get(edge.fromKey);
+				if (!outList) continue;
+				const filtered = outList.filter((e) => e.toKey !== key);
+				if (filtered.length) this.outgoing.set(edge.fromKey, filtered);
+				else this.outgoing.delete(edge.fromKey);
+			}
+		}
+
+		if (changed) this.schedulePersist();
+		return changed;
 	}
 
 	getOutgoing(annotationKey: string): readonly AnnotationLinkEdge[] {

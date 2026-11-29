@@ -221,3 +221,40 @@ export function ensureMarginStyles(doc: Document): void {
 export function removeMarginStyles(doc: Document): void {
 	doc?.getElementById?.(MARGIN_STYLE_ID)?.remove?.();
 }
+
+export function buildMarginToolbarButton(
+	doc: Document,
+	active: boolean,
+	tooltip: string,
+	onClick: (btn: HTMLButtonElement) => void,
+): HTMLButtonElement {
+	const btn = doc.createElement('button');
+	btn.type = 'button';
+	btn.id = 'zbf-margin-comments-toggle';
+	btn.className = active ? 'toolbar-button active' : 'toolbar-button';
+	btn.tabIndex = -1;
+	btn.title = tooltip;
+	const svgNs = 'http://www.w3.org/2000/svg';
+	const svg = doc.createElementNS(svgNs, 'svg');
+	svg.setAttribute('width', '16');
+	svg.setAttribute('height', '16');
+	svg.setAttribute('viewBox', '0 0 16 16');
+	svg.setAttribute('fill', 'none');
+	svg.setAttribute('stroke', 'currentColor');
+	svg.setAttribute('stroke-width', '1.4');
+	for (const [x, y, w, h, rx] of [[1.8, 2.2, 7.2, 11.6, 1.2], [10.8, 3.2, 3.6, 4.4, 0.9], [10.8, 9.2, 3.6, 3.6, 0.9]]) {
+		const r = doc.createElementNS(svgNs, 'rect');
+		r.setAttribute('x', String(x));
+		r.setAttribute('y', String(y));
+		r.setAttribute('width', String(w));
+		r.setAttribute('height', String(h));
+		r.setAttribute('rx', String(rx));
+		svg.appendChild(r);
+	}
+	const p = doc.createElementNS(svgNs, 'path');
+	p.setAttribute('d', 'M9 5.4h1.8');
+	svg.appendChild(p);
+	btn.appendChild(svg);
+	btn.addEventListener('click', () => onClick(btn));
+	return btn;
+}

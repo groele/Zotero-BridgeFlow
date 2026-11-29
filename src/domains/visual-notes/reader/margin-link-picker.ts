@@ -35,18 +35,28 @@ export interface MarginLinkCandidate {
 	readonly snippet: string;
 }
 
-const RELATION_OPTIONS: ReadonlyArray<{ readonly value: AnnotationLinkRelation; readonly label: string }> = [
-	{ value: 'related', label: '关联' },
-	{ value: 'supports', label: '✓ Supports' },
-	{ value: 'contradicts', label: '⚡ Contradicts' },
-	{ value: 'explains', label: 'ℹ Explains' },
-];
+function isZhLocale(): boolean {
+	return Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
+}
 
-const TIER_HEADERS: ReadonlyArray<{ readonly tier: MarginLinkCandidateTier; readonly title: string; readonly limit: number }> = [
-	{ tier: 'current', title: '当前文档', limit: 8 },
-	{ tier: 'sibling', title: '补充材料 (SI)', limit: 8 },
-	{ tier: 'other', title: '其他批注', limit: 8 },
-];
+function getRelationOptions(): ReadonlyArray<{ readonly value: AnnotationLinkRelation; readonly label: string }> {
+	const zh = isZhLocale();
+	return [
+		{ value: 'related', label: zh ? '关联' : 'Related' },
+		{ value: 'supports', label: '✓ Supports' },
+		{ value: 'contradicts', label: '⚡ Contradicts' },
+		{ value: 'explains', label: 'ℹ Explains' },
+	];
+}
+
+function getTierHeaders(): ReadonlyArray<{ readonly tier: MarginLinkCandidateTier; readonly title: string; readonly limit: number }> {
+	const zh = isZhLocale();
+	return [
+		{ tier: 'current', title: zh ? '当前文档' : 'Current PDF', limit: 8 },
+		{ tier: 'sibling', title: zh ? '补充材料 (SI)' : 'Sibling / SI', limit: 8 },
+		{ tier: 'other', title: zh ? '其他批注' : 'Other open PDFs', limit: 8 },
+	];
+}
 
 function collectAttachmentAnnotations(
 	att: any,
@@ -181,7 +191,7 @@ export function openMarginSlashPicker(opts: {
 	relBar.className = 'zbf-slash-rels';
 	const relButtons: HTMLButtonElement[] = [];
 
-	for (const relOpt of RELATION_OPTIONS) {
+	for (const relOpt of getRelationOptions()) {
 		const btn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 		btn.type = 'button';
 		btn.className = 'zbf-slash-rel-pill';
@@ -201,7 +211,7 @@ export function openMarginSlashPicker(opts: {
 	}
 	pop.appendChild(relBar);
 
-	for (const group of TIER_HEADERS) {
+	for (const group of getTierHeaders()) {
 		const items = filtered.filter((c) => c.tier === group.tier).slice(0, group.limit);
 		if (!items.length) continue;
 		const hdr = doc.createElementNS(HTML_NS, 'div') as HTMLElement;

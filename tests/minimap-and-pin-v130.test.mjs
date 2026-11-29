@@ -208,7 +208,7 @@ test('FigurePinManager manages multiple floating pins, opacity, collapse, and cl
 	assert.equal(doc.body.children.length, 0);
 });
 
-test('pinAnnotationAsFloatingCard converts cached image paths to file:// URLs and handles text annotations', () => {
+test('pinAnnotationAsFloatingCard converts cached image paths to file:// URLs and handles text annotations', async () => {
 	assert.equal(localPathToFileUrl('C:\\Users\\demo\\fig 1.png'), 'file:///C:/Users/demo/fig%201.png');
 	assert.equal(localPathToFileUrl('/tmp/chart.png'), 'file:///tmp/chart.png');
 
@@ -219,10 +219,11 @@ test('pinAnnotationAsFloatingCard converts cached image paths to file:// URLs an
 		locale: 'en-US',
 		Annotations: {
 			getCacheImagePath: (ann) => (ann.annotationType === 'image' ? 'C:\\cache\\fig2.png' : ''),
+			hasCacheImage: async (ann) => ann.annotationType === 'image',
 		},
 	};
 	try {
-		const okImg = pinAnnotationAsFloatingCard(
+		const okImg = await pinAnnotationAsFloatingCard(
 			doc,
 			{
 				key: 'IMG001',
@@ -242,7 +243,7 @@ test('pinAnnotationAsFloatingCard converts cached image paths to file:// URLs an
 		assert.equal(bodyEl.children[0].tagName, 'img');
 		assert.equal(bodyEl.children[0].src, 'file:///C:/cache/fig2.png');
 
-		const okEmpty = pinAnnotationAsFloatingCard(doc, { key: 'EMPTY1', annotationType: 'highlight' }, undefined, manager);
+		const okEmpty = await pinAnnotationAsFloatingCard(doc, { key: 'EMPTY1', annotationType: 'highlight' }, undefined, manager);
 		assert.equal(okEmpty, false);
 	} finally {
 		globalThis.Zotero = prevZotero;

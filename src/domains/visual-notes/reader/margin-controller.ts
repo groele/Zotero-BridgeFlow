@@ -5,23 +5,20 @@ import {
 	appendLinkToComment,
 	formatAnnotationLinkMarkdown,
 } from '../../../services/annotations/annotation-link-parser.ts';
-import {
-	createWidenedMarginAttachment,
-	getLastOpenedAttachmentStore,
-} from '../../../services/annotations/pdf-margin-generator.ts';
-import {
-	openAttachmentReaderTab,
-	scanPendingReaders,
-} from '../../../services/host/host-queries.ts';
+import { getLastOpenedAttachmentStore } from '../../../services/annotations/pdf-margin-generator.ts';
+import { scanPendingReaders } from '../../../services/host/host-queries.ts';
 import {
 	getReaderPdfSurface,
 	installLastOpenedPdfHook,
+	resolveContextMenuAnnotationItem,
 	updateNativeAnnotation,
 } from '../../../services/host/reader-margin-adapter.ts';
 import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
 import type { VisualNotesDataSource } from '../data-source.ts';
 import { FigurePinManager, pinAnnotationAsFloatingCard } from './figure-pin-window.ts';
 import { ReaderMarginSession } from './margin-session.ts';
+import { buildMarginToolbarButton } from './margin-styles.ts';
+import { runGenerateWidenedPdf } from './margin-widen-actions.ts';
 import { ReaderMinimapController } from './reader-minimap.ts';
 
 export class ReaderMarginController {
@@ -78,6 +75,7 @@ export class ReaderMarginController {
 		for (const mm of this.minimaps.values()) mm.dispose();
 		this.minimaps.clear();
 		this.figurePins.dispose();
+		void getAnnotationLinkIndex().persistNow().catch(() => {});
 	}
 
 	sync(): void {
@@ -117,33 +115,27 @@ export class ReaderMarginController {
 		const readerApi = (globalThis as any).Zotero?.Reader;
 		if (typeof readerApi?.registerEventListener !== 'function') return;
 
-		const toolbarIconSvg = 'data:image/svg+xml,' + encodeURIComponent(
-			'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="2.2" width="7.2" height="11.6" rx="1.2"/><rect x="10.8" y="3.2" width="3.6" height="4.4" rx="0.9"/><path d="M9 5.4h1.8"/><rect x="10.8" y="9.2" width="3.6" height="3.6" rx="0.9"/></svg>',
-		);
 		const onToolbar = (event: any) => {
-			if (!this.active || !this.isEnabled() || typeof event?.appendImageButton !== 'function') return;
+			if (!this.active || !this.isEnabled() || typeof event?.append !== 'function' || !event?.doc) return;
 			const zh = Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
-			event.appendImageButton({
-				id: 'zbf-margin-comments-toggle',
-				src: toolbarIconSvg,
-				tooltip: zh ? 'BridgeFlow：显示 / 隐藏页边批注' : 'BridgeFlow: Toggle Margin Comments',
-				onCommand: () => {
-					const r = event?.reader;
-					if (r) this.toggleForReader(r);
-				},
+			const session = event.reader ? this.sessions.get(event.reader) : null;
+			const tip = zh ? 'BridgeFlow：显示 / 隐藏页边批注' : 'BridgeFlow: Toggle Margin Comments';
+			const btn = buildMarginToolbarButton(event.doc, Boolean(session?.isVisible()), tip, (el) => {
+				if (!event.reader) return;
+				const visible = this.toggleForReader(event.reader);
+				el.className = visible ? 'toolbar-button active' : 'toolbar-button';
 			});
+			event.append(btn);
 		};
 
 		const onContextMenu = (event: any) => {
 			if (!this.active || typeof event?.append !== 'function') return;
-			const ids: number[] = Array.isArray(event?.params?.ids)
-				? event.params.ids.map((v: unknown) => Number(v)).filter((n: number) => Number.isInteger(n) && n > 0)
-				: [];
-			if (ids.length !== 1) return;
-			const annID = ids[0];
-			const zotero = (globalThis as any).Zotero;
-			const ann = zotero?.Items?.get?.(annID);
+			const rawIds: unknown[] = Array.isArray(event?.params?.ids) ? event.params.ids : [];
+			if (rawIds.length !== 1) return;
+			const ann = resolveContextMenuAnnotationItem(rawIds[0], event.reader);
 			if (!ann || ann.deleted) return;
+			const annID = Number(ann.id);
+			const zotero = (globalThis as any).Zotero;
 			const zh = Boolean(zotero?.locale?.startsWith?.('zh'));
 
 			if (this.isEnabled()) {
@@ -171,7 +163,7 @@ export class ReaderMarginController {
 					label: zh ? '复制批注互链（zotero://）' : 'Copy Annotation Link (zotero://)',
 					onCommand: () => this.copyLink(md),
 				});
-				if (this.lastCopiedLinkMd) {
+				if (this.lastCopiedLinkMd && annID > 0) {
 					event.append({
 						label: zh ? '关联到最近复制的批注' : 'Link to Last Copied Annotation',
 						onCommand: () => {
@@ -189,7 +181,7 @@ export class ReaderMarginController {
 						const surface = event?.reader ? getReaderPdfSurface(event.reader) : null;
 						if (surface) {
 							const hint = `P.${ann.annotationPageLabel || '?'} · ${surface.filename || 'PDF'}`;
-							pinAnnotationAsFloatingCard(surface.primaryDoc, ann, hint, this.figurePins);
+							void pinAnnotationAsFloatingCard(surface.primaryDoc, ann, hint, this.figurePins);
 						}
 					},
 				});
@@ -203,12 +195,32 @@ export class ReaderMarginController {
 			}
 		};
 
+		const onViewContextMenu = (event: any) => {
+			if (!this.active || typeof event?.append !== 'function' || !event?.reader || event.reader.type !== 'pdf') return;
+			const zotero = (globalThis as any).Zotero;
+			const att = Number(event.reader.itemID) > 0 ? zotero?.Items?.get?.(Number(event.reader.itemID)) : null;
+			if (!att || !this.kernel.prefs.get('visualNotes.marginNotes.enable')) return;
+			const zh = Boolean(zotero?.locale?.startsWith?.('zh'));
+			event.append(
+				{
+					label: zh ? 'BridgeFlow：显示 / 隐藏页边批注' : 'BridgeFlow: Toggle Margin Comments',
+					onCommand: () => { this.toggleForReader(event.reader); },
+				},
+				{
+					label: zh ? 'BridgeFlow：生成加宽留白版 PDF（*.margin.pdf）' : 'BridgeFlow: Generate Widened Margin PDF (*.margin.pdf)',
+					onCommand: () => { void this.runGenerateWidenedPdf(att); },
+				},
+			);
+		};
+
 		try {
 			readerApi.registerEventListener('renderToolbar', onToolbar, this.kernel.info.id);
 			readerApi.registerEventListener('createAnnotationContextMenu', onContextMenu, this.kernel.info.id);
+			readerApi.registerEventListener('createViewContextMenu', onViewContextMenu, this.kernel.info.id);
 			this.disposables.push(() => {
 				try { readerApi.unregisterEventListener?.('renderToolbar', onToolbar); } catch { /* ignore */ }
 				try { readerApi.unregisterEventListener?.('createAnnotationContextMenu', onContextMenu); } catch { /* ignore */ }
+				try { readerApi.unregisterEventListener?.('createViewContextMenu', onViewContextMenu); } catch { /* ignore */ }
 			});
 		} catch { /* ignore */ }
 	}
@@ -314,16 +326,9 @@ export class ReaderMarginController {
 	}
 
 	async runGenerateWidenedPdf(attachmentItem: any): Promise<boolean> {
-		const rightPercent = Number(this.kernel.prefs.get('visualNotes.marginNotes.rightPercent') ?? 38);
-		const copyAnns = Boolean(this.kernel.prefs.get('visualNotes.marginNotes.copyAnnotations'));
-		const res = await createWidenedMarginAttachment(attachmentItem, { rightPercent }, copyAnns);
-		if (res.ok && res.newAttachmentID) {
-			if (attachmentItem?.parentItemID > 0) {
-				getLastOpenedAttachmentStore().record(Number(attachmentItem.parentItemID), res.newAttachmentID);
-			}
-			await openAttachmentReaderTab(res.newAttachmentID);
-			return true;
-		}
-		return false;
+		return runGenerateWidenedPdf(attachmentItem, {
+			rightPercent: Number(this.kernel.prefs.get('visualNotes.marginNotes.rightPercent') ?? 38),
+			copyAnnotations: Boolean(this.kernel.prefs.get('visualNotes.marginNotes.copyAnnotations')),
+		});
 	}
 }
