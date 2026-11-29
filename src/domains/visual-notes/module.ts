@@ -2,14 +2,13 @@ import { closeHubPage } from './hub/hub-page.ts';
 import { closeVisualColumnPopover } from './columns/column-popover-styles.ts';
 import { closeStatusPickerPopover } from './columns/status-rating-popover.ts';
 import { DisposableStack } from '../../kernel/disposable.ts';
-import { tLocale } from '../../kernel/locale.ts';
 import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
 import type { DomainModule } from '../../kernel/types.ts';
-import { getHostTabs } from '../../services/host/index.ts';
 import { syncNativeStatusTagDots } from '../../services/item-status-rating.ts';
 import { invalidatePdfCover } from '../../services/pdf-cover-service.ts';
 import type { ServiceContainer } from '../../services/service-container.ts';
 import { bindCustomStatusColorPersistence, loadCustomStatusColors } from '../../services/status-tag-colors.ts';
+import { buildVisualNotesCommands, collectCurrentMatrixItemIDs } from './visual-notes-commands.ts';
 import { openAnnotationMatrixModal } from './hub/annotation-matrix-modal.ts';
 import { ReaderAnnotationTools } from './reader/annotation-tools.ts';
 import { openCollectionNotesHubModal } from './hub/collection-notes-hub.ts';
@@ -142,24 +141,10 @@ export class VisualNotesDomainModule implements DomainModule {
 			owner: 'visual-notes',
 			priority: 60,
 			isEnabled: () => this.active && Boolean(this.kernel.prefs.get('fusion.spotlightCrossDomain')),
-			build: (win, doc) => [
-				...(this.kernel.prefs.get('visualNotes.gallery.enable') ? [{
-					id: 'cmd:toggle-gallery-board',
-					title: tLocale('> 切换文献画廊 / 多维看板视图', '> Toggle Literature Gallery / Kanban Board', doc),
-					subtitle: tLocale('在主文献列表与卡片画廊、状态/星级拖拽看板间切换', 'Switch between item list, card gallery, and status/rating Kanban board', doc),
-					badge: tLocale('画廊', 'Gallery', doc),
-					keywords: 'gallery kanban board 画廊 看板 卡片',
-					action: () => this.toggleGalleryBoard(win),
-				}] : []),
-				...(this.kernel.prefs.get('visualNotes.collectionHub.enable') ? [{
-					id: 'cmd:open-collection-hub',
-					title: tLocale('> 打开当前分类集中笔记与标注管理中心', '> Open Collection Notes & Annotations Hub', doc),
-					subtitle: tLocale('集中浏览与筛选分类下全部文献的 PDF 批注、独立子笔记与条目简记', 'Browse & filter PDF annotations, child notes, and brief notes in collection', doc),
-					badge: tLocale('汇总', 'Hub', doc),
-					keywords: 'notes hub annotations 笔记 标注 汇总 简记',
-					action: () => this.openCollectionHub(win),
-				}] : []),
-			],
+			build: (win, doc) => buildVisualNotesCommands(this.kernel, win, doc, {
+				toggleGalleryBoard: (targetWin) => this.toggleGalleryBoard(targetWin),
+				openCollectionHub: (targetWin) => this.openCollectionHub(targetWin),
+			}),
 		}));
 
 		this.disposables.add(this.kernel.bus.on('visual-notes:open-matrix', ({ win, title, itemIDs }) => { this.openMatrixModal(win, title, itemIDs); }));
@@ -284,22 +269,8 @@ export class VisualNotesDomainModule implements DomainModule {
 
 	openCurrentMatrix(win: Window): void {
 		if (!this.active || !win) return;
-		const ids: number[] = [];
-		const seen = new Set<number>();
-		const pushItem = (raw: any) => {
-			if (!raw) return;
-			const pid = Number(raw.parentItemID || raw.id || 0);
-			if (pid > 0 && !seen.has(pid)) { seen.add(pid); ids.push(pid); }
-		};
-		const selected = (win as any).ZoteroPane?.getSelectedItems?.() || [];
-		for (const item of selected) pushItem(item);
-		const tabs = getHostTabs(win);
-		const hostItems = (globalThis as any).Zotero?.Items;
-		for (const t of tabs) {
-			const itemID = Number(t?.data?.itemID || 0);
-			if (itemID > 0) pushItem(hostItems?.get?.(itemID) || { id: itemID });
-		}
-		this.openMatrixModal(win, selected.length ? '已选与已开文献' : '已开文献', ids);
+		const { ids, hasSelection } = collectCurrentMatrixItemIDs(win);
+		this.openMatrixModal(win, hasSelection ? '已选与已开文献' : '已开文献', ids);
 	}
 
 	stop(): void {

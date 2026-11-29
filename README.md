@@ -4,7 +4,7 @@
 
 # Zotero BridgeFlow（桥引）
 
-> 当前版本：**1.1.3** · 兼容范围：**Zotero `10.0` ~ `12.*`**（已实测验证：`10.0.8`）· 协议：**AGPL-3.0-or-later**
+> 当前版本：**1.1.4** · 声明兼容范围：**Zotero `10.0` ~ `12.*`**（实测验证：`10.0.8`；`11`/`12` 待真机环境补测）· 协议：**AGPL-3.0-or-later**
 
 </div>
 
@@ -123,11 +123,22 @@ npm run build:xpi
 
 在「工作区」设置中，可以选择是否在附件版本菜单中包含网页快照和优先显示文件名。展开版本菜单与悬停候选附件时会在当前标签容器内静默预挂载目标视图，并维持最多 2 个兄弟版本的热驻留休眠栈（`docShellIsActive = false`），使正文与补充材料之间的来回切换达到毫秒级瞬切并完整保留各自阅读页码与缩放比例，不会新建额外标签页或窗口。
 
-## 安装包完整性校验 (`v1.1.3`)
+## 声明兼容范围、实测验证矩阵与能力边界
 
-- 文件名：`Zotero-BridgeFlow-1.1.3.xpi`（`306,498` 字节，19 个条目，确定性构建）
-- SHA-256：`E043946EB84AB0DB3967112D4367DE49D059039897C2AF6A2217A0504CC56242`
-- SHA-512：`868C6590A1A056ECE7F4939B8AA3D22535163E390AF70BEBF7C3843ED98B75C056F0DC9DD1BD2E20656EC8BA4CB6EDE19FD4708D10893625E1A1B968F6DFBAFF`
+| 维度 | 说明 |
+|---|---|
+| **声明兼容范围** | `manifest.json` / `update.json` 声明 `Zotero 10.0` ~ `12.*`（基于 Gecko 140+ / 153+ 标准 ESM 与 Web Components，禁止废弃 `Cu.import` / 单数 `ZoteroPane.getSelectedLibraryID`） |
+| **Zotero 10.0.8（Windows）** | **实测 PASS**：本机 `omni.ja` 宿主契约冒烟 (`npm run smoke:host`) 全项通过，安装、加载、设置页、工作区与阅读器热切换均在真机基线验证 |
+| **Zotero 11 / 12** | **待真机环境补测**：目前仅完成 API 前瞻静态守卫与兼容声明，尚无本地 Zotero 11 / 12 宿主二进制环境执行真机冒烟 |
+| **自动化测试能力边界** | `npm test` 覆盖 TypeScript 严格检查、19 项静态架构守卫（含静态与动态 `import()` 边界拦截）、全量 Node 单元测试（含热驻留 Reader Deck 停用恢复与 24 次多附件反复切换回归）及本机 `omni.ja` 符号契约校验；**`unit + host contract smoke` 不等同于完整 GUI E2E**（如 Word 真实 COM 拖拽插引、复杂渲染器交互仍需桌面端人工或 GUI 场景验证） |
+
+---
+
+## 安装包完整性校验 (`v1.1.4`)
+
+- 文件名：`Zotero-BridgeFlow-1.1.4.xpi`（`306,826` 字节，19 个条目，确定性构建）
+- SHA-256：`2950F06BCF3FF4FC46863E1FC91D49496342B89B538E5D75326376B8F67CA15B`
+- SHA-512：`57437236B0FA7DB99627DD7A77891CC733B960278BDC996B0D42439A3A3B8819F93FF45C94C505310780AFC6FEF0B47FD9D8FBFE77A1BDDA402B776860509C92`
 
 ---
 

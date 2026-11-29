@@ -13,8 +13,9 @@ export interface TabReaderDeck {
 	tabID: string;
 	sourceTab: any;
 	readerApi: any;
-	baseOnClose: ((...args: any[]) => unknown) | undefined;
-	deckOnClose: () => void;
+	prevOnClose: ((...args: any[]) => unknown) | undefined;
+	initialActive: any | null;
+	deckOnClose: (...args: any[]) => void;
 	active: any | null;
 	parked: Map<number, ParkedReaderEntry>;
 	prestaging: Map<number, Promise<any | null>>;
@@ -144,6 +145,33 @@ export function setReaderDomVisibility(instance: any, mode: 'active' | 'prestage
 	if (popupset) popupset.hidden = mode !== 'active';
 }
 
+function restoreDeckOnClose(deck: TabReaderDeck): void {
+	if (!deck.sourceTab || deck.sourceTab.onClose !== deck.deckOnClose) return;
+	const prevOnClose = deck.prevOnClose;
+	const activeRef = deck.active;
+	if (!activeRef) {
+		deck.sourceTab.onClose = prevOnClose;
+		return;
+	}
+	if (activeRef === deck.initialActive && typeof prevOnClose === 'function') {
+		deck.sourceTab.onClose = prevOnClose;
+		return;
+	}
+	if (typeof prevOnClose === 'function') {
+		deck.sourceTab.onClose = function (this: any, ...args: any[]) {
+			try {
+				prevOnClose.apply(this ?? deck.sourceTab, args);
+			} finally {
+				if (!activeRef._isTabClosed) activeRef._handleTabClose?.();
+			}
+		};
+		return;
+	}
+	deck.sourceTab.onClose = () => {
+		if (!activeRef._isTabClosed) activeRef._handleTabClose?.();
+	};
+}
+
 export function getOrCreateTabDeck(sourceTab: any, readerApi: any, currentActive: any): TabReaderDeck {
 	const existing = decksBySourceTab.get(sourceTab);
 	if (existing) {
@@ -151,26 +179,35 @@ export function getOrCreateTabDeck(sourceTab: any, readerApi: any, currentActive
 		if (currentActive) existing.active = currentActive;
 		return existing;
 	}
-	const prevOnClose = sourceTab.onClose;
-	const baseOnClose = prevOnClose && prevOnClose !== currentActive?._handleTabClose ? undefined : undefined;
+	const prevOnClose = typeof sourceTab.onClose === 'function' ? sourceTab.onClose : undefined;
 	const deck: TabReaderDeck = {
 		tabID: String(sourceTab.id),
 		sourceTab,
 		readerApi,
-		baseOnClose,
+		prevOnClose,
+		initialActive: currentActive ?? null,
 		active: currentActive ?? null,
 		parked: new Map(),
 		prestaging: new Map(),
 		claimedPrestageIDs: new Set(),
-		deckOnClose: () => {
+		deckOnClose: (...args: any[]) => {
 			liveDecks.delete(deck);
 			decksBySourceTab.delete(sourceTab);
 			for (const entry of deck.parked.values()) {
 				disposeReaderInstance(deck.readerApi, entry.reader);
 			}
 			deck.parked.clear();
-			deck.active?._handleTabClose?.();
+			const activeRef = deck.active;
 			deck.active = null;
+			if (typeof deck.prevOnClose === 'function') {
+				try {
+					deck.prevOnClose.apply(sourceTab, args);
+				} finally {
+					if (activeRef && !activeRef._isTabClosed) activeRef._handleTabClose?.();
+				}
+			} else if (activeRef && !activeRef._isTabClosed) {
+				activeRef._handleTabClose?.();
+			}
 		},
 	};
 	sourceTab.onClose = deck.deckOnClose;
@@ -192,15 +229,13 @@ export function evictTabDeck(sourceTab: any): void {
 		disposeReaderInstance(deck.readerApi, entry.reader);
 	}
 	deck.parked.clear();
+	restoreDeckOnClose(deck);
+	deck.active = null;
 }
 
 export function clearWarmReaderDecks(): void {
 	for (const deck of [...liveDecks]) {
 		evictTabDeck(deck.sourceTab);
-		if (deck.active && deck.sourceTab?.onClose === deck.deckOnClose) {
-			const activeRef = deck.active;
-			deck.sourceTab.onClose = () => activeRef._handleTabClose?.();
-		}
 	}
 }
 

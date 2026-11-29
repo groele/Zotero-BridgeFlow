@@ -1,6 +1,9 @@
-import { getEffectiveReaderTabID, getHostTabs, getReaderDocument, scanPendingReaders } from '../../../services/host/host-queries.ts';
+import { getEffectiveReaderTabID, getReaderDocument, scanPendingReaders } from '../../../services/host/host-queries.ts';
 import { clearWarmReaderDecks, prestageAttachmentInReaderTab, showAttachmentInReaderTab } from '../../../services/reader-tab-navigation.ts';
 import { collectOpenAttIDs, resolveOwnerWindow } from './reader-owner-window.ts';
+import {
+	createAttachmentStoreHandoff, expandAffectedAttachmentIDs, warmAttachmentItemReadOnly,
+} from './reader-switcher-handoff.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import type { Disposable } from '../../../kernel/types.ts';
 import type { WorkspaceStateStore } from '../store/state-store.ts';
@@ -77,7 +80,11 @@ export class ReaderAttachmentSwitcher {
 
 	syncPref(): void {
 		if (!this.active) return;
-		if (!this.isEnabled()) { this.unmountAll(); return; }
+		if (!this.isEnabled()) {
+			this.unmountAll();
+			clearWarmReaderDecks();
+			return;
+		}
 		this.pruneClosedSlots();
 		for (const slot of this.slots.values()) {
 			slot.dirty = true;
@@ -169,13 +176,7 @@ export class ReaderAttachmentSwitcher {
 			this.refreshTimer = null;
 			if (this.active && this.isEnabled()) {
 				this.pruneClosedSlots();
-				const affected = this.changedIDs;
-				for (const id of [...affected]) {
-					try {
-						const item = (globalThis as any).Zotero?.Items?.get?.(id);
-						if (item?.parentItemID && (item.isAttachment?.() ?? Boolean(item.attachmentContentType))) affected.add(item.parentItemID);
-					} catch { /* A deleted item can still match its previous reader slot. */ }
-				}
+				const affected = expandAffectedAttachmentIDs(this.changedIDs);
 				if (this.refreshAll || affected.size) for (const slot of this.slots.values()) {
 					if (this.refreshAll || affected.has(slot.parentID) || affected.has(Number(slot.reader?.itemID))
 						|| slot.items.some(item => affected.has(item.id))) {
@@ -221,18 +222,7 @@ export class ReaderAttachmentSwitcher {
 	}
 
 	private warmAttachmentItem(itemID: number): void {
-		if (!itemID || this.warmedAttachmentIDs.has(itemID)) return;
-		this.warmedAttachmentIDs.add(itemID);
-		if (this.warmedAttachmentIDs.size > 200) this.warmedAttachmentIDs.clear();
-		const zotero = (globalThis as any).Zotero;
-		const item = zotero?.Items?.get?.(itemID);
-		if (!item) return;
-		try {
-			const lib = zotero?.Libraries?.get?.(item.libraryID);
-			void lib?.waitForDataLoad?.('item')?.catch?.(() => {});
-			void item.fileExists?.()?.catch?.(() => {});
-			item.getAnnotations?.();
-		} catch { /* best-effort read-only warmup */ }
+		warmAttachmentItemReadOnly(this.warmedAttachmentIDs, itemID);
 	}
 
 	private toggleMenu(slot: ReaderSlot): void {
@@ -282,32 +272,7 @@ export class ReaderAttachmentSwitcher {
 		const currentAttID = Number(reader?.itemID || 0);
 		if (!target?.readerCapable || target.id === currentAttID || !reader?.tabID) return false;
 		const owner = resolveOwnerWindow(reader);
-		const currentKey = `item:${currentAttID}`;
-		const targetKey = `item:${target.id}`;
-		const currentGroupId = this.store.groupOfKey(currentKey);
-		const groupId = currentGroupId || (parentID > 0 ? this.store.groupOfKey(`item:${parentID}`) : '');
-		const wasPinned = this.store.isPinned(currentKey);
-		let handoffDone = false;
-		const applyStoreHandoff = () => {
-			if (handoffDone) return;
-			handoffDone = true;
-			const currentStillOpen = getHostTabs(owner).some((t) => Number(t?.data?.itemID || 0) === currentAttID);
-			this.store.setSleeping(targetKey, false);
-			this.store.removeVirtualMember(targetKey);
-			if (groupId && !this.store.groupOfKey(targetKey)) {
-				if (currentGroupId === groupId && !currentStillOpen) {
-					this.store.assignKeyRelative(targetKey, groupId, currentKey, true);
-					this.store.assignToGroup(currentKey, null);
-					this.store.removeVirtualMember(currentKey);
-				} else {
-					this.store.assignToGroup(targetKey, groupId);
-				}
-			}
-			if (wasPinned && !currentStillOpen) {
-				this.store.setPinned(targetKey, true);
-				this.store.setPinned(currentKey, false);
-			}
-		};
+		const applyStoreHandoff = createAttachmentStoreHandoff(this.store, owner, currentAttID, target.id, parentID);
 		const tabID = String(reader.tabID);
 		if (!await showAttachmentInReaderTab(owner, target.id, tabID, undefined, applyStoreHandoff, { keepWarm: true })) return false;
 		applyStoreHandoff();

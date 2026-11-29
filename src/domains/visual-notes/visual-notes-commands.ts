@@ -1,0 +1,55 @@
+import { tLocale } from '../../kernel/locale.ts';
+import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
+import type { CommandDefinition } from '../../kernel/command-registry.ts';
+import { getHostTabs } from '../../services/host/index.ts';
+
+export function buildVisualNotesCommands(
+	kernel: PluginKernel,
+	win: Window,
+	doc: Document | null,
+	handlers: {
+		toggleGalleryBoard: (win: Window) => void;
+		openCollectionHub: (win: Window) => void;
+	},
+): CommandDefinition[] {
+	return [
+		...(kernel.prefs.get('visualNotes.gallery.enable') ? [{
+			id: 'cmd:toggle-gallery-board',
+			title: tLocale('> 切换文献画廊 / 多维看板视图', '> Toggle Literature Gallery / Kanban Board', doc),
+			subtitle: tLocale('在主文献列表与卡片画廊、状态/星级拖拽看板间切换', 'Switch between item list, card gallery, and status/rating Kanban board', doc),
+			badge: tLocale('画廊', 'Gallery', doc),
+			keywords: 'gallery kanban board 画廊 看板 卡片',
+			action: () => handlers.toggleGalleryBoard(win),
+		}] : []),
+		...(kernel.prefs.get('visualNotes.collectionHub.enable') ? [{
+			id: 'cmd:open-collection-hub',
+			title: tLocale('> 打开当前分类集中笔记与标注管理中心', '> Open Collection Notes & Annotations Hub', doc),
+			subtitle: tLocale('集中浏览与筛选分类下全部文献的 PDF 批注、独立子笔记与条目简记', 'Browse & filter PDF annotations, child notes, and brief notes in collection', doc),
+			badge: tLocale('汇总', 'Hub', doc),
+			keywords: 'notes hub annotations 笔记 标注 汇总 简记',
+			action: () => handlers.openCollectionHub(win),
+		}] : []),
+	];
+}
+
+export function collectCurrentMatrixItemIDs(win: Window): { ids: number[]; hasSelection: boolean } {
+	const ids: number[] = [];
+	const seen = new Set<number>();
+	const pushItem = (raw: any) => {
+		if (!raw) return;
+		const pid = Number(raw.parentItemID || raw.id || 0);
+		if (pid > 0 && !seen.has(pid)) {
+			seen.add(pid);
+			ids.push(pid);
+		}
+	};
+	const selected = (win as any).ZoteroPane?.getSelectedItems?.() || [];
+	for (const item of selected) pushItem(item);
+	const tabs = getHostTabs(win);
+	const hostItems = (globalThis as any).Zotero?.Items;
+	for (const t of tabs) {
+		const itemID = Number(t?.data?.itemID || 0);
+		if (itemID > 0) pushItem(hostItems?.get?.(itemID) || { id: itemID });
+	}
+	return { ids, hasSelection: selected.length > 0 };
+}

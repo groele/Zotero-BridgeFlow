@@ -1,0 +1,126 @@
+import {
+	pickBriefNotesState, pickReadingProgressState,
+	readBackup, readBriefNotesBackup, readReadingProgressBackup, readWorkspace,
+} from './workspace-schema.ts';
+import {
+	captureWorkspaceLayout, groupOfStateKey, mergeImportedWorkspaceState,
+} from './workspace-session-ops.ts';
+import { mergePageSeconds } from '../../../services/reading-stats.ts';
+import { MAX_MANUAL_SESSIONS, type TabReadingProgress, type WorkspaceState } from '../types.ts';
+
+export const createEmptyWorkspaceState = (): WorkspaceState => ({
+	version: 2, groups: [], collapsed: [], pinnedKeys: [], sleepingKeys: [],
+	remarks: {}, remarkModes: {}, lastViewedAt: {}, readingProgress: {},
+	virtualMembers: {}, sessions: [], rollingSessions: [],
+});
+
+export function loadWorkspaceFromRaw(
+	raw: string | undefined,
+	currentState: WorkspaceState,
+	mergeReading: (target: WorkspaceState, incoming: ReturnType<typeof pickReadingProgressState>) => void,
+	mergeNotes: (target: WorkspaceState, incoming: ReturnType<typeof pickBriefNotesState>) => void,
+): { state: WorkspaceState; readOnlyGuard: boolean } {
+	const prevProgress = pickReadingProgressState(currentState);
+	const prevNotes = pickBriefNotesState(currentState);
+	if (!raw) {
+		return { state: { ...createEmptyWorkspaceState(), ...prevProgress, ...prevNotes }, readOnlyGuard: false };
+	}
+	try {
+		const next = readWorkspace(raw);
+		mergeReading(next, prevProgress);
+		mergeNotes(next, prevNotes);
+		return { state: next, readOnlyGuard: false };
+	} catch {
+		return { state: currentState, readOnlyGuard: true };
+	}
+}
+
+export function updateReadingProgressInState(
+	state: WorkspaceState,
+	key: string,
+	deltaSeconds: number,
+	lastPage?: number,
+	totalPages?: number,
+): TabReadingProgress {
+	const prev = state.readingProgress[key] ?? { readSeconds: 0 };
+	const pageSeconds = mergePageSeconds(prev.pageSeconds, lastPage, deltaSeconds);
+	return (state.readingProgress[key] = {
+		readSeconds: Math.max(0, (prev.readSeconds || 0) + Math.max(0, deltaSeconds)),
+		...(lastPage && lastPage > 0 ? { lastPage } : prev.lastPage ? { lastPage: prev.lastPage } : {}),
+		...(totalPages && totalPages > 0 ? { totalPages } : prev.totalPages ? { totalPages: prev.totalPages } : {}),
+		...(pageSeconds ? { pageSeconds } : {}),
+	});
+}
+
+export function deleteSessionInState(state: WorkspaceState, sessionId: string): boolean {
+	const before = state.sessions.length + state.rollingSessions.length;
+	state.sessions = state.sessions.filter((s) => s.id !== sessionId);
+	state.rollingSessions = state.rollingSessions.filter((s) => s.id !== sessionId);
+	return state.sessions.length + state.rollingSessions.length !== before;
+}
+
+export function updateSessionInState(state: WorkspaceState, sessionId: string, openKeys?: string[]): boolean {
+	const ses = state.sessions.find((s) => s.id === sessionId);
+	if (!ses) return false;
+	ses.createdAt = Date.now();
+	const inScope = (key: string) => !ses.scopedGroupId || groupOfStateKey(state, key) === ses.scopedGroupId;
+	if (openKeys) ses.openKeys = ses.isTemplate ? [] : [...new Set(openKeys)].filter(inScope);
+	Object.assign(ses, captureWorkspaceLayout(state, ses.scopedGroupId, ses.isTemplate));
+	return true;
+}
+
+export function renameSessionInState(state: WorkspaceState, sessionId: string, name: string): boolean {
+	const trimmed = name.trim();
+	const ses = state.sessions.find((s) => s.id === sessionId);
+	if (!ses || !trimmed) return false;
+	ses.name = trimmed;
+	return true;
+}
+
+export function promoteRollingSessionInState(state: WorkspaceState, sessionId: string): boolean {
+	const idx = state.rollingSessions.findIndex((s) => s.id === sessionId);
+	if (idx < 0) return false;
+	const [item] = state.rollingSessions.splice(idx, 1);
+	state.sessions.unshift({ ...item, kind: 'manual' });
+	state.sessions = state.sessions.slice(0, MAX_MANUAL_SESSIONS);
+	return true;
+}
+
+export function formatWorkspaceBackupJson(state: WorkspaceState): string {
+	return JSON.stringify({ format: 'zotero-bridgeflow-workspace', version: 2, state }, null, 2);
+}
+
+export function formatReadingProgressBackupJson(state: WorkspaceState): string {
+	return JSON.stringify({ format: 'zotero-bridgeflow-reading-progress', version: 1, state: pickReadingProgressState(state) }, null, 2);
+}
+
+export function formatBriefNotesBackupJson(state: WorkspaceState): string {
+	return JSON.stringify({ format: 'zotero-bridgeflow-brief-notes', version: 1, state: pickBriefNotesState(state) }, null, 2);
+}
+
+export function parseMergedWorkspaceBackup(
+	currentState: WorkspaceState,
+	jsonText: string,
+): { state: WorkspaceState; hasReading: boolean; hasNotes: boolean } | null {
+	try {
+		return mergeImportedWorkspaceState(currentState, readBackup(jsonText));
+	} catch {
+		return null;
+	}
+}
+
+export function parseReadingBackup(jsonText: string): ReturnType<typeof readReadingProgressBackup> | null {
+	try {
+		return readReadingProgressBackup(jsonText);
+	} catch {
+		return null;
+	}
+}
+
+export function parseBriefNotesBackup(jsonText: string): ReturnType<typeof readBriefNotesBackup> | null {
+	try {
+		return readBriefNotesBackup(jsonText);
+	} catch {
+		return null;
+	}
+}

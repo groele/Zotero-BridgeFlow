@@ -504,3 +504,121 @@ test('in-tab warm reader deck & pre-staging enable zero-reopen instant switching
 		globalThis.Zotero = prevZotero;
 	}
 });
+
+test('v1.1.4 clearWarmReaderDecks and switcher.stop() restore original prevOnClose chain cleanly on tab close', async () => {
+	const prevZotero = globalThis.Zotero;
+	try {
+		// Case A: Pre-staged without switching active reader -> clearWarmReaderDecks restores exact original onClose reference
+		const hA = createHostHarness();
+		globalThis.Zotero = hA.zotero;
+		const origOnCloseA = hA.tabRow.onClose;
+		const preOk = await prestageAttachmentInReaderTab(hA.owner, 102, 'tab-1');
+		assert.equal(preOk, true);
+		assert.notEqual(hA.tabRow.onClose, origOnCloseA, 'deck installs its own onClose wrapper while active');
+
+		clearWarmReaderDecks();
+		assert.equal(hA.tabRow.onClose, origOnCloseA, 'clearWarmReaderDecks must restore exact original prevOnClose when active reader unchanged');
+		assert.equal(hA.createdReaders[0].uninitCalls, 1, 'parked reader disposed on deck clear');
+
+		hA.tabRow.onClose();
+		assert.equal(hA.getOldStats().tabCloseCalls, 1, 'original host onClose runs once on tab close');
+		assert.equal(hA.getOldStats().oldReaderClosed, 1, 'initial active reader closes once');
+
+		// Case B: Switched to 102, then switcher.stop() clears warm deck -> closing tab invokes preserved prevOnClose AND active 102 _handleTabClose
+		const hB = createHostHarness();
+		globalThis.Zotero = hB.zotero;
+		let thirdPartyCloseCalls = 0;
+		const hostBaseClose = hB.tabRow.onClose;
+		hB.tabRow.onClose = function (...args) {
+			thirdPartyCloseCalls++;
+			hostBaseClose.apply(this, args);
+		};
+
+		const mem = new Map();
+		const kernel = new PluginKernel({
+			prefAdapter: { get: (k) => mem.get(k), set: (k, v) => mem.set(k, v), clear: (k) => mem.delete(k) },
+		});
+		const store = new WorkspaceStateStore(kernel.prefs);
+		const switcher = new ReaderAttachmentSwitcher(kernel, store);
+		switcher.start();
+
+		const switched = await switcher.switchToAttachment(hB.oldReader, 100, {
+			id: 102,
+			title: 'Supporting Info',
+			filename: 'si.pdf',
+			kind: 'pdf',
+			kindLabel: 'PDF',
+			readerCapable: true,
+		});
+		assert.equal(switched, true);
+		const reader102 = hB.createdReaders[0];
+		assert.equal(reader102._isTabClosed, false);
+
+		// Stopping switcher clears warm decks (disposes parked 101) and restores chained onClose
+		switcher.stop();
+		assert.equal(hB.getOldStats().oldReaderUninit, 1, 'parked initial reader disposed on stop()');
+
+		// Now close the tab: preserved third-party/host prevOnClose AND active reader102._handleTabClose must both fire
+		hB.tabRow.onClose();
+		assert.equal(thirdPartyCloseCalls, 1, 'preserved prevOnClose chain must run after switcher.stop()');
+		assert.equal(reader102._isTabClosed, true, 'active replacement reader must still close cleanly');
+		kernel.shutdown();
+	} finally {
+		clearWarmReaderDecks();
+		globalThis.Zotero = prevZotero;
+	}
+});
+
+test('v1.1.4 warm reader deck survives >=24 repeated multi-attachment switches with LRU eviction and zero leaks', async () => {
+	const prevZotero = globalThis.Zotero;
+	const h = createHostHarness();
+	globalThis.Zotero = h.zotero;
+	try {
+		const itemsMap = new Map([
+			[100, { id: 100, getAttachments: () => [101, 102, 103, 104] }],
+			[101, { id: 101, version: 1, parentID: 100, parentItemID: 100, attachmentContentType: 'application/pdf', attachmentFilename: 'a1.pdf', getField: () => 'A1', getAnnotations: () => [] }],
+			[102, { id: 102, version: 1, parentID: 100, parentItemID: 100, attachmentContentType: 'application/pdf', attachmentFilename: 'a2.pdf', getField: () => 'A2', getAnnotations: () => [] }],
+			[103, { id: 103, version: 1, parentID: 100, parentItemID: 100, attachmentContentType: 'application/pdf', attachmentFilename: 'a3.pdf', getField: () => 'A3', getAnnotations: () => [] }],
+			[104, { id: 104, version: 1, parentID: 100, parentItemID: 100, attachmentContentType: 'application/pdf', attachmentFilename: 'a4.pdf', getField: () => 'A4', getAnnotations: () => [] }],
+		]);
+		h.zotero.Items.get = (id) => itemsMap.get(Number(id)) || null;
+		h.oldReader._updateLayout = () => {};
+
+		// 24 transitions cycling across 4 attachments (forces repeated warm hits + LRU MAX_PARKED_PER_TAB=2 evictions + reloads)
+		const sequence = [
+			102, 101, 102, 103, 102, 104, 103, 104,
+			101, 104, 102, 101, 103, 102, 104, 103,
+			101, 102, 101, 103, 104, 103, 102, 101,
+		];
+		for (let i = 0; i < sequence.length; i++) {
+			const targetID = sequence[i];
+			const ok = await showAttachmentInReaderTab(h.owner, targetID, 'tab-1', undefined, undefined, { keepWarm: true });
+			assert.equal(ok, true, `switch #${i + 1} to ${targetID} must succeed`);
+			assert.equal(h.readers.length, 1, `exactly 1 active reader in _readers after switch #${i + 1}`);
+			assert.equal(h.zotero.Reader.getByTabID('tab-1')?.itemID, targetID);
+			assert.equal(h.tabRow.data.itemID, targetID);
+			const connectedReaders = h.tabContainer.children.filter((c) => c.className === 'reader');
+			assert.ok(connectedReaders.length <= 3, `DOM .reader elements capped at 1 active + 2 parked (got ${connectedReaders.length} at step ${i + 1})`);
+			const visibleReaders = connectedReaders.filter((c) => !c.hidden);
+			assert.equal(visibleReaders.length, 1, `exactly 1 visible .reader iframe at step ${i + 1}`);
+			const parkedReaders = connectedReaders.filter((c) => c.hidden);
+			for (const p of parkedReaders) {
+				assert.equal(p.docShellIsActive, false, 'every parked iframe must have docShellIsActive=false');
+			}
+		}
+
+		// Close tab at the end: active reader closes and all parked readers are disposed with zero lingering DOM nodes
+		const activeBeforeClose = h.zotero.Reader.getByTabID('tab-1');
+		h.tabRow.onClose();
+		assert.equal(activeBeforeClose._isTabClosed, true);
+		for (const r of h.createdReaders) {
+			if (r !== activeBeforeClose) {
+				assert.equal(r.uninitCalls, 1, 'every non-active created reader must be uninitialized exactly once');
+				assert.equal(r._iframe, null, 'every disposed reader must release _iframe reference');
+			}
+		}
+	} finally {
+		clearWarmReaderDecks();
+		globalThis.Zotero = prevZotero;
+	}
+});

@@ -1,38 +1,34 @@
-import {
-	pickBriefNotesState, pickReadingNotesState, pickReadingProgressState, pickWorkspaceLayoutState,
-	readBackup, readBriefNotesBackup, readReadingProgressBackup, readWorkspace,
-} from './workspace-schema.ts';
+import { pickReadingNotesState, pickWorkspaceLayoutState } from './workspace-schema.ts';
 import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
 import { tLocale } from '../../../kernel/locale.ts';
 import { WorkspaceDiskCache } from './workspace-disk-cache.ts';
 import { ReadingProgressDiskCache } from './reading-progress-cache.ts';
 import { BriefNotesDiskCache } from './brief-notes-cache.ts';
-import { mergePageSeconds } from '../../../services/reading-stats.ts';
 import {
-	applySessionLayoutToState, captureWorkspaceLayout, getNormalizedItemRemark, groupOfStateKey,
-	hydrateWorkspaceDiskCaches, mergeImportedWorkspaceState, saveVirtualMembersToState,
+	applySessionLayoutToState, getNormalizedItemRemark, groupOfStateKey,
+	hydrateWorkspaceDiskCaches, saveVirtualMembersToState,
 	saveWorkspaceSessionRecord, setNormalizedItemRemark,
 } from './workspace-session-ops.ts';
+import {
+	createEmptyWorkspaceState, deleteSessionInState, formatBriefNotesBackupJson, formatReadingProgressBackupJson,
+	formatWorkspaceBackupJson, loadWorkspaceFromRaw, parseBriefNotesBackup, parseMergedWorkspaceBackup,
+	parseReadingBackup, promoteRollingSessionInState, renameSessionInState,
+	updateReadingProgressInState, updateSessionInState,
+} from './state-backup-ops.ts';
 import {
 	assignKeyRelativeInState, assignToGroupInState, createGroupInState,
 	removeGroupInState, renameGroupInState, setCollapsedInState,
 	setGroupColorInState, setPinnedInState, setSleepingInState,
 } from './state-group-ops.ts';
 import {
-	MAX_MANUAL_SESSIONS, MAX_REMARK_LENGTH,
+	MAX_REMARK_LENGTH,
 	type RemarkDisplayMode, type TabGroup, type TabReadingProgress, type VirtualMemberMeta, type WorkspaceSession, type WorkspaceState,
 } from '../types.ts';
 
 type StoreChange = 'layout' | 'notes' | 'session' | 'reading' | 'notes-local-clear' | 'import';
 
-const createEmptyState = (): WorkspaceState => ({
-	version: 2, groups: [], collapsed: [], pinnedKeys: [], sleepingKeys: [],
-	remarks: {}, remarkModes: {}, lastViewedAt: {}, readingProgress: {},
-	virtualMembers: {}, sessions: [], rollingSessions: [],
-});
-
 export class WorkspaceStateStore {
-	public state: WorkspaceState = createEmptyState();
+	public state: WorkspaceState = createEmptyWorkspaceState();
 	public readonly diskCache: WorkspaceDiskCache;
 	public readonly readingCache: ReadingProgressDiskCache;
 	public readonly notesCache: BriefNotesDiskCache;
@@ -51,23 +47,14 @@ export class WorkspaceStateStore {
 	}
 
 	load(): void {
-		const prevProgress = pickReadingProgressState(this.state);
-		const prevNotes = pickBriefNotesState(this.state);
-		const raw = this.prefs.get('workspace.document');
-		if (!raw) {
-			this.state = { ...createEmptyState(), ...prevProgress, ...prevNotes };
-			this.readOnlyGuard = false;
-			return;
-		}
-		try {
-			this.state = readWorkspace(raw);
-			this.readingCache.mergeDurableState(this.state, prevProgress);
-			this.notesCache.mergeDurableState(this.state, prevNotes);
-			this.readOnlyGuard = false;
-		} catch {
-			// Fail-closed: preserve previous memory/disk state if pref JSON is corrupted
-			this.readOnlyGuard = true;
-		}
+		const res = loadWorkspaceFromRaw(
+			this.prefs.get('workspace.document'),
+			this.state,
+			(target, incoming) => this.readingCache.mergeDurableState(target, incoming),
+			(target, incoming) => this.notesCache.mergeDurableState(target, incoming),
+		);
+		this.state = res.state;
+		this.readOnlyGuard = res.readOnlyGuard;
 	}
 
 	async initDiskCache(): Promise<boolean> { return hydrateWorkspaceDiskCaches(this); }
@@ -108,7 +95,7 @@ export class WorkspaceStateStore {
 
 	clearWorkspaceLayout(): void {
 		const notes = pickReadingNotesState(this.state);
-		this.state = { ...createEmptyState(), ...notes };
+		this.state = { ...createEmptyWorkspaceState(), ...notes };
 		this.readOnlyGuard = false;
 		this.save(true);
 		void this.diskCache.flushNow(pickWorkspaceLayoutState(this.state), undefined, true);
@@ -142,10 +129,7 @@ export class WorkspaceStateStore {
 	}
 
 	deleteSession(sessionId: string): boolean {
-		const before = this.state.sessions.length + this.state.rollingSessions.length;
-		this.state.sessions = this.state.sessions.filter((s) => s.id !== sessionId);
-		this.state.rollingSessions = this.state.rollingSessions.filter((s) => s.id !== sessionId);
-		if (this.state.sessions.length + this.state.rollingSessions.length === before) return false;
+		if (!deleteSessionInState(this.state, sessionId)) return false;
 		this.save();
 		return true;
 	}
@@ -191,29 +175,21 @@ export class WorkspaceStateStore {
 	}
 
 	updateSession(sessionId: string, openKeys?: string[]): boolean {
-		const ses = this.state.sessions.find((s) => s.id === sessionId);
-		if (!ses) return false;
-		ses.createdAt = Date.now();
-		const inScope = (key: string) => !ses.scopedGroupId || this.groupOfKey(key) === ses.scopedGroupId;
-		if (openKeys) ses.openKeys = ses.isTemplate ? [] : [...new Set(openKeys)].filter(inScope);
-		Object.assign(ses, captureWorkspaceLayout(this.state, ses.scopedGroupId, ses.isTemplate));
+		if (!updateSessionInState(this.state, sessionId, openKeys)) return false;
 		this.save();
 		return true;
 	}
 
 	renameSession(sessionId: string, name: string): boolean {
-		const trimmed = name.trim(), ses = this.state.sessions.find((s) => s.id === sessionId);
-		if (!ses || !trimmed) return false;
-		ses.name = trimmed; this.save(); return true;
+		if (!renameSessionInState(this.state, sessionId, name)) return false;
+		this.save();
+		return true;
 	}
 
 	promoteRollingSession(sessionId: string): boolean {
-		const idx = this.state.rollingSessions.findIndex((s) => s.id === sessionId);
-		if (idx < 0) return false;
-		const [item] = this.state.rollingSessions.splice(idx, 1);
-		this.state.sessions.unshift({ ...item, kind: 'manual' });
-		this.state.sessions = this.state.sessions.slice(0, MAX_MANUAL_SESSIONS);
-		this.save(); return true;
+		if (!promoteRollingSessionInState(this.state, sessionId)) return false;
+		this.save();
+		return true;
 	}
 
 	removeGroup(groupId: string): boolean {
@@ -281,14 +257,7 @@ export class WorkspaceStateStore {
 	touchViewed(key: string, now = Date.now()): void { this.state.lastViewedAt[key] = now; }
 
 	updateReadingProgress(key: string, deltaSeconds: number, lastPage?: number, totalPages?: number): TabReadingProgress {
-		const prev = this.state.readingProgress[key] ?? { readSeconds: 0 };
-		const pageSeconds = mergePageSeconds(prev.pageSeconds, lastPage, deltaSeconds);
-		return (this.state.readingProgress[key] = {
-			readSeconds: Math.max(0, (prev.readSeconds || 0) + Math.max(0, deltaSeconds)),
-			...(lastPage && lastPage > 0 ? { lastPage } : prev.lastPage ? { lastPage: prev.lastPage } : {}),
-			...(totalPages && totalPages > 0 ? { totalPages } : prev.totalPages ? { totalPages: prev.totalPages } : {}),
-			...(pageSeconds ? { pageSeconds } : {}),
-		});
+		return updateReadingProgressInState(this.state, key, deltaSeconds, lastPage, totalPages);
 	}
 
 	saveVirtualMember(meta: VirtualMemberMeta): void {
@@ -311,20 +280,19 @@ export class WorkspaceStateStore {
 		return session;
 	}
 
-	exportJson(): string { return JSON.stringify({ format: 'zotero-bridgeflow-workspace', version: 2, state: this.state }, null, 2); }
-	exportReadingJson(): string { return JSON.stringify({ format: 'zotero-bridgeflow-reading-progress', version: 1, state: pickReadingProgressState(this.state) }, null, 2); }
-	exportBriefNotesJson(): string { return JSON.stringify({ format: 'zotero-bridgeflow-brief-notes', version: 1, state: pickBriefNotesState(this.state) }, null, 2); }
+	exportJson(): string { return formatWorkspaceBackupJson(this.state); }
+	exportReadingJson(): string { return formatReadingProgressBackupJson(this.state); }
+	exportBriefNotesJson(): string { return formatBriefNotesBackupJson(this.state); }
 
 	importJson(jsonText: string): boolean {
-		try {
-			const { state, hasReading, hasNotes } = mergeImportedWorkspaceState(this.state, readBackup(jsonText));
-			this.state = state;
-			this.readOnlyGuard = false;
-			this.save(true, 'import');
-			if (hasReading) void this.readingCache.flushNow(this.state);
-			if (hasNotes) void this.notesCache.flushNow(this.state);
-			return true;
-		} catch { return false; }
+		const merged = parseMergedWorkspaceBackup(this.state, jsonText);
+		if (!merged) return false;
+		this.state = merged.state;
+		this.readOnlyGuard = false;
+		this.save(true, 'import');
+		if (merged.hasReading) void this.readingCache.flushNow(this.state);
+		if (merged.hasNotes) void this.notesCache.flushNow(this.state);
+		return true;
 	}
 
 	importAnyJson(jsonText: string): 'workspace' | 'reading' | 'notes' | null {
@@ -335,18 +303,18 @@ export class WorkspaceStateStore {
 	}
 
 	importReadingJson(jsonText: string): boolean {
-		try {
-			this.readingCache.mergeDurableState(this.state, readReadingProgressBackup(jsonText));
-			this.saveReadingProgress(true);
-			return true;
-		} catch { return false; }
+		const parsed = parseReadingBackup(jsonText);
+		if (!parsed) return false;
+		this.readingCache.mergeDurableState(this.state, parsed);
+		this.saveReadingProgress(true);
+		return true;
 	}
 
 	importBriefNotesJson(jsonText: string): boolean {
-		try {
-			this.notesCache.mergeDurableState(this.state, readBriefNotesBackup(jsonText));
-			this.saveBriefNotes(true);
-			return true;
-		} catch { return false; }
+		const parsed = parseBriefNotesBackup(jsonText);
+		if (!parsed) return false;
+		this.notesCache.mergeDurableState(this.state, parsed);
+		this.saveBriefNotes(true);
+		return true;
 	}
 }

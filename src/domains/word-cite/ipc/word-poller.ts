@@ -2,7 +2,10 @@ import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import type { OrphanCitationInfo } from '../../../kernel/types.ts';
 import type { Win32BridgeService } from '../../../services/win32-bridge.ts';
 import { extractSessionCitationsWithOrphans } from '../orphan/orphan-extraction.ts';
-import { extractDocumentBaseName, type WordSessionTracker } from './session-tracker.ts';
+import type { WordSessionTracker } from './session-tracker.ts';
+import {
+	extractDirectDocCandidate, refreshAllMainItemsViews, resolveSessionDocumentPath,
+} from './word-poller-helpers.ts';
 
 /**
  * Polls Zotero.Integration.sessions with idle backoff and hooks getSession/execCommand:
@@ -199,56 +202,13 @@ export class WordIntegrationPoller {
 		}
 	}
 
-	private extractDirectDocCandidate(session: any, docObj?: any): string {
-		const doc = docObj ?? session?._doc ?? session?.doc;
-		const desc = typeof doc === 'object' && doc !== null ? doc : undefined;
-		const candidates = [
-			typeof doc === 'string' ? doc : null,
-			desc?.docId, desc?.documentPath, desc?.documentName, desc?.fullName,
-			desc?.filePath, desc?.path, desc?.url, desc?.uri, desc?.filename, desc?.title, desc?.name,
-			session?.docId, session?.documentPath, session?.documentName,
-			session?.filePath, session?.path, session?.title, session?.name,
-		];
-		for (const c of candidates) {
-			if (typeof c === 'string' && c.trim() && c.trim() !== '__doc__' && !/\.app\/?$/i.test(c.trim())) {
-				return c.trim();
-			}
-		}
-		return '';
-	}
-
 	private resolveSessionDocumentPath(sessionID: string, session: any, totalSessions: number): string {
-		const direct = this.extractDirectDocCandidate(session);
-		if (direct) {
-			this.docPathBySession.set(sessionID, direct);
-			return direct;
-		}
-		const cached = this.docPathBySession.get(sessionID);
-		if (cached && !cached.startsWith('window-title:')) return cached;
-		const now = Date.now();
-		if (cached && cached.startsWith('window-title:') && this.idleRounds > 0 && now - (this.lastWinProbeAt.get(sessionID) ?? 0) < 15_000) {
-			return cached;
-		}
-
-		if (this.win32 && totalSessions === 1) {
-			this.lastWinProbeAt.set(sessionID, now);
-			const probed = this.win32.probeWordWindowTitles();
-			const fg = probed.foregroundTitle ? extractDocumentBaseName(`window-title:${probed.foregroundTitle}`) : '';
-			if (fg && fg !== 'Untitled Word Document' && (totalSessions === 1 || !cached)) {
-				const winId = `window-title:${fg}`;
-				this.docPathBySession.set(sessionID, winId);
-				return winId;
-			}
-			if (totalSessions === 1 && probed.visibleTitles.length === 1) {
-				const vis = extractDocumentBaseName(`window-title:${probed.visibleTitles[0]}`);
-				if (vis && vis !== 'Untitled Word Document') {
-					const winId = `window-title:${vis}`;
-					this.docPathBySession.set(sessionID, winId);
-					return winId;
-				}
-			}
-		}
-		return cached || sessionID;
+		return resolveSessionDocumentPath(sessionID, session, totalSessions, {
+			idleRounds: this.idleRounds,
+			docPathBySession: this.docPathBySession,
+			lastWinProbeAt: this.lastWinProbeAt,
+			win32: this.win32,
+		});
 	}
 
 	private extractSessionCitations(session: any) {
@@ -261,21 +221,7 @@ export class WordIntegrationPoller {
 		this.viewRefreshTimer = setTimeout(() => {
 			this.viewRefreshTimer = null;
 			if (!this.kernel.prefs.get('wordCite.column.enable')) return;
-			const wins: Window[] = (globalThis as any).Zotero?.getMainWindows?.() || [];
-			for (const win of wins) {
-				try {
-					const iv = (win as any).ZoteroPane?.itemsView;
-					if (!iv) continue;
-					if (typeof iv.invalidateRowCache === 'function' && typeof iv.tree?.invalidate === 'function') {
-						iv.invalidateRowCache(true);
-						iv.tree.invalidate();
-					} else if (typeof iv.refreshAndMaintainSelection === 'function') {
-						void Promise.resolve(iv.refreshAndMaintainSelection()).catch(() => {});
-					} else {
-						iv.refresh?.();
-					}
-				} catch { /* ignore */ }
-			}
+			refreshAllMainItemsViews();
 		}, Math.max(20, delay));
 	}
 
@@ -295,7 +241,7 @@ export class WordIntegrationPoller {
 					const sessionObj = Array.isArray(res) ? res[0] : res;
 					const sid = typeof sessionObj?.sessionID === 'string' ? sessionObj.sessionID : '';
 					if (sid && this.stopEpoch === epoch) {
-						const candidate = this.extractDirectDocCandidate(sessionObj, doc) || this.pendingCmdDocHint;
+						const candidate = extractDirectDocCandidate(sessionObj, doc) || this.pendingCmdDocHint;
 						if (candidate) this.docPathBySession.set(sid, candidate);
 					}
 					return res;

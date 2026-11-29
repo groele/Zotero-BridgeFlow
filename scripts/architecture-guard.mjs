@@ -71,31 +71,45 @@ check('Naming governance (no version-prefixed filenames)', () => {
 	if (bad.length) throw new Error(`Forbidden filenames: ${bad.join(', ')}`);
 });
 
-// 4. Strict layered dependency boundaries (no cross-domain imports, no upward imports)
-check('Strict 5-layer dependency boundaries', () => {
+// 4. Strict layered dependency boundaries (no cross-domain imports, no upward imports, static + dynamic import())
+check('Strict 5-layer dependency boundaries (static & dynamic import)', () => {
 	const violations = [];
 	const importRe = /(?:import|export)\s+(?:type\s+)?[\s\S]*?from\s+['"]([^'"]+)['"]/g;
+	const dynamicStaticRe = /(?<![.\w$])import\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+	const dynamicAnyRe = /(?<![.\w$])import\s*\(\s*([^)]+)\)/g;
+	const checkRelativeEdge = (rel, f, spec, kind) => {
+		if (!spec.startsWith('.')) return;
+		const resolved = path.relative(path.join(root, 'src'), path.resolve(path.dirname(f), spec)).replace(/\\/g, '/');
+		if (rel.startsWith('kernel/') && (resolved.startsWith('services/') || resolved.startsWith('domains/') || resolved.startsWith('bridges/'))) {
+			violations.push(`${rel} -> ${resolved} (${kind}: kernel cannot import upper layers)`);
+		}
+		if (rel.startsWith('services/') && (resolved.startsWith('domains/') || resolved.startsWith('bridges/'))) {
+			violations.push(`${rel} -> ${resolved} (${kind}: services cannot import domains/bridges)`);
+		}
+		if ((rel.startsWith('prefs/') || rel === 'preferences.ts') && (resolved.startsWith('domains/') || resolved.startsWith('bridges/'))) {
+			violations.push(`${rel} -> ${resolved} (${kind}: prefs cannot import domains/bridges)`);
+		}
+		const domainMatch = rel.match(/^domains\/([^/]+)\//);
+		const targetDomainMatch = resolved.match(/^domains\/([^/]+)\//);
+		if (domainMatch && targetDomainMatch && domainMatch[1] !== targetDomainMatch[1]) {
+			violations.push(`${rel} -> ${resolved} (${kind}: cross-domain direct import forbidden; use kernel/services/bridges)`);
+		}
+	};
 	for (const f of srcFiles) {
 		const rel = path.relative(path.join(root, 'src'), f).replace(/\\/g, '/');
 		const text = fs.readFileSync(f, 'utf8');
+		const stripped = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
 		let match;
-		while ((match = importRe.exec(text)) !== null) {
-			const spec = match[1];
-			if (!spec.startsWith('.')) continue;
-			const resolved = path.relative(path.join(root, 'src'), path.resolve(path.dirname(f), spec)).replace(/\\/g, '/');
-			if (rel.startsWith('kernel/') && (resolved.startsWith('services/') || resolved.startsWith('domains/') || resolved.startsWith('bridges/'))) {
-				violations.push(`${rel} -> ${resolved} (kernel cannot import upper layers)`);
-			}
-			if (rel.startsWith('services/') && (resolved.startsWith('domains/') || resolved.startsWith('bridges/'))) {
-				violations.push(`${rel} -> ${resolved} (services cannot import domains/bridges)`);
-			}
-			if ((rel.startsWith('prefs/') || rel === 'preferences.ts') && (resolved.startsWith('domains/') || resolved.startsWith('bridges/'))) {
-				violations.push(`${rel} -> ${resolved} (prefs cannot import domains/bridges)`);
-			}
-			const domainMatch = rel.match(/^domains\/([^/]+)\//);
-			const targetDomainMatch = resolved.match(/^domains\/([^/]+)\//);
-			if (domainMatch && targetDomainMatch && domainMatch[1] !== targetDomainMatch[1]) {
-				violations.push(`${rel} -> ${resolved} (cross-domain direct import forbidden; use kernel/services/bridges)`);
+		while ((match = importRe.exec(stripped)) !== null) {
+			checkRelativeEdge(rel, f, match[1], 'static');
+		}
+		while ((match = dynamicStaticRe.exec(stripped)) !== null) {
+			checkRelativeEdge(rel, f, match[1], 'dynamic');
+		}
+		while ((match = dynamicAnyRe.exec(stripped)) !== null) {
+			const arg = match[1].trim();
+			if (!/^['"][^'"]+['"]$/.test(arg)) {
+				violations.push(`${rel}: non-static dynamic import(${arg}) is forbidden`);
 			}
 		}
 	}
@@ -257,7 +271,7 @@ check('Bridge isolation (Port-only constructors, zero domains/* imports or .stor
 	const bridgeFiles = srcFiles.filter((f) => /[\\/]bridges[\\/]/.test(f));
 	for (const f of bridgeFiles) {
 		const txt = fs.readFileSync(f, 'utf8');
-		if (/from\s+['"][^'"]*domains\//.test(txt)) {
+		if (/(?:from\s+|import\s*\(\s*)['"][^'"]*domains\//.test(txt)) {
 			violations.push(`${path.relative(root, f)} (imports concrete domains/* instead of kernel/services Port types)`);
 		}
 		if (/\.store\.|\.tracker\.|domains\/[^'"]+\/store\//.test(txt)) {

@@ -34,14 +34,14 @@ export function bindPreferenceActions(
 
 	bindActionBtn(doc.getElementById('zbf-clear-cache'), () => {
 		getApp()?.kernel?.bus?.emit('inspector:clear-cache', { target: 'all' });
-		setStatusFeedback(doc, 'zbf-prefs-status-cache-cleared', '✓ 已清空全部引文与反查缓存');
+		setStatusFeedback(doc, 'zbf-prefs-status-cache-cleared', '✓ Cleared all citation & lookup caches');
 	});
 
 	const clearIgnoredReminders = () => {
 		const app = getApp();
 		app?.services?.reminders?.clearAll?.(true);
 		app?.inspector?.wordCiteSection?.refreshAll?.();
-		setStatusFeedback(doc, 'zbf-prefs-status-reminders-restored', '✓ 已恢复全部已忽略的文献信息提醒');
+		setStatusFeedback(doc, 'zbf-prefs-status-reminders-restored', '✓ Restored all ignored metadata reminders');
 	};
 	bindActionBtn(doc.getElementById('zbf-btn-restore-reminders'), clearIgnoredReminders);
 	bindActionBtn(doc.getElementById('zbf-clear-ignored-reminders'), clearIgnoredReminders);
@@ -54,7 +54,7 @@ export function bindPreferenceActions(
 			prefs.set('workspace.document', '');
 		}
 		app?.workspace?.refreshAllWindows?.();
-		setStatusFeedback(doc, 'zbf-prefs-status-ws-cleared', '✓ 已清除工作区分组与会话（阅读时长与简记已完整保留）');
+		setStatusFeedback(doc, 'zbf-prefs-status-ws-cleared', '✓ Cleared workspace groups & sessions');
 	});
 
 	const exportJsonBackup = async (title: string, defaultName: string, json: string | undefined, statusId: string, okText: string) => {
@@ -82,7 +82,7 @@ export function bindPreferenceActions(
 			`BridgeFlow-ReadingProgress-${new Date().toISOString().slice(0, 10)}.json`,
 			getApp()?.workspace?.store?.exportReadingJson?.(),
 			'zbf-prefs-status-reading-exported',
-			tLocale('✓ 已导出阅读时长与热力图 JSON 备份', '✓ Exported reading progress & heatmap JSON backup', doc),
+			'✓ Exported reading progress & heatmap JSON backup',
 		);
 	});
 
@@ -98,7 +98,7 @@ export function bindPreferenceActions(
 		app?.workspace?.store?.clearReadingProgress?.();
 		app?.workspace?.refreshAllWindows?.();
 		app?.visualNotes?.refreshLibraryViews?.();
-		setStatusFeedback(doc, 'zbf-prefs-status-reading-cleared', tLocale('✓ 已清空阅读时长与热力图缓存（简记已保留）', '✓ Cleared reading progress & heatmap cache', doc));
+		setStatusFeedback(doc, 'zbf-prefs-status-reading-cleared', '✓ Cleared reading progress & heatmap cache');
 	});
 
 	bindActionBtn(doc.getElementById('zbf-btn-export-brief-notes'), () => {
@@ -107,7 +107,7 @@ export function bindPreferenceActions(
 			`BridgeFlow-BriefNotes-${new Date().toISOString().slice(0, 10)}.json`,
 			getApp()?.workspace?.store?.exportBriefNotesJson?.(),
 			'zbf-prefs-status-notes-exported',
-			tLocale('✓ 已导出独立简记 JSON 备份', '✓ Exported brief notes JSON backup', doc),
+			'✓ Exported brief notes JSON backup',
 		);
 	});
 
@@ -122,12 +122,12 @@ export function bindPreferenceActions(
 		const app = getApp();
 		const saved = await app?.workspace?.store?.clearBriefNotes?.();
 		if (!saved) {
-			setStatusFeedback(doc, 'zbf-prefs-status-notes-clear-failed', tLocale('未能完整清空本地简记缓存。', 'The local brief notes cache could not be fully cleared.', doc));
+			setStatusFeedback(doc, 'zbf-prefs-status-notes-clear-failed', 'The local brief notes cache could not be fully cleared.');
 			return;
 		}
 		app?.workspace?.refreshAllWindows?.();
 		app?.visualNotes?.refreshLibraryViews?.();
-		setStatusFeedback(doc, 'zbf-prefs-status-notes-cleared', tLocale('✓ 已清空本地简记缓存文件', '✓ Cleared local brief notes cache file', doc));
+		setStatusFeedback(doc, 'zbf-prefs-status-notes-cleared', '✓ Cleared local brief notes cache file');
 	});
 
 	bindActionBtn(doc.getElementById('zbf-btn-export-ratings'), () => {
@@ -136,7 +136,7 @@ export function bindPreferenceActions(
 			`BridgeFlow-ItemRatings-${new Date().toISOString().slice(0, 10)}.json`,
 			getApp()?.services?.ratings?.exportJson?.(),
 			'zbf-prefs-status-ratings-exported',
-			tLocale('✓ 已导出星级评价 JSON 备份', '✓ Exported item ratings JSON backup', doc),
+			'✓ Exported item ratings JSON backup',
 		);
 	});
 
@@ -151,7 +151,7 @@ export function bindPreferenceActions(
 		const app = getApp();
 		app?.services?.ratings?.clearAll?.(true);
 		app?.visualNotes?.refreshLibraryViews?.();
-		setStatusFeedback(doc, 'zbf-prefs-status-ratings-cleared', tLocale('✓ 已清空本地星级评价缓存文件', '✓ Cleared local item ratings cache file', doc));
+		setStatusFeedback(doc, 'zbf-prefs-status-ratings-cleared', '✓ Cleared local item ratings cache file');
 	});
 
 	bindActionBtn(doc.getElementById('zbf-clear-covers-cache'), () => {
@@ -164,11 +164,11 @@ export function bindPreferenceActions(
 		}
 		void (getApp()?.services?.clearPdfCoverCache?.() ?? Promise.resolve(false)).then((cleared: boolean) => {
 			if (!cleared) {
-				setStatusFeedback(doc, 'zbf-prefs-status-covers-clear-failed', tLocale('无法完全清理画廊 PDF 封面缩略图缓存。', 'PDF cover cache could not be fully cleared.', doc));
+				setStatusFeedback(doc, 'zbf-prefs-status-covers-clear-failed', 'PDF cover cache could not be fully cleared.');
 				return;
 			}
 			getApp()?.visualNotes?.galleryBoard?.refreshWindows?.();
-			setStatusFeedback(doc, 'zbf-prefs-status-covers-cleared', tLocale('✓ 已清空画廊 PDF 封面缩略图缓存', '✓ Cleared Gallery PDF cover thumbnail cache', doc));
+			setStatusFeedback(doc, 'zbf-prefs-status-covers-cleared', '✓ Cleared Gallery PDF cover thumbnail cache');
 		});
 	});
 
@@ -176,7 +176,7 @@ export function bindPreferenceActions(
 		prefs.resetAllDefaults();
 		syncAll();
 		targetWin?.setTimeout?.(() => syncMenulistLabels(doc), 0);
-		setStatusFeedback(doc, 'zbf-prefs-status-reset', '✓ 已恢复全部默认设置');
+		setStatusFeedback(doc, 'zbf-prefs-status-reset', '✓ Restored all default settings');
 	});
 
 	bindActionBtn(doc.getElementById('zbf-btn-ws-save-session'), () => {
@@ -185,7 +185,7 @@ export function bindPreferenceActions(
 		const openKeys = app?.workspace?.tabs?.openKeys?.(mw) || [];
 		app?.workspace?.store?.saveSession?.(`Snapshot ${new Date().toLocaleTimeString()}`, { openKeys });
 		app?.workspace?.refreshAllWindows?.();
-		setStatusFeedback(doc, 'zbf-prefs-status-ws-snapshot', '✓ 已保存当前工作区快照');
+		setStatusFeedback(doc, 'zbf-prefs-status-ws-snapshot', '✓ Saved current workspace snapshot');
 	});
 
 	bindActionBtn(doc.getElementById('zbf-btn-ws-reset-width'), () => {
@@ -193,22 +193,22 @@ export function bindPreferenceActions(
 		prefs.set('workspace.verticalSidebarCollapsed', false);
 		syncAll();
 		getApp()?.workspace?.refreshAllWindows?.();
-		setStatusFeedback(doc, 'zbf-prefs-status-saved', '✓ 设置已自动保存并实时生效');
+		setStatusFeedback(doc, 'zbf-prefs-status-saved', '✓ Settings saved and applied');
 	});
 
 	bindActionBtn(doc.getElementById('zbf-btn-csl-refresh'), () => {
 		void getApp()?.inspector?.refreshAllPreviews?.();
-		setStatusFeedback(doc, 'zbf-prefs-status-csl-refreshed', '✓ 已刷新侧栏 CSL 预览与协同面板');
+		setStatusFeedback(doc, 'zbf-prefs-status-csl-refreshed', '✓ Refreshed sidebar CSL preview & panels');
 	});
 
-	initAnnotationColorEditor(doc, prefs, () => setStatusFeedback(doc, 'zbf-prefs-status-saved', '✓ 设置已自动保存并实时生效'));
+	initAnnotationColorEditor(doc, prefs, () => setStatusFeedback(doc, 'zbf-prefs-status-saved', '✓ Settings saved and applied'));
 
 	bindActionBtn(doc.getElementById('zbf-btn-reset-ann-colors'), () => {
 		prefs.set('inspector.annotations.colorLabels', '');
 		prefs.set('inspector.annotations.enabledColors', '');
 		syncAnnotationColorInputs(doc, '', '');
 		syncAll();
-		setStatusFeedback(doc, 'zbf-prefs-status-saved', '✓ 设置已自动保存并实时生效');
+		setStatusFeedback(doc, 'zbf-prefs-status-saved', '✓ Settings saved and applied');
 	});
 
 	bindActionBtn(doc.getElementById('zbf-btn-open-matrix'), () => {
@@ -240,13 +240,13 @@ export function bindPreferenceActions(
 		prefs.set('inspector.pdfPreview.defaultZoom', 100);
 		prefs.set('inspector.pdfPreview.mode', 'section');
 		syncAll();
-		setStatusFeedback(doc, 'zbf-prefs-status-pdf-reset', '✓ 已恢复 PDF 默认缩放与分栏高度');
+		setStatusFeedback(doc, 'zbf-prefs-status-pdf-reset', '✓ Restored PDF default zoom and height');
 	});
 
 	bindActionBtn(doc.getElementById('zbf-btn-default-cachedir'), () => {
 		prefs.set('inspector.lookup.cacheDirectory', '');
 		syncAll();
-		setStatusFeedback(doc, 'zbf-prefs-status-saved', '✓ 设置已自动保存并实时生效');
+		setStatusFeedback(doc, 'zbf-prefs-status-saved', '✓ Settings saved and applied');
 	});
 
 	bindActionBtn(doc.getElementById('zbf-btn-browse-cachedir'), async () => {
@@ -259,7 +259,7 @@ export function bindPreferenceActions(
 				if (await picker.show() === picker.returnOK && picker.file) {
 					prefs.set('inspector.lookup.cacheDirectory', String(picker.file));
 					syncAll();
-					setStatusFeedback(doc, 'zbf-prefs-status-saved', '✓ 设置已自动保存并实时生效');
+					setStatusFeedback(doc, 'zbf-prefs-status-saved', '✓ Settings saved and applied');
 				}
 			}
 		} catch { /* ignore */ }
@@ -267,21 +267,21 @@ export function bindPreferenceActions(
 
 	bindActionBtn(doc.getElementById('zbf-btn-word-resync'), () => {
 		void getApp()?.wordCite?.resyncNow?.();
-		setStatusFeedback(doc, 'zbf-prefs-status-word-resynced', '✓ 已触发 Word 引用状态同步');
+		setStatusFeedback(doc, 'zbf-prefs-status-word-resynced', '✓ Triggered Word citation status sync');
 	});
 
 	bindActionBtn(doc.getElementById('zbf-btn-word-refresh'), () => {
 		getApp()?.kernel?.bus?.emit('word:refresh-request', { win: getMainWin() || undefined });
-		setStatusFeedback(doc, 'zbf-prefs-status-word-refreshed', '✓ 已向活动 Word 文档发送刷新指令');
+		setStatusFeedback(doc, 'zbf-prefs-status-word-refreshed', '✓ Sent refresh command to active Word document');
 	});
 
 	bindActionBtn(doc.getElementById('zbf-btn-word-purge-cols'), () => {
 		void getApp()?.wordCite?.collections?.purgeStaleCollections?.();
-		setStatusFeedback(doc, 'zbf-prefs-status-word-purged', '✓ 已清理过期 Word 临时分类');
+		setStatusFeedback(doc, 'zbf-prefs-status-word-purged', '✓ Purged stale Word temporary collections');
 	});
 
 	bindActionBtn(doc.getElementById('zbf-btn-word-clear-tags'), () => {
 		void getApp()?.wordCite?.tagGovernance?.syncCitedItems?.(new Set());
-		setStatusFeedback(doc, 'zbf-prefs-status-word-tags-cleared', '✓ 已清理全部插件托管引用标签');
+		setStatusFeedback(doc, 'zbf-prefs-status-word-tags-cleared', '✓ Cleared all managed citation tags');
 	});
 }
