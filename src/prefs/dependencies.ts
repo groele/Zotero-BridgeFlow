@@ -106,6 +106,8 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 	setSubtreeDisabled(doc.getElementById('zbf-sub-lookup-quota'), !historyOn);
 	setSubtreeDisabled(doc.getElementById('zbf-sub-pdf-preview'), !insOn || !prefs.get('inspector.pdfPreview.enable'));
 	setSubtreeDisabled(doc.getElementById('zbf-card-annotations'), !vnOn);
+	setSubtreeDisabled(doc.getElementById('zbf-sub-margin-comments'), !vnOn || !prefs.get('visualNotes.marginComments.enable'));
+	setSubtreeDisabled(doc.getElementById('zbf-sub-margin-notes'), !vnOn || !prefs.get('visualNotes.marginNotes.enable'));
 	setSubtreeDisabled(doc.getElementById('zbf-sub-pdf-folder'), !insOn || !prefs.get('inspector.pdfFolder.enable'));
 
 	setControlDisabled(doc.getElementById('zbf-chk-wc-children'), !wcOn || !prefs.get('wordCite.column.enable'));

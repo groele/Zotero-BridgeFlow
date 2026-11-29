@@ -1,4 +1,13 @@
 import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
+import type { ParsedAnnotationLink } from '../../../services/annotations/annotation-link-parser.ts';
+import {
+	buildBacklinkNavigationTarget,
+	formatCompactEvidenceBadgeText,
+	formatEvidenceBadgeText,
+	resolveRelationPillTheme,
+	type AnnotationEvidenceSummary,
+} from '../../../services/annotations/evidence-chain-summary.ts';
+import { navigateToParsedAnnotationLink } from '../../../services/host/reader-margin-adapter.ts';
 
 const MATRIX_STYLE_ID = 'zbf-matrix-modal-style';
 
@@ -39,6 +48,10 @@ export const MATRIX_CSS = `
 .zbf-matrix-btn.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
 .zbf-matrix-btn.primary:hover { background: #1d4ed8; }
 .zbf-matrix-status { font-size: 12px; opacity: 0.85; }
+.zbf-evidence-bar { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 4px; padding-top: 4px; border-top: 1px dashed light-dark(rgba(15,23,42,0.1), rgba(148,163,184,0.18)); font-size: 11px; }
+.zbf-evidence-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 600; background: light-dark(rgba(15,23,42,0.06), rgba(148,163,184,0.16)); color: light-dark(#334155, #cbd5e1); }
+.zbf-evidence-pill { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 4px; font-family: inherit; font-size: 10.8px; font-weight: 500; line-height: 1.35; cursor: pointer; }
+.zbf-backlink-btn { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 4px; border: 1px solid light-dark(rgba(99,102,241,0.34), rgba(129,140,248,0.38)); background: light-dark(rgba(99,102,241,0.09), rgba(129,140,248,0.16)); color: light-dark(#4338ca, #c7d2fe); font-family: inherit; font-size: 10.8px; font-weight: 500; line-height: 1.35; cursor: pointer; }
 `;
 
 export function matrixEl(doc: Document, tag: string): HTMLElement {
@@ -93,4 +106,89 @@ export function renderHighlightedSnippet(doc: Document, container: HTMLElement, 
 		last = idx + match[0].length;
 	}
 	if (last < text.length) container.appendChild(doc.createTextNode(text.slice(last)));
+}
+
+export function createEvidenceLinkPill(doc: Document, link: ParsedAnnotationLink): HTMLButtonElement {
+	const theme = resolveRelationPillTheme(link.relation);
+	const pill = matrixEl(doc, 'button') as HTMLButtonElement;
+	pill.type = 'button';
+	pill.className = 'zbf-evidence-pill';
+	pill.style.border = theme.border;
+	pill.style.background = theme.background;
+	pill.style.color = theme.color;
+	pill.textContent = `${theme.icon} ${link.label}`;
+	pill.title = link.uri;
+	pill.addEventListener('click', (ev) => {
+		ev.stopPropagation();
+		void navigateToParsedAnnotationLink(link);
+	});
+	return pill;
+}
+
+export function renderHubEvidenceFooter(
+	doc: Document,
+	parent: HTMLElement,
+	summary: AnnotationEvidenceSummary,
+	zh: boolean,
+): void {
+	if (!summary.hasLinks) return;
+	const bar = matrixEl(doc, 'div');
+	bar.className = 'zbf-evidence-bar';
+	const badgeText = formatEvidenceBadgeText(summary, zh);
+	if (badgeText) {
+		const badge = matrixEl(doc, 'span');
+		badge.className = 'zbf-evidence-badge';
+		badge.textContent = badgeText;
+		bar.appendChild(badge);
+	}
+	if (summary.backlinkCount > 0) {
+		const backBtn = matrixEl(doc, 'button') as HTMLButtonElement;
+		backBtn.type = 'button';
+		backBtn.className = 'zbf-backlink-btn';
+		backBtn.textContent = zh
+			? `↩ 被 ${summary.backlinkCount} 条批注引用`
+			: `↩ Referenced by ${summary.backlinkCount} ${summary.backlinkCount === 1 ? 'annotation' : 'annotations'}`;
+		backBtn.title = zh ? '点击跳至源批注 PDF' : 'Click to jump to source annotation PDF';
+		backBtn.addEventListener('click', (ev) => {
+			ev.stopPropagation();
+			void navigateToParsedAnnotationLink(buildBacklinkNavigationTarget(summary.backlinks[0]));
+		});
+		bar.appendChild(backBtn);
+		if (summary.backlinkCount > 1) {
+			for (const edge of summary.backlinks.slice(0, 3)) {
+				const target = buildBacklinkNavigationTarget(edge);
+				const srcBtn = createEvidenceLinkPill(doc, target);
+				srcBtn.textContent = `↩ ${edge.fromPageLabel ? `P.${edge.fromPageLabel} ` : ''}#${edge.fromKey.slice(0, 6)}`;
+				bar.appendChild(srcBtn);
+			}
+		}
+	}
+	parent.appendChild(bar);
+}
+
+export function renderMatrixEvidenceFooter(
+	doc: Document,
+	parent: HTMLElement,
+	summary: AnnotationEvidenceSummary,
+): void {
+	if (!summary.hasLinks) return;
+	const bar = matrixEl(doc, 'div');
+	bar.className = 'zbf-evidence-bar';
+	const compact = formatCompactEvidenceBadgeText(summary);
+	if (compact) {
+		const badge = matrixEl(doc, 'span');
+		badge.className = 'zbf-evidence-badge';
+		badge.textContent = compact;
+		bar.appendChild(badge);
+	}
+	for (const link of summary.outgoingLinks) {
+		bar.appendChild(createEvidenceLinkPill(doc, link));
+	}
+	for (const edge of summary.backlinks.slice(0, 3)) {
+		const target = buildBacklinkNavigationTarget(edge);
+		const backPill = createEvidenceLinkPill(doc, target);
+		backPill.textContent = `↩ ${edge.fromPageLabel ? `P.${edge.fromPageLabel} ` : ''}#${edge.fromKey.slice(0, 6)}`;
+		bar.appendChild(backPill);
+	}
+	parent.appendChild(bar);
 }

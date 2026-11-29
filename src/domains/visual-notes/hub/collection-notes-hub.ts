@@ -3,6 +3,8 @@ import type { TypedEventBus } from '../../../kernel/event-bus.ts';
 import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
 import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
 import type { HubScopeMode } from '../../../services/collection-notes.ts';
+import { getAnnotationLinkIndex } from '../../../services/annotations/annotation-link-index.ts';
+import { summarizeAnnotationEvidence } from '../../../services/annotations/evidence-chain-summary.ts';
 import { createHubScopeMemo } from './hub-cache.ts';
 import { ensureMatrixStyles, extractQueryTerms } from './annotation-matrix-ui.ts';
 import { mountCollectionHubFooterActions } from './collection-notes-actions.ts';
@@ -45,6 +47,7 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 	const selection = { itemID: 0 };
 	let ignoreFigTable = Boolean(options.prefs.get('visualNotes.collectionHub.ignoreFigureTable'));
 	let preferComment = Boolean(options.prefs.get('visualNotes.collectionHub.preferCommentOverQuote'));
+	let linkedOnly = false;
 
 	const backdrop = hubEl(doc, 'div');
 	backdrop.id = 'zbf-notebook-backdrop';
@@ -136,6 +139,9 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 		makeCheck(zh ? '有评注时仅显示评注' : 'Prefer comment', preferComment, (v) => {
 			preferComment = v; options.prefs.set('visualNotes.collectionHub.preferCommentOverQuote', v); renderAll();
 		}),
+		makeCheck(zh ? '仅看含互链批注' : 'Linked only', linkedOnly, (v) => {
+			linkedOnly = v; renderAll();
+		}),
 	);
 
 	const chipsBar = hubEl(doc, 'div');
@@ -193,9 +199,13 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 
 	const renderAll = () => {
 		const { annData, notesData } = computeCurrent();
+		const linkIndex = getAnnotationLinkIndex();
+		const visibleAnnotations = linkedOnly
+			? annData.annotations.filter((ann) => summarizeAnnotationEvidence(ann.comment, ann.annotationKey, linkIndex).hasLinks)
+			: annData.annotations;
 		btnTabAnn.setAttribute('data-active', String(activeTab === 'annotations'));
 		btnTabNotes.setAttribute('data-active', String(activeTab === 'notes'));
-		btnTabAnn.textContent = zh ? `标注汇总 (${annData.annotations.length})` : `Annotations (${annData.annotations.length})`;
+		btnTabAnn.textContent = zh ? `标注汇总 (${visibleAnnotations.length})` : `Annotations (${visibleAnnotations.length})`;
 		btnTabNotes.textContent = zh
 			? `笔记与简记 (${notesData.totalChildNotes + notesData.totalBriefNotes})`
 			: `Notes & Briefs (${notesData.totalChildNotes + notesData.totalBriefNotes})`;
@@ -240,13 +250,14 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 			options.bus?.emit('workspace:open-item-request', { itemID, preferExistingTab: true });
 		};
 		if (activeTab === 'annotations') {
-			const matchedCount = new Set(annData.annotations.map((ann) => ann.itemID)).size;
+			const matchedCount = new Set(visibleAnnotations.map((ann) => ann.itemID)).size;
 			statusEl.textContent = zh
-				? `共匹配 ${annData.annotations.length} 条标注（来自 ${matchedCount} 篇文献）`
-				: `${annData.annotations.length} annotations across ${matchedCount} items`;
+				? `共匹配 ${visibleAnnotations.length} 条标注（来自 ${matchedCount} 篇文献）`
+				: `${visibleAnnotations.length} annotations across ${matchedCount} items`;
 			renderHubAnnotationsList({
-				doc, scroll, selection, annotations: annData.annotations, colorHexByLabel: annData.colorHexByLabel,
-				preferComment, terms, zh, clipboard: options.clipboard, onStatus, onOpenItem,
+				doc, scroll, selection, annotations: visibleAnnotations, colorHexByLabel: annData.colorHexByLabel,
+				preferComment, enableAnnotationLinks: Boolean(options.prefs.get('visualNotes.annotationLinks.enable')),
+				linkIndex, terms, zh, clipboard: options.clipboard, onStatus, onOpenItem,
 			});
 		} else {
 			statusEl.textContent = zh

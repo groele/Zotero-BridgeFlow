@@ -150,3 +150,14 @@ pref("extensions.zotero.bridgeflow.wordCite.citationTagDebounceMs", 150);
 pref("extensions.zotero.bridgeflow.wordCite.itemsViewRefreshDebounceMs", 120);
 pref("extensions.zotero.bridgeflow.wordCite.healthWindowMs", 300000);
 pref("extensions.zotero.bridgeflow.wordCite.perfSlowThresholdMs", 50);
+
+pref("extensions.zotero.bridgeflow.visualNotes.marginComments.enable", true);
+pref("extensions.zotero.bridgeflow.visualNotes.annotationLinks.enable", true);
+pref("extensions.zotero.bridgeflow.visualNotes.marginNotes.enable", true);
+pref("extensions.zotero.bridgeflow.visualNotes.marginNotes.rightPercent", 38);
+pref("extensions.zotero.bridgeflow.visualNotes.marginNotes.copyAnnotations", true);
+pref("extensions.zotero.bridgeflow.visualNotes.marginNotes.avoidWidenedRight", true);
+pref("extensions.zotero.bridgeflow.visualNotes.marginNotes.rememberLastPdf", true);
+pref("extensions.zotero.bridgeflow.visualNotes.marginComments.cleanDisplayText", true);
+pref("extensions.zotero.bridgeflow.visualNotes.minimap.enable", true);
+pref("extensions.zotero.bridgeflow.visualNotes.figurePin.enable", true);

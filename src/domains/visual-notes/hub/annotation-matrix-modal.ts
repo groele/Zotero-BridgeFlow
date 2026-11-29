@@ -6,12 +6,15 @@ import {
 	type AnnotationMatrix,
 } from '../../../services/annotation-matrix.ts';
 import { collectItemAnnotations, parseColorSemantics } from '../../../services/annotation-utils.ts';
+import { getAnnotationLinkIndex } from '../../../services/annotations/annotation-link-index.ts';
+import { summarizeAnnotationEvidence } from '../../../services/annotations/evidence-chain-summary.ts';
 import { mountAnnotationMatrixFooterActions } from './annotation-matrix-actions.ts';
 import {
 	ensureMatrixStyles,
 	extractQueryTerms,
 	matrixEl as el,
 	renderHighlightedSnippet,
+	renderMatrixEvidenceFooter,
 	writeMatrixClipboard,
 } from './annotation-matrix-ui.ts';
 import { renderRichTitleNodes } from '../gallery/gallery-icons.ts';
@@ -44,6 +47,10 @@ export function openAnnotationMatrixModal(options: {
 		if (!colorByLabel.has(lbl)) colorByLabel.set(lbl, hex);
 	}
 	const baseAnnotations = collectItemAnnotations(items, semantics);
+	const linkIndex = getAnnotationLinkIndex();
+	const linkedAnnotations = baseAnnotations.filter(
+		(ann) => summarizeAnnotationEvidence(ann.comment, ann.annotationKey, linkIndex).hasLinks,
+	);
 	const fullMatrix = buildAnnotationMatrixFromCollected(items, semantics, baseAnnotations);
 	const countsByCol = new Map<string, number>();
 	for (const col of fullMatrix.columns) {
@@ -86,6 +93,7 @@ export function openAnnotationMatrixModal(options: {
 	controls.appendChild(searchWrap);
 
 	let activeColor = '';
+	let linkedOnly = false;
 	const chipButtons: HTMLButtonElement[] = [];
 	const addChip = (label: string, value: string, count: number) => {
 		const btn = el(doc, 'button') as HTMLButtonElement;
@@ -113,6 +121,17 @@ export function openAnnotationMatrixModal(options: {
 	};
 	addChip('全部维度', '', fullMatrix.totalAnnotations);
 	for (const col of fullMatrix.columns) addChip(col, col, countsByCol.get(col) || 0);
+	const linkedChip = el(doc, 'button') as HTMLButtonElement;
+	linkedChip.type = 'button';
+	linkedChip.className = 'zbf-matrix-chip';
+	linkedChip.textContent = linkedAnnotations.length > 0 ? `🔗 仅看含互链 (${linkedAnnotations.length})` : '🔗 仅看含互链';
+	linkedChip.addEventListener('click', () => {
+		linkedOnly = !linkedOnly;
+		if (linkedOnly) linkedChip.setAttribute('data-active', 'true');
+		else linkedChip.removeAttribute('data-active');
+		renderTable();
+	});
+	controls.appendChild(linkedChip);
 
 	const scroll = el(doc, 'div');
 	scroll.className = 'zbf-matrix-scroll';
@@ -139,10 +158,20 @@ export function openAnnotationMatrixModal(options: {
 	const renderTable = () => {
 		if (filterTimer !== null) { clearTimeout(filterTimer); filterTimer = null; }
 		clearBtn.style.display = queryInput.value ? 'inline-flex' : 'none';
-		currentMatrix = !queryInput.value && !activeColor ? fullMatrix : buildAnnotationMatrixFromCollected(items, semantics, baseAnnotations, {
-			query: queryInput.value,
-			colorLabel: activeColor,
-		});
+		const sourceAnnotations = linkedOnly ? linkedAnnotations : baseAnnotations;
+		const rawMatrix = !queryInput.value && !activeColor && !linkedOnly
+			? fullMatrix
+			: buildAnnotationMatrixFromCollected(items, semantics, sourceAnnotations, {
+				query: queryInput.value,
+				colorLabel: activeColor,
+			});
+		currentMatrix = linkedOnly
+			? {
+				columns: rawMatrix.columns,
+				rows: rawMatrix.rows.filter((r) => rawMatrix.columns.some((c) => (r.cells[c] || []).length > 0)),
+				totalAnnotations: rawMatrix.totalAnnotations,
+			}
+			: rawMatrix;
 		scroll.textContent = '';
 		updateStatus();
 		if (!currentMatrix.rows.length || !currentMatrix.columns.length) {
@@ -249,6 +278,8 @@ export function openAnnotationMatrixModal(options: {
 						? `${page}${ann.text}（评注：${ann.comment}）`
 						: `${page}${ann.comment || ann.text}`;
 					renderHighlightedSnippet(doc, block, snippet, terms);
+					const evidence = summarizeAnnotationEvidence(ann.comment, ann.annotationKey, linkIndex);
+					if (evidence.hasLinks) renderMatrixEvidenceFooter(doc, block, evidence);
 					block.title = '点击复制此条标注内容';
 					block.addEventListener('click', () => {
 						statusEl.textContent = writeMatrixClipboard(snippet, options.clipboard) ? '✓ 已复制单条标注内容' : '✕ 复制失败';

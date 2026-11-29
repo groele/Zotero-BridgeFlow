@@ -31,6 +31,7 @@ export interface CollectedAnnotation {
 	readonly itemTitle: string;
 	readonly creatorYear: string;
 	readonly annotationID: number;
+	readonly annotationKey?: string;
 	readonly color: string;
 	readonly colorLabel: string;
 	readonly text: string;
@@ -173,6 +174,7 @@ export function collectItemAnnotations(
 					itemTitle,
 					creatorYear,
 					annotationID: annID,
+					annotationKey: String(ann.key || '').toUpperCase(),
 					color,
 					colorLabel: resolveColorLabel(color, semantics),
 					text,

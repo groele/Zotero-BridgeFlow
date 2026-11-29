@@ -11,6 +11,7 @@ import { bindCustomStatusColorPersistence, loadCustomStatusColors } from '../../
 import { buildVisualNotesCommands, collectCurrentMatrixItemIDs } from './visual-notes-commands.ts';
 import { openAnnotationMatrixModal } from './hub/annotation-matrix-modal.ts';
 import { ReaderAnnotationTools } from './reader/annotation-tools.ts';
+import { ReaderMarginController } from './reader/margin-controller.ts';
 import { openCollectionNotesHubModal } from './hub/collection-notes-hub.ts';
 import { clearExtraRemarkCache, type VisualNotesDataSource } from './data-source.ts';
 import { clearGalleryCardCache } from './gallery/gallery-board-helpers.ts';
@@ -33,6 +34,7 @@ export class VisualNotesDomainModule implements DomainModule {
 	public readonly galleryBoard: GalleryBoardController;
 	public readonly titleHeatmap: TitleHeatmapController;
 	public readonly annotationTools: ReaderAnnotationTools;
+	public readonly marginController: ReaderMarginController;
 
 	private readonly kernel: PluginKernel;
 	private readonly services: ServiceContainer;
@@ -70,6 +72,7 @@ export class VisualNotesDomainModule implements DomainModule {
 			onMutated: (ids) => { clearGalleryCardCache(ids); this.statusRatingColumns.refreshColumns(ids); this.remarkColumn.refresh(); },
 		});
 		this.annotationTools = new ReaderAnnotationTools(kernel);
+		this.marginController = new ReaderMarginController(kernel, services.clipboard);
 	}
 
 	setDataSource(source?: VisualNotesDataSource): void {
@@ -78,6 +81,7 @@ export class VisualNotesDomainModule implements DomainModule {
 		this.remarkColumn.setDataSource(source);
 		this.readingColumns.setDataSource(source);
 		this.galleryBoard.setDataSource(source);
+		this.marginController.setDataSource(source);
 	}
 
 	isActive(): boolean {
@@ -98,6 +102,7 @@ export class VisualNotesDomainModule implements DomainModule {
 
 		this.syncFeatureStates();
 		this.annotationTools.register();
+		this.marginController.start();
 		if (!this.kernel.prefs.get('visualNotes.statusSyncZoteroTagColor')) {
 			this.runStatusTagDotSync(false);
 			const uiReady = (globalThis as any).Zotero?.uiReadyPromise;
@@ -121,6 +126,7 @@ export class VisualNotesDomainModule implements DomainModule {
 						statusRatingColumns: this.statusRatingColumns,
 						galleryBoard: this.galleryBoard,
 						annotationTools: this.annotationTools,
+						marginController: this.marginController,
 						syncFeatureStates: () => this.syncFeatureStates(),
 						runStatusTagDotSync: (enable) => this.runStatusTagDotSync(enable),
 					},
@@ -287,6 +293,7 @@ export class VisualNotesDomainModule implements DomainModule {
 		this.galleryBoard.disposeAll();
 		this.titleHeatmap.disposeAll();
 		this.annotationTools.unregister();
+		this.marginController.stop();
 		for (const win of this.windows) closeHubPage(win);
 		this.windows.clear();
 		this.disposables.disposeAll();

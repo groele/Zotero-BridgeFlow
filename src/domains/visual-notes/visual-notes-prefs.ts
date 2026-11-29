@@ -2,6 +2,7 @@ import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
 import type { PrefKey } from '../../kernel/pref-schema.ts';
 import { loadCustomStatusColors } from '../../services/status-tag-colors.ts';
 import type { ReaderAnnotationTools } from './reader/annotation-tools.ts';
+import type { ReaderMarginController } from './reader/margin-controller.ts';
 import { clearGalleryCardCache } from './gallery/gallery-board-helpers.ts';
 import type { GalleryBoardController } from './gallery/gallery-view.ts';
 import { closeHubPage } from './hub/hub-page.ts';
@@ -18,6 +19,9 @@ export const VISUAL_NOTES_WATCHED_PREFS: readonly PrefKey[] = [
 	'workspace.readingColumn.enable', 'workspace.readingTitleHeatmap.enable', 'workspace.readingHeatmap.color', 'workspace.readingHeatmap.opacity',
 	'workspace.annotationColumn.enable', 'inspector.annotations.popupLabelsEnable', 'inspector.annotations.colorLabels',
 	'inspector.annotations.enabledColors', 'wordCite.citationTags.text',
+	'visualNotes.marginComments.enable', 'visualNotes.marginComments.cleanDisplayText',
+	'visualNotes.annotationLinks.enable', 'visualNotes.minimap.enable', 'visualNotes.figurePin.enable',
+	'visualNotes.marginNotes.enable', 'visualNotes.marginNotes.avoidWidenedRight',
 ];
 
 export interface VisualNotesPrefContext {
@@ -27,6 +31,7 @@ export interface VisualNotesPrefContext {
 	statusRatingColumns: StatusRatingColumnsController;
 	galleryBoard: GalleryBoardController;
 	annotationTools: ReaderAnnotationTools;
+	marginController?: ReaderMarginController;
 	syncFeatureStates: () => void;
 	runStatusTagDotSync: (enable: boolean) => void;
 }
@@ -44,6 +49,18 @@ export function handleVisualNotesPrefChange(ctx: VisualNotesPrefContext, key: Pr
 	}
 	if (key === 'inspector.annotations.popupLabelsEnable' || key === 'inspector.annotations.colorLabels' || key === 'inspector.annotations.enabledColors') {
 		ctx.annotationTools.popupLabels.sync();
+		ctx.marginController?.sync();
+	}
+	if (
+		key === 'visualNotes.marginComments.enable'
+		|| key === 'visualNotes.marginComments.cleanDisplayText'
+		|| key === 'visualNotes.annotationLinks.enable'
+		|| key === 'visualNotes.minimap.enable'
+		|| key === 'visualNotes.figurePin.enable'
+		|| key === 'visualNotes.marginNotes.enable'
+		|| key === 'visualNotes.marginNotes.avoidWidenedRight'
+	) {
+		ctx.marginController?.sync();
 	}
 	if (key === 'inspector.annotations.colorLabels') ctx.readingColumns.refreshColumns();
 	if (key === 'workspace.readingHeatmap.color') ctx.readingColumns.syncPrefs();

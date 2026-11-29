@@ -1,0 +1,203 @@
+import { DurableCacheFile } from '../durable-cache-file.ts';
+import { extractAnnotationLinks, type AnnotationLinkRelation } from './annotation-link-parser.ts';
+
+export interface AnnotationLinkEdge {
+	/** Source annotation key (or itemKey if non-annotation) */
+	readonly fromKey: string;
+	readonly fromAttachmentKey: string;
+	readonly fromLibraryID: number;
+	readonly fromPageLabel: string;
+	readonly fromColor: string;
+	readonly fromSnippet: string;
+	/** Target annotation key (if linking to specific annotation) or target attachment/item key */
+	readonly toKey: string;
+	readonly toItemKey: string;
+	readonly toPage?: number;
+	readonly relation: AnnotationLinkRelation;
+	readonly label: string;
+	readonly uri: string;
+	readonly updatedAt: number;
+}
+
+interface PersistedLinkIndex {
+	readonly schemaVersion: 1;
+	readonly edges: readonly AnnotationLinkEdge[];
+}
+
+export class AnnotationLinkIndex {
+	private readonly file: DurableCacheFile;
+	private readonly outgoing = new Map<string, AnnotationLinkEdge[]>();
+	private readonly incoming = new Map<string, AnnotationLinkEdge[]>();
+	private loaded = false;
+	private persistTimer: ReturnType<typeof setTimeout> | null = null;
+
+	constructor(cacheRoot?: string) {
+		this.file = new DurableCacheFile('reading', 'annotation-links', cacheRoot);
+	}
+
+	async load(): Promise<void> {
+		if (this.loaded) return;
+		this.loaded = true;
+		const parsed = await this.file.load<PersistedLinkIndex>((text) => {
+			const raw = JSON.parse(text);
+			if (!raw || raw.schemaVersion !== 1 || !Array.isArray(raw.edges)) {
+				throw new Error('Invalid annotation-links schema');
+			}
+			return raw as PersistedLinkIndex;
+		});
+		if (parsed?.edges?.length) {
+			this.replaceAllEdges(parsed.edges);
+		}
+	}
+
+	replaceAllEdges(edges: readonly AnnotationLinkEdge[]): void {
+		this.outgoing.clear();
+		this.incoming.clear();
+		for (const edge of edges) {
+			if (!edge || !edge.fromKey || !edge.toKey) continue;
+			const outList = this.outgoing.get(edge.fromKey) || [];
+			outList.push(edge);
+			this.outgoing.set(edge.fromKey, outList);
+
+			const inList = this.incoming.get(edge.toKey) || [];
+			inList.push(edge);
+			this.incoming.set(edge.toKey, inList);
+		}
+	}
+
+	reindexAnnotation(params: {
+		readonly annotationKey: string;
+		readonly attachmentKey: string;
+		readonly libraryID: number;
+		readonly pageLabel: string;
+		readonly color: string;
+		readonly comment: string;
+	}): boolean {
+		const fromKey = String(params.annotationKey || '').trim().toUpperCase();
+		if (!fromKey) return false;
+
+		const links = extractAnnotationLinks(params.comment);
+		const prev = this.outgoing.get(fromKey) || [];
+		const snippet = String(params.comment || '').replace(/\[([^\]]+)\]\(zotero:\/\/[^)]+\)/gi, '$1').trim().slice(0, 80);
+		const now = Date.now();
+		const nextEdges: AnnotationLinkEdge[] = links.map((lk) => ({
+			fromKey,
+			fromAttachmentKey: String(params.attachmentKey || '').trim().toUpperCase(),
+			fromLibraryID: Number(params.libraryID || 1),
+			fromPageLabel: String(params.pageLabel || ''),
+			fromColor: String(params.color || '#ffd400'),
+			fromSnippet: snippet,
+			toKey: (lk.annotationKey || lk.itemKey).toUpperCase(),
+			toItemKey: lk.itemKey.toUpperCase(),
+			toPage: lk.page,
+			relation: lk.relation,
+			label: lk.label,
+			uri: lk.uri,
+			updatedAt: now,
+		}));
+
+		const same = prev.length === nextEdges.length && prev.every((p, i) =>
+			p.toKey === nextEdges[i].toKey
+			&& p.relation === nextEdges[i].relation
+			&& p.uri === nextEdges[i].uri
+			&& p.fromSnippet === nextEdges[i].fromSnippet,
+		);
+		if (same) return false;
+
+		// Remove old incoming references
+		for (const old of prev) {
+			const list = this.incoming.get(old.toKey);
+			if (!list) continue;
+			const filtered = list.filter((e) => e.fromKey !== fromKey);
+			if (filtered.length) this.incoming.set(old.toKey, filtered);
+			else this.incoming.delete(old.toKey);
+		}
+
+		if (nextEdges.length) {
+			this.outgoing.set(fromKey, nextEdges);
+			for (const edge of nextEdges) {
+				const list = this.incoming.get(edge.toKey) || [];
+				list.push(edge);
+				this.incoming.set(edge.toKey, list);
+			}
+		} else {
+			this.outgoing.delete(fromKey);
+		}
+
+		this.schedulePersist();
+		return true;
+	}
+
+	removeAnnotation(annotationKey: string): boolean {
+		const fromKey = String(annotationKey || '').trim().toUpperCase();
+		if (!fromKey || !this.outgoing.has(fromKey)) return false;
+		const prev = this.outgoing.get(fromKey) || [];
+		this.outgoing.delete(fromKey);
+		for (const old of prev) {
+			const list = this.incoming.get(old.toKey);
+			if (!list) continue;
+			const filtered = list.filter((e) => e.fromKey !== fromKey);
+			if (filtered.length) this.incoming.set(old.toKey, filtered);
+			else this.incoming.delete(old.toKey);
+		}
+		this.schedulePersist();
+		return true;
+	}
+
+	getOutgoing(annotationKey: string): readonly AnnotationLinkEdge[] {
+		const key = String(annotationKey || '').trim().toUpperCase();
+		return this.outgoing.get(key) || [];
+	}
+
+	getBacklinks(targetKey: string): readonly AnnotationLinkEdge[] {
+		const key = String(targetKey || '').trim().toUpperCase();
+		return this.incoming.get(key) || [];
+	}
+
+	getAllEdges(): readonly AnnotationLinkEdge[] {
+		const all: AnnotationLinkEdge[] = [];
+		for (const list of this.outgoing.values()) all.push(...list);
+		return all;
+	}
+
+	serialize(): string {
+		const payload: PersistedLinkIndex = {
+			schemaVersion: 1,
+			edges: this.getAllEdges(),
+		};
+		return JSON.stringify(payload, null, 2);
+	}
+
+	async persistNow(replaceBackup = false): Promise<boolean> {
+		if (this.persistTimer !== null) {
+			clearTimeout(this.persistTimer);
+			this.persistTimer = null;
+		}
+		return this.file.write(() => this.serialize(), 60_000, replaceBackup);
+	}
+
+	async clear(): Promise<boolean> {
+		this.outgoing.clear();
+		this.incoming.clear();
+		return this.persistNow(true);
+	}
+
+	private schedulePersist(): void {
+		if (this.persistTimer !== null) clearTimeout(this.persistTimer);
+		this.persistTimer = setTimeout(() => {
+			this.persistTimer = null;
+			void this.file.write(() => this.serialize(), 60_000, false);
+		}, 450);
+	}
+}
+
+let sharedLinkIndex: AnnotationLinkIndex | null = null;
+
+export function getAnnotationLinkIndex(): AnnotationLinkIndex {
+	if (!sharedLinkIndex) sharedLinkIndex = new AnnotationLinkIndex();
+	return sharedLinkIndex;
+}
+
+export function resetSharedAnnotationLinkIndex(instance?: AnnotationLinkIndex | null): void {
+	sharedLinkIndex = instance ?? null;
+}

@@ -3,15 +3,15 @@
     "bridgeflow@groele": {
       "updates": [
         {
-          "version": "1.1.5",
-          "update_link": "https://github.com/groele/Zotero-BridgeFlow/releases/download/v1.1.5/Zotero-BridgeFlow-1.1.5.xpi",
+          "version": "1.3.0",
+          "update_link": "https://github.com/groele/Zotero-BridgeFlow/releases/download/v1.3.0/Zotero-BridgeFlow-1.3.0.xpi",
           "applications": {
             "zotero": {
               "strict_min_version": "10.0",
               "strict_max_version": "12.*"
             }
           },
-          "update_hash": "sha512:26304ac5c90fe4d635475171a8e184d2818eb6879785905e83d461e17c55ee39077d0135e63b93cf081e1f69ac0de513e3003e2bb7d5779d4bbaa299b41b400c"
+          "update_hash": "sha512:3b56bcfa2e0ff555c75fba70e6773345fcc3d6a9bbf317bb55f57b470f463dd9f4d794687c6720dfb9ade1a6395e75a566223bd4ac89e79cdabdd84a5000ea76"
         }
       ]
     }

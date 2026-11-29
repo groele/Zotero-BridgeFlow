@@ -3,7 +3,15 @@ import { READING_LAYOUT_CSS } from '../reading-layout.ts';
 import type { CollectedAnnotation } from '../../../services/annotation-utils.ts';
 import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
 import { formatHubAnnotationBody, type ItemNotesAggregate } from '../../../services/collection-notes.ts';
-import { renderHighlightedSnippet, writeMatrixClipboard } from './annotation-matrix-ui.ts';
+import { tokenizeAnnotationComment } from '../../../services/annotations/annotation-link-parser.ts';
+import { getAnnotationLinkIndex, type AnnotationLinkIndex } from '../../../services/annotations/annotation-link-index.ts';
+import { summarizeAnnotationEvidence } from '../../../services/annotations/evidence-chain-summary.ts';
+import {
+	createEvidenceLinkPill,
+	renderHighlightedSnippet,
+	renderHubEvidenceFooter,
+	writeMatrixClipboard,
+} from './annotation-matrix-ui.ts';
 import { openItemPdfAtPage } from '../columns/column-popover-styles.ts';
 import { readItemRemarkWithFallback, writeItemRemarkWithSync, type VisualNotesDataSource } from '../data-source.ts';
 import { createGallerySvgIcon, renderRichTitleNodes, resolvePastelTagStyle } from '../gallery/gallery-icons.ts';
@@ -75,6 +83,8 @@ export function renderHubAnnotationsList(opts: {
 	annotations: readonly CollectedAnnotation[];
 	colorHexByLabel: ReadonlyMap<string, string>;
 	preferComment: boolean;
+	enableAnnotationLinks?: boolean;
+	linkIndex?: AnnotationLinkIndex;
 	terms: readonly string[];
 	zh: boolean;
 	clipboard?: UnifiedClipboardService;
@@ -138,6 +148,10 @@ export function renderHubAnnotationsList(opts: {
 			row.className = 'zbf-notebook-ann-row';
 			const accent = colorHexByLabel.get(ann.colorLabel) || ann.color || '#3b82f6';
 			row.style.borderInlineStartColor = accent;
+			const linksEnabled = opts.enableAnnotationLinks !== false;
+			const evidence = linksEnabled
+				? summarizeAnnotationEvidence(ann.comment, ann.annotationKey, opts.linkIndex || getAnnotationLinkIndex())
+				: null;
 			const body = formatHubAnnotationBody(ann, preferComment);
 			const bar = hubEl(doc, 'div');
 			bar.className = 'zbf-reading-ref';
@@ -198,7 +212,20 @@ export function renderHubAnnotationsList(opts: {
 				const label = hubEl(doc, 'strong');
 				label.textContent = zh ? '评注' : 'Comment';
 				const content = hubEl(doc, 'span');
-				renderHighlightedSnippet(doc, content, ann.comment, terms);
+				const segments = linksEnabled ? tokenizeAnnotationComment(ann.comment) : [];
+				if (segments.some((s) => s.kind === 'link')) {
+					for (const seg of segments) {
+						if (seg.kind === 'text') {
+							const span = hubEl(doc, 'span');
+							renderHighlightedSnippet(doc, span, seg.text, terms);
+							content.appendChild(span);
+						} else {
+							content.appendChild(createEvidenceLinkPill(doc, seg.link));
+						}
+					}
+				} else {
+					renderHighlightedSnippet(doc, content, ann.comment, terms);
+				}
 				comment.append(label, content);
 				row.appendChild(comment);
 			}
@@ -216,6 +243,7 @@ export function renderHubAnnotationsList(opts: {
 				}
 				row.appendChild(tagRow);
 			}
+			if (evidence?.hasLinks) renderHubEvidenceFooter(doc, row, evidence, zh);
 			annGrid.appendChild(row);
 		}
 		card.appendChild(annGrid);
