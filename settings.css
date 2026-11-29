@@ -327,3 +327,10 @@
   #zotero-prefpane-zotero-bridgeflow .zbf-check-grid-2,
   #zotero-prefpane-zotero-bridgeflow .zbf-check-grid-3 { grid-template-columns: minmax(0, 1fr); }
 }
+
+#zotero-prefpane-zotero-bridgeflow .zbf-opt-desc {
+  margin: -3px 0 4px 24px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--zbf-p-muted);
+}

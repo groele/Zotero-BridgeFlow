@@ -8,7 +8,7 @@
 			<html:div class="zbf-title-left">
 				<html:img class="zbf-brand-icon" alt=""/>
 				<html:h1 id="zbf-settings-title" data-l10n-id="zbf-prefs-title"/>
-				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"1.3.0"}'>v1.3.0</html:span>
+				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"1.3.1"}'>v1.3.1</html:span>
 			</html:div>
 			<html:span id="zbf-prefs-status" class="zbf-status-pill" role="status" aria-live="polite" data-l10n-id="zbf-prefs-status-ready"/>
 		</html:div>
@@ -400,19 +400,31 @@
 						<checkbox preference="extensions.zotero.bridgeflow.workspace.syncRemarkToExtra" native="true" data-l10n-id="zbf-pref-ws-remark-sync"/>
 					</html:div>
 				</html:div>
-				<html:div id="zbf-card-annotations" class="zbf-card">
-					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-annotations-matrix"/>
+				<html:div id="zbf-card-reader-assist" class="zbf-card">
+					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-vn-reader-assist"/>
+					<html:p class="zbf-field-hint" data-l10n-id="zbf-sec-vn-reader-assist-desc"/>
 					<html:div class="zbf-item-group">
-						<checkbox preference="extensions.zotero.bridgeflow.inspector.annotations.mergeEnable" native="true" data-l10n-id="zbf-pref-ins-ann-merge"/>
-						<checkbox preference="extensions.zotero.bridgeflow.inspector.annotations.popupLabelsEnable" native="true" data-l10n-id="zbf-pref-ins-ann-popup"/>
 						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.marginComments.enable" native="true" data-l10n-id="zbf-pref-vn-margin-comments"/>
+						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-margin-comments"/>
 						<html:div id="zbf-sub-margin-comments" class="zbf-sub-stack">
 							<checkbox preference="extensions.zotero.bridgeflow.visualNotes.marginComments.cleanDisplayText" native="true" data-l10n-id="zbf-pref-vn-margin-clean-text"/>
 						</html:div>
-						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.annotationLinks.enable" native="true" data-l10n-id="zbf-pref-vn-ann-links"/>
+					</html:div>
+					<html:div class="zbf-item-group">
 						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.minimap.enable" native="true" data-l10n-id="zbf-pref-vn-minimap"/>
+						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-minimap"/>
+					</html:div>
+					<html:div class="zbf-item-group">
+						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.annotationLinks.enable" native="true" data-l10n-id="zbf-pref-vn-ann-links"/>
+						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-ann-links"/>
+					</html:div>
+					<html:div class="zbf-item-group">
 						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.figurePin.enable" native="true" data-l10n-id="zbf-pref-vn-figure-pin"/>
+						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-figure-pin"/>
+					</html:div>
+					<html:div class="zbf-item-group">
 						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.marginNotes.enable" native="true" data-l10n-id="zbf-pref-vn-margin-notes"/>
+						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-margin-notes"/>
 						<html:div id="zbf-sub-margin-notes" class="zbf-sub-stack">
 							<html:div class="zbf-inline-field">
 								<label data-l10n-id="zbf-pref-vn-margin-right-pct" control="zbf-num-margin-right-pct"/>
@@ -422,6 +434,13 @@
 							<checkbox preference="extensions.zotero.bridgeflow.visualNotes.marginNotes.avoidWidenedRight" native="true" data-l10n-id="zbf-pref-vn-margin-avoid-right"/>
 							<checkbox preference="extensions.zotero.bridgeflow.visualNotes.marginNotes.rememberLastPdf" native="true" data-l10n-id="zbf-pref-vn-margin-remember-last"/>
 						</html:div>
+					</html:div>
+				</html:div>
+				<html:div id="zbf-card-annotations" class="zbf-card">
+					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-annotations-matrix"/>
+					<html:div class="zbf-item-group">
+						<checkbox preference="extensions.zotero.bridgeflow.inspector.annotations.mergeEnable" native="true" data-l10n-id="zbf-pref-ins-ann-merge"/>
+						<checkbox preference="extensions.zotero.bridgeflow.inspector.annotations.popupLabelsEnable" native="true" data-l10n-id="zbf-pref-ins-ann-popup"/>
 					</html:div>
 					<html:div class="zbf-item-group">
 						<html:div class="zbf-inline-field">

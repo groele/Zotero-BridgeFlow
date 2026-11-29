@@ -1,7 +1,15 @@
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
+import {
+	normalizeHexColor,
+	parseColorSemantics,
+	resolveColorLabel,
+} from '../../../services/annotation-utils.ts';
 import type { MarginAnnotationItem } from '../../../services/annotations/margin-layout.ts';
 import { buildMinimapModel, type MinimapModel, type MinimapTick } from '../../../services/annotations/minimap-model.ts';
 import {
+	extractAnnotationNormalizedRect,
+	getLiveReaderAnnotationKeys,
+	getReaderPageBox,
 	getReaderPdfSurface,
 	selectAnnotationInReader,
 	type ReaderPdfSurface,
@@ -72,10 +80,48 @@ export class ReaderMinimapController {
 
 	mount(): void {
 		if (this.disposed) return;
+		this.refreshFromReader();
+	}
+
+	refreshFromReader(): void {
+		if (this.disposed) return;
 		const surface = getReaderPdfSurface(this.reader);
 		if (!surface) return;
-		this.ensureMounted(surface);
-		this.renderModel(surface);
+		const items = this.collectAllAnnotations(surface);
+		const pagesCount = surface.primaryDoc.querySelectorAll('.page[data-page-number]').length;
+		this.update(items, pagesCount);
+	}
+
+	private collectAllAnnotations(surface: ReaderPdfSurface): MarginAnnotationItem[] {
+		const att = (globalThis as any).Zotero?.Items?.get?.(surface.attachmentID);
+		if (!att || typeof att.getAnnotations !== 'function') return [];
+		const semantics = parseColorSemantics(String(this.kernel.prefs.get('inspector.annotations.colorLabels') || ''));
+		const liveKeys = getLiveReaderAnnotationKeys(surface.reader);
+		const out: MarginAnnotationItem[] = [];
+		for (const ann of att.getAnnotations() || []) {
+			if (!ann || ann.deleted) continue;
+			const key = String(ann.key || '').toUpperCase();
+			if (liveKeys !== null && !liveKeys.has(key)) continue;
+			const prelim = extractAnnotationNormalizedRect(ann);
+			if (!prelim) continue;
+			const pos = extractAnnotationNormalizedRect(ann, getReaderPageBox(surface, prelim.pageIndex));
+			if (!pos) continue;
+			const color = normalizeHexColor(ann.annotationColor) || '#ffd400';
+			out.push({
+				id: Number(ann.id || 0),
+				key,
+				pageIndex: pos.pageIndex,
+				pageLabel: String(ann.annotationPageLabel || pos.pageIndex + 1),
+				type: String(ann.annotationType || 'highlight'),
+				color,
+				colorLabel: resolveColorLabel(color, semantics),
+				text: String(ann.annotationText || '').trim(),
+				comment: String(ann.annotationComment || '').trim(),
+				tags: [],
+				rect: pos.rect,
+			});
+		}
+		return out;
 	}
 
 	update(items: readonly MarginAnnotationItem[], totalPages: number): void {

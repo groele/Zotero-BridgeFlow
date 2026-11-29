@@ -152,6 +152,15 @@ export class FigurePinManager {
 		for (const doc of docs) doc?.getElementById?.(PIN_STYLE_ID)?.remove?.();
 	}
 
+	pruneDisconnected(): void {
+		for (const [id, entry] of [...this.pins.entries()]) {
+			const win = entry.doc?.defaultView as any;
+			if (!win || win.closed || (entry.el && !entry.el.isConnected)) {
+				this.close(id);
+			}
+		}
+	}
+
 	dispose(): void { this.closeAll(); }
 
 	private buildHeader(doc: Document, id: string, title: string, accent: string, zh: boolean, onNavigate?: () => void): HTMLElement {
@@ -194,6 +203,7 @@ export class FigurePinManager {
 			img.className = 'zbf-fig-pin-img';
 			img.src = opts.imageUrl;
 			img.alt = title;
+			img.addEventListener('error', () => { img.style.display = 'none'; });
 			body.appendChild(img);
 		}
 		if (opts.quoteText) {

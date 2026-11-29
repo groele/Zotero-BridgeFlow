@@ -167,8 +167,14 @@ export function openMarginSlashPicker(opts: {
 	pop.id = SLASH_PICKER_ID;
 	pop.className = 'zbf-slash-picker';
 	const rect = ta.getBoundingClientRect();
-	pop.style.left = `${Math.max(10, rect.left)}px`;
-	pop.style.top = `${Math.max(10, rect.bottom + 4)}px`;
+	const viewW = doc.defaultView?.innerWidth || 1000;
+	const viewH = doc.defaultView?.innerHeight || 720;
+	const left = Math.max(10, Math.min(rect.left, viewW - 306));
+	const top = rect.bottom + 230 <= viewH
+		? rect.bottom + 4
+		: Math.max(10, rect.top - 224);
+	pop.style.left = `${Math.round(left)}px`;
+	pop.style.top = `${Math.round(top)}px`;
 
 	let selectedRelation: AnnotationLinkRelation = 'related';
 	const relBar = doc.createElementNS(HTML_NS, 'div') as HTMLElement;

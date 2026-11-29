@@ -82,19 +82,27 @@ export class ReaderMarginController {
 
 	sync(): void {
 		if (!this.active) return;
+		const marginOn = this.isEnabled();
 		const minimapOn = Boolean(this.kernel.prefs.get('visualNotes.minimap.enable'));
+		const pinOn = Boolean(this.kernel.prefs.get('visualNotes.figurePin.enable'));
 		if (!minimapOn) {
 			for (const mm of this.minimaps.values()) mm.dispose();
 			this.minimaps.clear();
 		}
-		if (!this.isEnabled()) {
+		if (!pinOn) {
+			this.figurePins.dispose();
+		}
+		if (!marginOn) {
 			for (const session of this.sessions.values()) session.dispose();
 			this.sessions.clear();
+		}
+		if (!marginOn && !minimapOn && !this.kernel.prefs.get('visualNotes.marginNotes.rememberLastPdf')) {
 			this.pendingReaders.clear();
 			return;
 		}
 		this.scanReaders();
 		for (const session of this.sessions.values()) session.scheduleRender(true);
+		for (const mm of this.minimaps.values()) mm.refreshFromReader();
 	}
 
 	toggleForReader(reader: any): boolean {
@@ -226,23 +234,27 @@ export class ReaderMarginController {
 					}
 				}
 				for (const session of this.sessions.values()) session.scheduleRender(true);
+				for (const mm of this.minimaps.values()) mm.refreshFromReader();
 			}
 		});
 		this.disposables.push(sub);
 	}
 
 	private scanReaders(): void {
-		if (!this.isEnabled()) return;
+		const marginOn = this.isEnabled();
+		const minimapOn = Boolean(this.kernel.prefs.get('visualNotes.minimap.enable'));
+		const rememberOn = Boolean(this.kernel.prefs.get('visualNotes.marginNotes.rememberLastPdf'));
+		if (!marginOn && !minimapOn && !rememberOn) return;
 		scanPendingReaders(
 			this.pendingReaders,
-			() => this.active && this.isEnabled(),
+			() => this.active && (this.isEnabled() || Boolean(this.kernel.prefs.get('visualNotes.minimap.enable')) || Boolean(this.kernel.prefs.get('visualNotes.marginNotes.rememberLastPdf'))),
 			(doc) => Boolean(doc?.body),
 			(reader) => {
 				const surface = getReaderPdfSurface(reader);
-				if (surface && surface.parentItemID > 0 && this.kernel.prefs.get('visualNotes.marginNotes.rememberLastPdf')) {
+				if (surface && surface.parentItemID > 0 && rememberOn) {
 					getLastOpenedAttachmentStore().record(surface.parentItemID, surface.attachmentID);
 				}
-				if (this.kernel.prefs.get('visualNotes.minimap.enable') && !this.minimaps.has(reader)) {
+				if (minimapOn && !this.minimaps.has(reader)) {
 					const mm = new ReaderMinimapController(
 						this.kernel,
 						reader,
@@ -250,7 +262,10 @@ export class ReaderMarginController {
 					);
 					this.minimaps.set(reader, mm);
 					mm.mount();
+				} else if (minimapOn) {
+					this.minimaps.get(reader)?.refreshFromReader();
 				}
+				if (!marginOn) return;
 				if (this.sessions.has(reader)) {
 					this.sessions.get(reader)?.scheduleRender();
 					return;
@@ -258,8 +273,8 @@ export class ReaderMarginController {
 				const session = new ReaderMarginSession(this.kernel, reader, {
 					onAppendBriefNote: (parentItemID, line) => this.appendToBriefNote(parentItemID, line),
 					onCopyAnnotationLink: (md) => this.copyLink(md),
-					onRendered: (items, totalPages) => {
-						this.minimaps.get(reader)?.update(items, totalPages);
+					onRendered: () => {
+						this.minimaps.get(reader)?.refreshFromReader();
 					},
 				});
 				this.sessions.set(reader, session);
@@ -273,10 +288,15 @@ export class ReaderMarginController {
 			if (!getReaderPdfSurface(reader)) {
 				session.dispose();
 				this.sessions.delete(reader);
-				this.minimaps.get(reader)?.dispose();
+			}
+		}
+		for (const [reader, mm] of [...this.minimaps.entries()]) {
+			if (!getReaderPdfSurface(reader)) {
+				mm.dispose();
 				this.minimaps.delete(reader);
 			}
 		}
+		this.figurePins.pruneDisconnected();
 	}
 
 	private copyLink(md: string): void {
