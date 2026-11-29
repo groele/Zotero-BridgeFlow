@@ -11,6 +11,7 @@ import {
 	getReaderPdfSurface,
 	installLastOpenedPdfHook,
 	resolveContextMenuAnnotationItem,
+	syncMarginToolbarButton,
 	updateNativeAnnotation,
 } from '../../../services/host/reader-margin-adapter.ts';
 import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
@@ -91,7 +92,10 @@ export class ReaderMarginController {
 			this.figurePins.dispose();
 		}
 		if (!marginOn) {
-			for (const session of this.sessions.values()) session.dispose();
+			for (const [reader, session] of this.sessions.entries()) {
+				session.dispose();
+				syncMarginToolbarButton(reader, false, false);
+			}
 			this.sessions.clear();
 		}
 		if (!marginOn && !minimapOn && !this.kernel.prefs.get('visualNotes.marginNotes.rememberLastPdf')) {
@@ -99,7 +103,10 @@ export class ReaderMarginController {
 			return;
 		}
 		this.scanReaders();
-		for (const session of this.sessions.values()) session.scheduleRender(true);
+		for (const [reader, session] of this.sessions.entries()) {
+			session.scheduleRender(true);
+			syncMarginToolbarButton(reader, true, session.isVisible());
+		}
 		for (const mm of this.minimaps.values()) mm.refreshFromReader();
 	}
 
@@ -108,6 +115,7 @@ export class ReaderMarginController {
 		if (!session) return false;
 		const next = !session.isVisible();
 		session.setVisible(next);
+		syncMarginToolbarButton(reader, this.isEnabled(), next);
 		return next;
 	}
 
@@ -119,8 +127,9 @@ export class ReaderMarginController {
 			if (!this.active || !this.isEnabled() || typeof event?.append !== 'function' || !event?.doc) return;
 			const zh = Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
 			const session = event.reader ? this.sessions.get(event.reader) : null;
+			const initialVisible = session ? session.isVisible() : this.isEnabled();
 			const tip = zh ? 'BridgeFlow：显示 / 隐藏页边批注' : 'BridgeFlow: Toggle Margin Comments';
-			const btn = buildMarginToolbarButton(event.doc, Boolean(session?.isVisible()), tip, (el) => {
+			const btn = buildMarginToolbarButton(event.doc, initialVisible, tip, (el) => {
 				if (!event.reader) return;
 				const visible = this.toggleForReader(event.reader);
 				el.className = visible ? 'toolbar-button active' : 'toolbar-button';
@@ -226,7 +235,7 @@ export class ReaderMarginController {
 	}
 
 	private registerNotifier(): void {
-		const sub = this.kernel.notifier.subscribe(['tab', 'item'], ({ event, type, ids }) => {
+		const sub = this.kernel.notifier.subscribe(['tab', 'item'], ({ event, type, ids, extraData }) => {
 			if (!this.active) return;
 			if (type === 'tab') {
 				if (event === 'add' || event === 'select' || event === 'open') {
@@ -240,9 +249,11 @@ export class ReaderMarginController {
 				if (event === 'delete' || event === 'trash') {
 					const zotero = (globalThis as any).Zotero;
 					const linkIndex = getAnnotationLinkIndex();
+					const extra = extraData as Record<string, { readonly key?: string } | undefined> | undefined;
 					for (const rawID of ids || []) {
-						const it = zotero?.Items?.get?.(Number(rawID));
-						if (it?.key) linkIndex.removeAnnotation(String(it.key));
+						const extraKey = extra?.[String(rawID)]?.key ?? extra?.[Number(rawID)]?.key;
+						const key = String(extraKey || zotero?.Items?.get?.(Number(rawID))?.key || '').trim();
+						if (key) linkIndex.removeAnnotation(key);
 					}
 				}
 				for (const session of this.sessions.values()) session.scheduleRender(true);

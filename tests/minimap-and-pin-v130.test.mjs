@@ -245,6 +245,26 @@ test('pinAnnotationAsFloatingCard converts cached image paths to file:// URLs an
 
 		const okEmpty = await pinAnnotationAsFloatingCard(doc, { key: 'EMPTY1', annotationType: 'highlight' }, undefined, manager);
 		assert.equal(okEmpty, false);
+
+		globalThis.Zotero.File = {
+			generateDataURI: async (_file, mime) => `data:${mime};base64,iVBORw0KGgo=`,
+		};
+		const okDataUri = await pinAnnotationAsFloatingCard(
+			doc,
+			{
+				key: 'IMG002',
+				annotationType: 'image',
+				annotationPageLabel: '6',
+				annotationColor: '#2ea8e5',
+				annotationComment: 'Data URI check',
+				parentItemID: 101,
+			},
+			undefined,
+			manager,
+		);
+		assert.equal(okDataUri, true);
+		const secondCard = doc.body.children[1];
+		assert.equal(secondCard.children[1].children[0].src, 'data:image/png;base64,iVBORw0KGgo=');
 	} finally {
 		globalThis.Zotero = prevZotero;
 		manager.dispose();

@@ -292,9 +292,8 @@ const defaultPinManager = new FigurePinManager();
 
 function parseAnnotationPageIndex(ann: any): number {
 	try {
-		const pos = typeof ann?.annotationPosition === 'string'
-			? JSON.parse(ann.annotationPosition)
-			: ann?.annotationPosition;
+		const raw = ann?.annotationPosition;
+		const pos = typeof raw === 'string' ? JSON.parse(raw) : raw;
 		const idx = Number(pos?.pageIndex);
 		if (Number.isFinite(idx) && idx >= 0) return Math.floor(idx);
 	} catch { /* ignore */ }
@@ -321,22 +320,22 @@ export async function pinAnnotationAsFloatingCard(
 	if ((ann.annotationType === 'image' || ann.annotationType === 'ink') && typeof zotero?.Annotations?.getCacheImagePath === 'function') {
 		try {
 			const cachePath = zotero.Annotations.getCacheImagePath(ann);
-			if (typeof cachePath === 'string' && cachePath.trim()) {
-				const exists = typeof zotero.Annotations.hasCacheImage === 'function'
-					? await zotero.Annotations.hasCacheImage(ann)
-					: (typeof (globalThis as any).IOUtils?.exists !== 'function' || await (globalThis as any).IOUtils.exists(cachePath));
-				if (exists) imageUrl = localPathToFileUrl(cachePath);
+			const exists = cachePath && (typeof zotero.Annotations.hasCacheImage === 'function'
+				? await zotero.Annotations.hasCacheImage(ann)
+				: (typeof (globalThis as any).IOUtils?.exists !== 'function' || await (globalThis as any).IOUtils.exists(cachePath)));
+			if (exists && typeof cachePath === 'string' && cachePath.trim()) {
+				imageUrl = (typeof zotero?.File?.generateDataURI === 'function'
+					? await zotero.File.generateDataURI(cachePath, 'image/png').catch(() => '')
+					: '') || localPathToFileUrl(cachePath);
 			}
 		} catch { /* ignore */ }
 	}
 	if (!imageUrl && !quoteText && !commentText) return false;
 
-	const defaultLabel = imageUrl ? (zh ? '图表对照' : 'Pinned Figure') : (zh ? '批注对照' : 'Pinned Note');
-	const title = titleHint?.trim() || `${defaultLabel} · P.${pageLabel}`;
+	const title = titleHint?.trim() || `${imageUrl ? (zh ? '图表对照' : 'Pinned Figure') : (zh ? '批注对照' : 'Pinned Note')} · P.${pageLabel}`;
 	const attachmentID = Number(ann.parentItemID || ann.parentItem?.id || 0);
 	const onNavigate = () => {
-		const loc: Record<string, unknown> = { pageIndex };
-		if (annKey) loc.annotationID = annKey;
+		const loc: Record<string, unknown> = annKey ? { pageIndex, annotationID: annKey } : { pageIndex };
 		if (attachmentID > 0) {
 			const existing = getHostReaders().find((r) => Number(r?.itemID) === attachmentID && !r._isTabClosed);
 			if (existing && typeof existing.navigate === 'function') {
@@ -345,7 +344,6 @@ export async function pinAnnotationAsFloatingCard(
 			void openAttachmentReaderTab(attachmentID, loc);
 		}
 	};
-
 	return Boolean(manager.pin(doc, {
 		id: annKey ? `zbf-pin-${annKey}` : undefined,
 		title,

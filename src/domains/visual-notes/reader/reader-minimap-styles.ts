@@ -3,7 +3,7 @@ export const MINIMAP_STYLE_ID = 'zbf-reader-minimap-style';
 
 export const MINIMAP_CSS = `
 .zbf-minimap-rail {
-  position: fixed; top: 44px; bottom: 16px; right: 14px; width: 10px; border-radius: 5px;
+  position: fixed; top: 10px; bottom: 12px; right: 14px; width: 10px; border-radius: 5px;
   background: light-dark(rgba(15,23,42,0.055), rgba(148,163,184,0.1));
   border: 1px solid light-dark(rgba(15,23,42,0.08), rgba(148,163,184,0.16));
   z-index: 2147483630; pointer-events: auto; box-sizing: border-box; overflow: visible;
