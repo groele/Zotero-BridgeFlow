@@ -14,6 +14,7 @@ import {
 	syncMarginToolbarButton,
 	updateNativeAnnotation,
 } from '../../../services/host/reader-margin-adapter.ts';
+import type { MarginAnnotationItem } from '../../../services/annotations/margin-layout.ts';
 import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
 import type { VisualNotesDataSource } from '../data-source.ts';
 import { FigurePinManager, pinAnnotationAsFloatingCard } from './figure-pin-window.ts';
@@ -294,7 +295,7 @@ export class ReaderMarginController {
 					return;
 				}
 				const session = new ReaderMarginSession(this.kernel, reader, {
-					onAppendBriefNote: (parentItemID, line) => this.appendToBriefNote(parentItemID, line),
+					onPinAnnotation: (item) => this.pinMarginItem(reader, item),
 					onCopyAnnotationLink: (md) => this.copyLink(md),
 					onRendered: () => {
 						this.minimaps.get(reader)?.refreshFromReader();
@@ -328,12 +329,22 @@ export class ReaderMarginController {
 		try { (globalThis as any).Zotero?.Utilities?.Internal?.copyTextToClipboard?.(md); } catch { /* ignore */ }
 	}
 
-	private appendToBriefNote(parentItemID: number, line: string): void {
-		if (!this.dataSource || !(parentItemID > 0) || !line) return;
-		const existing = String(this.dataSource.getRemark(parentItemID) || '').trim();
-		const next = existing ? `${existing}\n${line}` : line;
-		this.dataSource.setRemark(parentItemID, next);
-		void this.dataSource.persistRemarks?.();
+	private async pinMarginItem(reader: any, item: MarginAnnotationItem): Promise<boolean> {
+		if (!this.kernel.prefs.get('visualNotes.figurePin.enable')) return false;
+		const surface = getReaderPdfSurface(reader);
+		if (!surface) return false;
+		const hostAnn = item.id > 0 ? (globalThis as any).Zotero?.Items?.get?.(item.id) : null;
+		const ann = hostAnn || {
+			key: item.key,
+			annotationType: item.type,
+			annotationPageLabel: item.pageLabel,
+			annotationColor: item.color,
+			annotationText: item.text,
+			annotationComment: item.comment,
+			annotationPosition: { pageIndex: item.pageIndex },
+			parentItemID: surface.attachmentID,
+		};
+		return pinAnnotationAsFloatingCard(surface.primaryDoc, ann, `${item.colorLabel} · P.${item.pageLabel}`, this.figurePins);
 	}
 
 	async runGenerateWidenedPdf(attachmentItem: any): Promise<boolean> {

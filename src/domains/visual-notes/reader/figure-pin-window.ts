@@ -1,4 +1,5 @@
 import { getHostReaders, openAttachmentReaderTab } from '../../../services/host/host-queries.ts';
+import { sanitizeMarginDisplayText } from '../../../services/annotations/margin-text-sanitize.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 const PIN_STYLE_ID = 'zbf-figure-pin-style';
@@ -314,7 +315,7 @@ export async function pinAnnotationAsFloatingCard(
 	const pageIndex = parseAnnotationPageIndex(ann);
 	const pageLabel = String(ann.annotationPageLabel || pageIndex + 1);
 	const quoteText = String(ann.annotationText || '').trim();
-	const commentText = String(ann.annotationComment || '').trim();
+	const commentText = sanitizeMarginDisplayText(String(ann.annotationComment || '').trim());
 
 	let imageUrl = '';
 	if ((ann.annotationType === 'image' || ann.annotationType === 'ink') && typeof zotero?.Annotations?.getCacheImagePath === 'function') {

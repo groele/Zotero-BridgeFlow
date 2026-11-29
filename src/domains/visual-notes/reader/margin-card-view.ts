@@ -47,7 +47,7 @@ export interface MarginCardViewContext {
 	readonly editingKey: string | null;
 	readonly setEditingKey: (key: string | null) => void;
 	readonly scheduleRender: () => void;
-	readonly onAppendBriefNote?: (parentItemID: number, text: string) => void;
+	readonly onPinAnnotation?: (item: MarginAnnotationItem) => Promise<boolean> | boolean;
 	readonly onCopyAnnotationLink?: (md: string, label: string) => void;
 }
 
@@ -92,26 +92,40 @@ export function buildMarginCardElement(
 		void cycleAnnotationColor(ctx, item);
 	});
 
+	const zh = isZhLocale();
 	const acts = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
 	acts.className = 'zbf-mc-actions';
-	acts.append(
-		makeActionButton(doc, '🔗', 'Copy annotation link', (btn) => {
-			const md = formatAnnotationLinkMarkdown({
-				itemKey: surface.attachmentKey,
-				annotationKey: item.key,
-				page: item.pageIndex + 1,
-				label: `P.${item.pageLabel} ${item.colorLabel}`,
-			});
-			ctx.onCopyAnnotationLink?.(md, item.colorLabel);
-			flashButtonDone(btn, '🔗');
-		}),
-		makeActionButton(doc, '📌', 'Append to Brief Note', (btn) => {
-			if (surface.parentItemID > 0 && item.comment) {
-				ctx.onAppendBriefNote?.(surface.parentItemID, `[P.${item.pageLabel} ${item.colorLabel}] ${item.comment}`);
-				flashButtonDone(btn, '📌');
-			}
-		}),
+	acts.appendChild(
+		makeActionButton(
+			doc,
+			'🔗',
+			zh ? '复制批注互链（zotero://）' : 'Copy annotation link (zotero://)',
+			(btn) => {
+				const md = formatAnnotationLinkMarkdown({
+					itemKey: surface.attachmentKey,
+					annotationKey: item.key,
+					page: item.pageIndex + 1,
+					label: `P.${item.pageLabel} ${item.colorLabel}`,
+				});
+				ctx.onCopyAnnotationLink?.(md, item.colorLabel);
+				flashButtonDone(btn, '🔗');
+			},
+		),
 	);
+	if (ctx.onPinAnnotation && kernel.prefs.get('visualNotes.figurePin.enable')) {
+		acts.appendChild(
+			makeActionButton(
+				doc,
+				'📌',
+				zh ? '钉住为悬浮对照窗（跨页常驻查看）' : 'Pin as floating reference card',
+				(btn) => {
+					void Promise.resolve(ctx.onPinAnnotation?.(item)).then((ok) => {
+						if (ok) flashButtonDone(btn, '📌');
+					});
+				},
+			),
+		);
+	}
 	head.append(semBtn, acts);
 	card.appendChild(head);
 
@@ -119,7 +133,6 @@ export function buildMarginCardElement(
 	if (ctx.editingKey === item.key) {
 		card.appendChild(buildInlineEditor(ctx, item));
 	} else {
-		const zh = isZhLocale();
 		const cleanEnabled = shouldCleanDisplayText(kernel);
 		const displayComment = cleanEnabled ? sanitizeMarginDisplayText(item.comment) : item.comment;
 		const body = doc.createElementNS(HTML_NS, 'div') as HTMLElement;

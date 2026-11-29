@@ -265,6 +265,23 @@ test('pinAnnotationAsFloatingCard converts cached image paths to file:// URLs an
 		assert.equal(okDataUri, true);
 		const secondCard = doc.body.children[1];
 		assert.equal(secondCard.children[1].children[0].src, 'data:image/png;base64,iVBORw0KGgo=');
+
+		const okCleanNote = await pinAnnotationAsFloatingCard(
+			doc,
+			{
+				key: 'NOTE01',
+				annotationType: 'highlight',
+				annotationPageLabel: '6',
+				annotationColor: '#5fb236',
+				annotationComment: '🔤 补充表2高度一致。🔤',
+				parentItemID: 101,
+			},
+			undefined,
+			manager,
+		);
+		assert.equal(okCleanNote, true);
+		const thirdCard = doc.body.children[2];
+		assert.equal(thirdCard.children[1].children[0].textContent, '补充表2高度一致。');
 	} finally {
 		globalThis.Zotero = prevZotero;
 		manager.dispose();

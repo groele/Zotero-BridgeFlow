@@ -17,7 +17,7 @@ const HTML_NS = 'http://www.w3.org/1999/xhtml';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export interface MarginSessionHooks {
-	readonly onAppendBriefNote?: (parentItemID: number, text: string) => void;
+	readonly onPinAnnotation?: (item: MarginAnnotationItem) => Promise<boolean> | boolean;
 	readonly onCopyAnnotationLink?: (uri: string, label: string) => void;
 	readonly onRendered?: (items: readonly MarginAnnotationItem[], totalPages: number) => void;
 }
@@ -305,7 +305,7 @@ export class ReaderMarginSession {
 					editingKey: this.editingKey,
 					setEditingKey: (k) => { this.editingKey = k; },
 					scheduleRender: () => this.scheduleRender(true),
-					onAppendBriefNote: this.hooks.onAppendBriefNote,
+					onPinAnnotation: this.hooks.onPinAnnotation,
 					onCopyAnnotationLink: this.hooks.onCopyAnnotationLink,
 				}, positioned));
 			}
