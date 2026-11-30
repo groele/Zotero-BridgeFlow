@@ -10,6 +10,20 @@ import {
 
 export { setStatusFeedback, setSubtreeDisabled, syncMenulistLabels, updatePreferenceDependencies };
 
+export function syncWorkspacePersistStatus(doc: Document, store?: {
+	persistenceStatus?: string;
+	lastError?: string;
+} | null): void {
+	const el = doc.getElementById('zbf-workspace-persist-status');
+	if (!el) return;
+	const live = store ?? (globalThis as any).Zotero?.zoterobridgeflow?.workspace?.store;
+	const error = String(live?.lastError || '');
+	el.setAttribute('data-l10n-args', JSON.stringify({ error }));
+	if (live?.persistenceStatus === 'read-only') el.setAttribute('data-l10n-id', 'zbf-persist-status-readonly');
+	else if (live?.persistenceStatus === 'disk-error') el.setAttribute('data-l10n-id', 'zbf-persist-status-disk-error');
+	else el.setAttribute('data-l10n-id', 'zbf-persist-status-ok');
+}
+
 export function bindActionBtn(el: Element | null, handler: () => void): void {
 	if (!el) return;
 	let lastAt = 0;
@@ -48,13 +62,28 @@ export function bindPreferenceActions(
 
 	bindActionBtn(doc.getElementById('zbf-clear-workspace-state'), () => {
 		const app = getApp();
-		if (app?.workspace?.store?.clearWorkspaceLayout) {
-			app.workspace.store.clearWorkspaceLayout();
+		const store = app?.workspace?.store;
+		if (store?.clearWorkspaceLayout) {
+			const cleared = store.clearWorkspaceLayout();
+			syncWorkspacePersistStatus(doc, store);
+			if (!cleared) {
+				if (store.persistenceStatus === 'disk-error') {
+					setStatusFeedback(doc, 'zbf-prefs-status-ws-disk-error', store.lastError || 'Workspace layout could not be saved');
+				} else {
+					setStatusFeedback(doc, 'zbf-prefs-status-ws-readonly', 'Workspace layout stayed read-only; an empty layout was not saved');
+				}
+				return;
+			}
 		} else {
-			prefs.set('workspace.document', '');
+			try { prefs.set('workspace.document', ''); }
+			catch (error) {
+				setStatusFeedback(doc, 'zbf-prefs-status-ws-disk-error', error instanceof Error ? error.message : 'Workspace layout could not be saved');
+				return;
+			}
 		}
 		app?.workspace?.refreshAllWindows?.();
 		setStatusFeedback(doc, 'zbf-prefs-status-ws-cleared', '✓ Cleared workspace groups & sessions');
+		if (store) syncWorkspacePersistStatus(doc, store);
 	});
 
 	const exportJsonBackup = async (title: string, defaultName: string, json: string | undefined, statusId: string, okText: string) => {

@@ -1,3 +1,4 @@
+import { isChineseLocale } from '../../../kernel/locale.ts';
 import { openHubPage } from './hub-page.ts';
 import type { TypedEventBus } from '../../../kernel/event-bus.ts';
 import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
@@ -29,7 +30,7 @@ interface HubOptions {
 }
 
 export function openCollectionNotesHubModal(options: HubOptions): void {
-	const zh = Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
+	const zh = isChineseLocale(options.win.document);
 	openHubPage(options.win, Boolean(options.prefs.get('visualNotes.collectionHub.separateWindow')),
 		zh ? '文献笔记与标注中心' : 'Notes & Annotations', (container, close) => renderHub(options, container, close));
 }
@@ -40,7 +41,7 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 	ensureMatrixStyles(doc);
 	ensureCollectionHubStyles(doc);
 
-	const zh = Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
+	const zh = isChineseLocale(doc);
 	let activeTab: 'annotations' | 'notes' = options.initialTab || 'annotations';
 	let activeScope: HubScopeMode = options.initialScope || 'collection';
 	let activeColor = '';

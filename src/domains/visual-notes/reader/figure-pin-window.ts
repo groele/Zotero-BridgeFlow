@@ -1,3 +1,4 @@
+import { isChineseLocale } from '../../../kernel/locale.ts';
 import { getHostReaders, openAttachmentReaderTab } from '../../../services/host/host-queries.ts';
 import { sanitizeMarginDisplayText } from '../../../services/annotations/margin-text-sanitize.ts';
 
@@ -93,7 +94,7 @@ export class FigurePinManager {
 		}
 
 		this.ensureStyles(doc);
-		const zh = Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
+		const zh = isChineseLocale(doc);
 		const accent = opts.color || '#3b63f6';
 		const card = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
 		card.className = 'zbf-fig-pin';
@@ -310,7 +311,7 @@ export async function pinAnnotationAsFloatingCard(
 ): Promise<boolean> {
 	if (!doc || !ann) return false;
 	const zotero = (globalThis as any).Zotero;
-	const zh = Boolean(zotero?.locale?.startsWith?.('zh'));
+	const zh = isChineseLocale(doc);
 	const annKey = String(ann.key || '').trim();
 	const pageIndex = parseAnnotationPageIndex(ann);
 	const pageLabel = String(ann.annotationPageLabel || pageIndex + 1);

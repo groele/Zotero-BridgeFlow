@@ -12,6 +12,7 @@ import {
 import {
 	createEmptyWorkspaceState, deleteSessionInState, formatBriefNotesBackupJson, formatReadingProgressBackupJson,
 	formatWorkspaceBackupJson, loadWorkspaceFromRaw, parseBriefNotesBackup, parseMergedWorkspaceBackup,
+	type WorkspacePersistenceStatus,
 	parseReadingBackup, promoteRollingSessionInState, renameSessionInState,
 	updateReadingProgressInState, updateSessionInState,
 } from './state-backup-ops.ts';
@@ -33,6 +34,8 @@ export class WorkspaceStateStore {
 	public readonly readingCache: ReadingProgressDiskCache;
 	public readonly notesCache: BriefNotesDiskCache;
 	public readOnlyGuard = false;
+	public persistenceStatus: WorkspacePersistenceStatus = 'ok';
+	public lastError = '';
 	legacyMigrationPending = false;
 	private readonly prefs: UnifiedPrefService;
 	private readonly listeners = new Set<(change: StoreChange) => void>();
@@ -55,6 +58,8 @@ export class WorkspaceStateStore {
 		);
 		this.state = res.state;
 		this.readOnlyGuard = res.readOnlyGuard;
+		this.persistenceStatus = res.persistenceStatus;
+		this.lastError = res.lastError;
 	}
 
 	async initDiskCache(): Promise<boolean> { return hydrateWorkspaceDiskCaches(this); }
@@ -63,7 +68,14 @@ export class WorkspaceStateStore {
 		if (!this.readOnlyGuard) {
 			const layout = this.legacyMigrationPending ? this.state : pickWorkspaceLayoutState(this.state);
 			const serialized = JSON.stringify(layout);
-			try { this.prefs.set('workspace.document', serialized); } catch { /* ignore */ }
+			try {
+				this.prefs.set('workspace.document', serialized);
+				this.persistenceStatus = 'ok';
+				this.lastError = '';
+			} catch (error) {
+				this.persistenceStatus = 'disk-error';
+				this.lastError = error instanceof Error ? error.message : String(error);
+			}
 			if (!this.legacyMigrationPending) this.diskCache.scheduleSave(layout, immediateDisk, serialized);
 		}
 		this.emitChange(change);
@@ -93,12 +105,17 @@ export class WorkspaceStateStore {
 		return () => this.listeners.delete(listener);
 	}
 
-	clearWorkspaceLayout(): void {
+	clearWorkspaceLayout(): boolean {
+		if (this.readOnlyGuard) {
+			this.persistenceStatus = 'read-only';
+			return false;
+		}
 		const notes = pickReadingNotesState(this.state);
 		this.state = { ...createEmptyWorkspaceState(), ...notes };
-		this.readOnlyGuard = false;
 		this.save(true);
+		if (this.persistenceStatus !== 'ok') return false;
 		void this.diskCache.flushNow(pickWorkspaceLayoutState(this.state), undefined, true);
+		return true;
 	}
 
 	clearReadingProgress(): void {

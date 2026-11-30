@@ -44,18 +44,17 @@ export function subscribeReaderPdfLifecycle(
 		} catch { /* ignore */ }
 	}
 
-	// Instant sync on Delete / Backspace or context-menu annotation deletion before SQLite Notifier fires
-	const onKeyOrAction = (ev: Event) => {
+	// Delete / Backspace remove an annotation; Ctrl/Cmd+Z is undo. Plain pointerup is not a layout change.
+	const onAnnotationKey = (ev: Event) => {
 		const ke = ev as KeyboardEvent;
-		if (ev.type === 'keyup' && ke.key !== 'Delete' && ke.key !== 'Backspace' && ke.key !== 'z' && ke.key !== 'Z') return;
+		const undo = (ke.key === 'z' || ke.key === 'Z') && (ke.ctrlKey || ke.metaKey);
+		if (ke.key !== 'Delete' && ke.key !== 'Backspace' && !undo) return;
 		onRelayout();
 	};
 	try {
-		surface.primaryDoc.addEventListener('keyup', onKeyOrAction, true);
-		surface.primaryDoc.addEventListener('pointerup', onKeyOrAction, { passive: true });
+		surface.primaryDoc.addEventListener('keyup', onAnnotationKey, true);
 		disposers.push(() => {
-			try { surface.primaryDoc.removeEventListener('keyup', onKeyOrAction, true); } catch { /* ignore */ }
-			try { surface.primaryDoc.removeEventListener('pointerup', onKeyOrAction); } catch { /* ignore */ }
+			try { surface.primaryDoc.removeEventListener('keyup', onAnnotationKey, true); } catch { /* ignore */ }
 		});
 	} catch { /* ignore */ }
 

@@ -1,4 +1,5 @@
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
+import { isChineseLocale } from '../../../kernel/locale.ts';
 import type { Disposable } from '../../../kernel/types.ts';
 import { mergeAnnotationsByIDs } from '../../../services/annotation-utils.ts';
 import { ReaderPopupLabelsController } from './annotation-popup-labels.ts';
@@ -25,7 +26,7 @@ export class ReaderAnnotationTools {
 				? event.params.ids.map((v: unknown) => Number(v)).filter((n: number) => Number.isInteger(n) && n > 0)
 				: [];
 			if (ids.length < 2 || typeof event?.append !== 'function') return;
-			const zh = Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
+			const zh = isChineseLocale(event?.doc);
 			event.append({
 				label: zh ? `合并选中的 ${ids.length} 条标注` : `Merge ${ids.length} Selected Annotations`,
 				onCommand: () => {

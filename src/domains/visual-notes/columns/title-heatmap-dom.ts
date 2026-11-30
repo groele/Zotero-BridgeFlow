@@ -1,3 +1,4 @@
+import { isChineseLocale } from '../../../kernel/locale.ts';
 import { buildReadingHeatmapBuckets, type TabReadingProgress } from '../../../services/reading-stats.ts';
 
 export interface TitleHeatmapOptions {
@@ -187,7 +188,7 @@ export function applyTitleHeatmapToCell(
 	}
 	cell?.setAttribute?.('data-zbf-hm-cell', '1');
 	if (typeof textEl.setAttribute === 'function') {
-		const zh = Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
+		const zh = isChineseLocale(cell?.ownerDocument);
 		const baseTitle = String(textEl.textContent || '').trim();
 		const tip = formatTitleHeatmapTooltip(baseTitle, progress, zh);
 		if (tip && textEl.getAttribute?.('title') !== tip) {

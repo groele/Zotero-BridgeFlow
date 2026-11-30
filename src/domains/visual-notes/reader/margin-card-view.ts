@@ -1,4 +1,5 @@
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
+import { isChineseLocale } from '../../../kernel/locale.ts';
 import {
 	normalizeHexColor,
 	parseEnabledAnnotationColors,
@@ -92,7 +93,7 @@ export function buildMarginCardElement(
 		void cycleAnnotationColor(ctx, item);
 	});
 
-	const zh = isZhLocale();
+	const zh = isZhLocale(doc);
 	const acts = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
 	acts.className = 'zbf-mc-actions';
 	acts.appendChild(
@@ -194,7 +195,7 @@ export function buildMarginCardElement(
 		if (backlinks.length) {
 			const blBox = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
 			blBox.className = 'zbf-mc-backlinks';
-			blBox.textContent = isZhLocale()
+			blBox.textContent = isZhLocale(doc)
 				? `↩ ${backlinks.length} 条反向引用`
 				: `↩ ${backlinks.length} backlink${backlinks.length === 1 ? '' : 's'}`;
 			for (const edge of backlinks.slice(0, 4)) {
@@ -217,8 +218,8 @@ export function buildMarginCardElement(
 	return card;
 }
 
-function isZhLocale(): boolean {
-	return Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
+function isZhLocale(doc?: Document | null): boolean {
+	return isChineseLocale(doc);
 }
 
 function buildTagsRow(ctx: MarginCardViewContext, item: MarginAnnotationItem): HTMLElement {

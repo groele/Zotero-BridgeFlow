@@ -14,24 +14,28 @@ export const createEmptyWorkspaceState = (): WorkspaceState => ({
 	virtualMembers: {}, sessions: [], rollingSessions: [],
 });
 
+export type WorkspacePersistenceStatus = 'ok' | 'read-only' | 'disk-error';
+
 export function loadWorkspaceFromRaw(
 	raw: string | undefined,
 	currentState: WorkspaceState,
 	mergeReading: (target: WorkspaceState, incoming: ReturnType<typeof pickReadingProgressState>) => void,
 	mergeNotes: (target: WorkspaceState, incoming: ReturnType<typeof pickBriefNotesState>) => void,
-): { state: WorkspaceState; readOnlyGuard: boolean } {
+): { state: WorkspaceState; readOnlyGuard: boolean; persistenceStatus: WorkspacePersistenceStatus; lastError: string } {
 	const prevProgress = pickReadingProgressState(currentState);
 	const prevNotes = pickBriefNotesState(currentState);
+	const ok = { readOnlyGuard: false, persistenceStatus: 'ok' as const, lastError: '' };
 	if (!raw) {
-		return { state: { ...createEmptyWorkspaceState(), ...prevProgress, ...prevNotes }, readOnlyGuard: false };
+		return { state: { ...createEmptyWorkspaceState(), ...prevProgress, ...prevNotes }, ...ok };
 	}
 	try {
 		const next = readWorkspace(raw);
 		mergeReading(next, prevProgress);
 		mergeNotes(next, prevNotes);
-		return { state: next, readOnlyGuard: false };
-	} catch {
-		return { state: currentState, readOnlyGuard: true };
+		return { state: next, ...ok };
+	} catch (error) {
+		const lastError = error instanceof Error ? error.message : String(error);
+		return { state: currentState, readOnlyGuard: true, persistenceStatus: 'read-only', lastError };
 	}
 }
 

@@ -1,4 +1,5 @@
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
+import { isChineseLocale } from '../../../kernel/locale.ts';
 import {
 	normalizeHexColor,
 	parseColorSemantics,
@@ -291,7 +292,7 @@ export class ReaderMinimapController {
 		dot.style.backgroundColor = tick.color;
 		head.appendChild(dot);
 
-		const zh = Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
+		const zh = isChineseLocale(doc);
 		const label = doc.createElementNS(HTML_NS, 'span') as HTMLElement;
 		label.textContent = tick.colorLabel || (zh ? '批注' : 'Annotation');
 		head.appendChild(label);

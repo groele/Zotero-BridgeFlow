@@ -5,6 +5,7 @@ import {
 	createAttachmentStoreHandoff, expandAffectedAttachmentIDs, warmAttachmentItemReadOnly,
 } from './reader-switcher-handoff.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
+import { isChineseLocale } from '../../../kernel/locale.ts';
 import type { Disposable } from '../../../kernel/types.ts';
 import type { WorkspaceStateStore } from '../store/state-store.ts';
 import {
@@ -213,7 +214,7 @@ export class ReaderAttachmentSwitcher {
 			slot.dirty = false;
 		}
 		if (!getEffectiveReaderTabID(slot.reader) || slot.items.length < 2) { this.syncSlotVisibility(slot, true); return; }
-		const zh = Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
+		const zh = isChineseLocale(slot.doc);
 		slot.labelEl.textContent = zh ? `共 ${slot.items.length} 个版本` : `${slot.items.length} versions`;
 		slot.btn.title = zh
 			? `切换当前文献的其他附件版本（共 ${slot.items.length} 个）`
@@ -231,7 +232,7 @@ export class ReaderAttachmentSwitcher {
 		if (hadMenu) return;
 		this.refreshSlot(slot);
 		if (slot.items.length < 2) return;
-		const zh = Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
+		const zh = isChineseLocale(slot.doc);
 		const curAttID = Number(slot.reader?.itemID || 0);
 		const tabID = getEffectiveReaderTabID(slot.reader);
 		const hostWin = resolveOwnerWindow(slot.reader);

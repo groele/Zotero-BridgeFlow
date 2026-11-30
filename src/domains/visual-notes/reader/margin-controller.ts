@@ -1,4 +1,5 @@
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
+import { isChineseLocale } from '../../../kernel/locale.ts';
 import type { Disposable } from '../../../kernel/types.ts';
 import { getAnnotationLinkIndex } from '../../../services/annotations/annotation-link-index.ts';
 import {
@@ -126,7 +127,7 @@ export class ReaderMarginController {
 
 		const onToolbar = (event: any) => {
 			if (!this.active || !this.isEnabled() || typeof event?.append !== 'function' || !event?.doc) return;
-			const zh = Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
+			const zh = isChineseLocale(event.doc);
 			const session = event.reader ? this.sessions.get(event.reader) : null;
 			const initialVisible = session ? session.isVisible() : this.isEnabled();
 			const tip = zh ? 'BridgeFlow：显示 / 隐藏页边批注' : 'BridgeFlow: Toggle Margin Comments';
@@ -145,8 +146,7 @@ export class ReaderMarginController {
 			const ann = resolveContextMenuAnnotationItem(rawIds[0], event.reader);
 			if (!ann || ann.deleted) return;
 			const annID = Number(ann.id);
-			const zotero = (globalThis as any).Zotero;
-			const zh = Boolean(zotero?.locale?.startsWith?.('zh'));
+			const zh = isChineseLocale();
 
 			if (this.isEnabled()) {
 				event.append({
@@ -210,7 +210,7 @@ export class ReaderMarginController {
 			const zotero = (globalThis as any).Zotero;
 			const att = Number(event.reader.itemID) > 0 ? zotero?.Items?.get?.(Number(event.reader.itemID)) : null;
 			if (!att || !this.kernel.prefs.get('visualNotes.marginNotes.enable')) return;
-			const zh = Boolean(zotero?.locale?.startsWith?.('zh'));
+			const zh = isChineseLocale();
 			event.append(
 				{
 					label: zh ? 'BridgeFlow：显示 / 隐藏页边批注' : 'BridgeFlow: Toggle Margin Comments',

@@ -1,3 +1,4 @@
+import { isChineseLocale } from '../../../kernel/locale.ts';
 import {
 	normalizeHexColor,
 	resolveColorLabel,
@@ -35,12 +36,12 @@ export interface MarginLinkCandidate {
 	readonly snippet: string;
 }
 
-function isZhLocale(): boolean {
-	return Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
+function isZhLocale(doc?: Document | null): boolean {
+	return isChineseLocale(doc);
 }
 
-function getRelationOptions(): ReadonlyArray<{ readonly value: AnnotationLinkRelation; readonly label: string }> {
-	const zh = isZhLocale();
+function getRelationOptions(doc?: Document | null): ReadonlyArray<{ readonly value: AnnotationLinkRelation; readonly label: string }> {
+	const zh = isZhLocale(doc);
 	return [
 		{ value: 'related', label: zh ? '关联' : 'Related' },
 		{ value: 'supports', label: '✓ Supports' },
@@ -49,8 +50,8 @@ function getRelationOptions(): ReadonlyArray<{ readonly value: AnnotationLinkRel
 	];
 }
 
-function getTierHeaders(): ReadonlyArray<{ readonly tier: MarginLinkCandidateTier; readonly title: string; readonly limit: number }> {
-	const zh = isZhLocale();
+function getTierHeaders(doc?: Document | null): ReadonlyArray<{ readonly tier: MarginLinkCandidateTier; readonly title: string; readonly limit: number }> {
+	const zh = isZhLocale(doc);
 	return [
 		{ tier: 'current', title: zh ? '当前文档' : 'Current PDF', limit: 8 },
 		{ tier: 'sibling', title: zh ? '补充材料 (SI)' : 'Sibling / SI', limit: 8 },
@@ -191,7 +192,7 @@ export function openMarginSlashPicker(opts: {
 	relBar.className = 'zbf-slash-rels';
 	const relButtons: HTMLButtonElement[] = [];
 
-	for (const relOpt of getRelationOptions()) {
+	for (const relOpt of getRelationOptions(doc)) {
 		const btn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 		btn.type = 'button';
 		btn.className = 'zbf-slash-rel-pill';
@@ -211,7 +212,7 @@ export function openMarginSlashPicker(opts: {
 	}
 	pop.appendChild(relBar);
 
-	for (const group of getTierHeaders()) {
+	for (const group of getTierHeaders(doc)) {
 		const items = filtered.filter((c) => c.tier === group.tier).slice(0, group.limit);
 		if (!items.length) continue;
 		const hdr = doc.createElementNS(HTML_NS, 'div') as HTMLElement;

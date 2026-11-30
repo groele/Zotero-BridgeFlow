@@ -1,3 +1,4 @@
+import { isChineseLocale } from '../../../kernel/locale.ts';
 import {
 	getItemRating,
 	listAvailableStatuses,
@@ -111,7 +112,7 @@ class GalleryCard implements GalleryCardModel {
 }
 
 export function extractGalleryCards(win: Window, deps: GalleryDependencies): { cards: GalleryCardModel[]; rawItems: any[] } {
-	const zh = deps.zh ?? Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
+	const zh = deps.zh ?? isChineseLocale(win.document);
 	const view = (win as any)?.ZoteroPane?.itemsView;
 	const hostItems = (globalThis as any).Zotero?.Items;
 	const rowCount = Number.isSafeInteger(view?.rowCount) ? view.rowCount : 0;

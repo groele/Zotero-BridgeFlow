@@ -4,6 +4,7 @@ import {
 	bindPreferenceActions,
 	setStatusFeedback,
 	syncMenulistLabels,
+	syncWorkspacePersistStatus,
 	updatePreferenceDependencies,
 } from './prefs/helpers.ts';
 import { syncAnnotationColorInputs } from './prefs/color-editor.ts';
@@ -163,6 +164,7 @@ const BridgeFlowPreferences = {
 					String(prefs.get('inspector.annotations.enabledColors') || ''),
 				);
 				updatePreferenceDependencies(doc, prefs);
+				syncWorkspacePersistStatus(doc);
 			} catch { cleanup(); }
 		};
 

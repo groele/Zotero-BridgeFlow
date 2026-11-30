@@ -1,3 +1,4 @@
+import { isChineseLocale } from '../../../kernel/locale.ts';
 import {
 	createWidenedMarginAttachment,
 	getLastOpenedAttachmentStore,
@@ -6,7 +7,7 @@ import { openAttachmentReaderTab } from '../../../services/host/host-queries.ts'
 import { showHostToast } from '../../../services/host/reader-margin-adapter.ts';
 
 function isZhLocale(): boolean {
-	return Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
+	return isChineseLocale();
 }
 
 function notifyWidenResult(detail: string): void {

@@ -68,10 +68,8 @@ export class WorkspaceDiskCache {
 		let changed = false;
 
 		const mergeSessions = (target: WorkspaceSession[], source: readonly WorkspaceSession[], max: number) => {
-			const byIdOrName = new Map<string, WorkspaceSession>();
-			for (const s of target) byIdOrName.set(s.id, s);
 			for (const diskSes of source) {
-				const match = target.find((s) => s.id === diskSes.id || (!s.isTemplate && !diskSes.isTemplate && s.name === diskSes.name));
+				const match = target.find((s) => s.id === diskSes.id);
 				if (!match) {
 					target.push(diskSes);
 					changed = true;
@@ -90,7 +88,6 @@ export class WorkspaceDiskCache {
 			}
 			target.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 			if (target.length > max) target.length = max;
-			void byIdOrName;
 		};
 
 		mergeSessions(current.sessions, disk.sessions, MAX_MANUAL_SESSIONS);

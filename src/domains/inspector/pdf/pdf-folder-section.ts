@@ -1,4 +1,5 @@
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
+import { isChineseLocale } from '../../../kernel/locale.ts';
 import type { Disposable } from '../../../kernel/types.ts';
 import { resolveBestFileAttachment, revealItemAttachmentInFilesystem } from '../../../services/item-resolution.ts';
 import { normalizePanePosition } from '../../../services/pane-positioner.ts';
@@ -207,7 +208,7 @@ export class PdfFolderSectionController {
 		void this.revealAttachmentFolder(item, win)
 			.then((ok) => {
 				if (ok) return;
-				const zh = Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
+				const zh = isChineseLocale(win.document);
 				for (const st of this.states.values()) {
 					if (st.body.ownerDocument === win.document && (st.selectedAttachment === item || st.item === item)) {
 						st.meta.textContent = zh ? '未找到本地附件文件（可能尚未下载或已被移动）' : 'Local attachment file not found (may not be synced locally)';

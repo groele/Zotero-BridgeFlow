@@ -1,4 +1,5 @@
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
+import { isChineseLocale } from '../../../kernel/locale.ts';
 import type { WordCitationCollectionManager } from './citation-collections.ts';
 import type { WordSessionTracker } from '../ipc/session-tracker.ts';
 
@@ -36,7 +37,7 @@ export class CitationColumnController {
 
 		const descriptor = {
 			dataKey: 'bridgeflowCitation',
-			label: (globalThis as any).Zotero?.locale?.startsWith?.('zh') ? '引用' : 'Citation',
+			label: isChineseLocale() ? '引用' : 'Citation',
 			enabledTreeIDs: ['main'],
 			zoteroPersist: ['width', 'hidden', 'sortDirection'],
 			pluginID: this.kernel.info.id,

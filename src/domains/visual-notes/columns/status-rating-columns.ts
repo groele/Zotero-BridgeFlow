@@ -1,4 +1,5 @@
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
+import { isChineseLocale } from '../../../kernel/locale.ts';
 import {
 	clearStatusRatingCaches,
 	getItemRating,
@@ -27,8 +28,8 @@ export class StatusRatingColumnsController {
 		this.refreshPrefs();
 	}
 
-	private isZh(): boolean {
-		return Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
+	private isZh(doc?: Document | null): boolean {
+		return isChineseLocale(doc);
 	}
 
 	refreshPrefs(): void {
@@ -105,7 +106,7 @@ export class StatusRatingColumnsController {
 				if (!doc) return {} as HTMLElement;
 				this.ensureStyled(doc);
 				return buildStatusColumnCell({
-					win, doc, item, className: column?.className, zh,
+					win, doc, item, className: column?.className, zh: this.isZh(doc),
 					excludedTag: this.cachedExcludedTag,
 					syncZoteroTagColor: this.cachedSyncTagColor,
 					onApplied: this.notifyApplied,
@@ -131,7 +132,7 @@ export class StatusRatingColumnsController {
 				if (!doc) return {} as HTMLElement;
 				this.ensureStyled(doc);
 				return buildRatingColumnCell({
-					win, doc, item, className: column?.className, zh,
+					win, doc, item, className: column?.className, zh: this.isZh(doc),
 					storage: this.cachedRatingStorage,
 					onApplied: this.notifyApplied,
 				});

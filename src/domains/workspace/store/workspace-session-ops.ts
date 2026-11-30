@@ -26,6 +26,8 @@ function assignSafeRecord<T>(target: Record<string, T>, source: Record<string, T
 export async function hydrateWorkspaceDiskCaches(store: {
 	state: WorkspaceState;
 	readOnlyGuard: boolean;
+	persistenceStatus: 'ok' | 'read-only' | 'disk-error';
+	lastError: string;
 	legacyMigrationPending: boolean;
 	flushLayoutToDisk(): Promise<boolean>;
 	diskCache: WorkspaceDiskCache;
@@ -49,6 +51,8 @@ export async function hydrateWorkspaceDiskCaches(store: {
 		store.readingCache.mergeDurableState(store.state, memoryNotes);
 		store.notesCache.mergeDurableState(store.state, memoryNotes);
 		store.readOnlyGuard = false;
+		store.persistenceStatus = 'ok';
+		store.lastError = '';
 		layoutChanged = true;
 	} else if (diskLayout && store.diskCache.mergeDurableState(store.state, diskLayout)) {
 		layoutChanged = true;
@@ -56,18 +60,22 @@ export async function hydrateWorkspaceDiskCaches(store: {
 	if (diskReading && store.readingCache.mergeDurableState(store.state, diskReading)) readingChanged = true;
 	if (diskNotes && store.notesCache.mergeDurableState(store.state, diskNotes)) notesChanged = true;
 
+	const keepUnreadableLayout = store.readOnlyGuard && !diskLayout;
+	if (keepUnreadableLayout) store.persistenceStatus = 'read-only';
 	if (hadLegacy) {
 		const saved = await Promise.all([
 			store.readingCache.flushNow(store.state),
 			store.notesCache.flushNow(store.state),
 		]);
 		store.legacyMigrationPending = !saved.every(Boolean);
-		store.save(true);
-		if (!store.legacyMigrationPending) await store.flushLayoutToDisk();
+		if (!keepUnreadableLayout) {
+			store.save(true);
+			if (!store.legacyMigrationPending) await store.flushLayoutToDisk();
+		}
 		return true;
 	}
-	if (layoutChanged || store.diskCache.loadedFromLegacy) store.save(true);
-	else if (!diskLayout && !store.readOnlyGuard) store.diskCache.scheduleSave(pickWorkspaceLayoutState(store.state), true);
+	if (!keepUnreadableLayout && (layoutChanged || store.diskCache.loadedFromLegacy)) store.save(true);
+	else if (!keepUnreadableLayout && !diskLayout) store.diskCache.scheduleSave(pickWorkspaceLayoutState(store.state), true);
 	if (readingChanged || store.readingCache.loadedFromLegacy || (!diskReading && Object.keys(store.state.readingProgress).length)) {
 		await store.readingCache.flushNow(store.state);
 	}

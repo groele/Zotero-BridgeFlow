@@ -118,12 +118,20 @@ export class UnifiedPrefService {
 	set<K extends PrefKey>(key: K, value: PrefValue<K>): PrefValue<K> {
 		this.ensureHostObserver(key);
 		const normalized = normalizePrefValue(key, value);
+		const hadCache = this.cache.has(key);
+		const previous = this.cache.get(key);
 		this.cache.set(key, normalized);
 		const prevWriting = this.writingKey;
 		this.writingKey = key;
 		try {
 			this.adapter?.set(this.fullKey(key), normalized, true);
-		} catch { /* ignore in mock/headless env */ } finally {
+		} catch (error) {
+			if (key === 'workspace.document') {
+				if (hadCache) this.cache.set(key, previous);
+				else this.cache.delete(key);
+				throw error;
+			}
+		} finally {
 			this.writingKey = prevWriting;
 		}
 		this.bus?.emit('prefs:changed', { key, value: normalized });

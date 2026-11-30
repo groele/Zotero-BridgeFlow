@@ -10,7 +10,7 @@ export function isChineseLocale(doc?: Document | null): boolean {
 			doc?.documentElement?.getAttribute?.('lang') ||
 			'',
 	).trim();
-	if (!rawLocale) return true;
+	if (!rawLocale) return false;
 	return rawLocale.toLowerCase().startsWith('zh');
 }
 

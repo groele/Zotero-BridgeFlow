@@ -1,5 +1,6 @@
 import { captureGalleryScroll } from './gallery-scroll.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
+import { isChineseLocale } from '../../../kernel/locale.ts';
 import { normalizeRatingStorage } from '../../../services/item-status-rating.ts';
 import type { TabReadingProgress } from '../../../services/reading-stats.ts';
 import { readItemRemarkWithFallback, type VisualNotesDataSource } from '../data-source.ts';
@@ -44,7 +45,7 @@ export class GalleryBoardController {
 	}
 
 	setDataSource(source?: VisualNotesDataSource): void { this.dataSource = source; }
-	private isZh(): boolean { return Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh')); }
+	private isZh(doc?: Document | null): boolean { return isChineseLocale(doc); }
 	private defaultMode(): GalleryMode { return this.kernel.prefs.get('visualNotes.gallery.defaultMode') === 'board' ? 'board' : 'gallery'; }
 	private defaultGroupBy(): GalleryGroupBy {
 		const v = String(this.kernel.prefs.get('visualNotes.gallery.groupBy') || 'status');
@@ -167,7 +168,7 @@ export class GalleryBoardController {
 		if (!galEnabled && st.open) this.setGalleryOpen(st, false);
 
 		const mounted = syncVisualNotesToolbarGroup({
-			doc, zh: this.isZh(), galEnabled, hubEnabled, isOpen: st.open,
+			doc, zh: this.isZh(doc), galEnabled, hubEnabled, isOpen: st.open,
 			existingGroup: st.tbGroup,
 			onToggleGallery: () => this.setGalleryOpen(st, !st.open),
 			onOpenHub: () => this.onOpenHub(st.win),
@@ -225,7 +226,7 @@ export class GalleryBoardController {
 		const restoreScroll = captureGalleryScroll(panel);
 		this.disposeViewport(st);
 
-		const zh = this.isZh();
+		const zh = this.isZh(doc);
 		const density = this.kernel.prefs.get('visualNotes.gallery.cardDensity') === 'compact' ? 'compact' : 'comfortable';
 		const showBrief = Boolean(this.kernel.prefs.get('visualNotes.gallery.showBriefNote'));
 		const showRatingStars = this.kernel.prefs.get('visualNotes.gallery.showRatingStars') !== false;

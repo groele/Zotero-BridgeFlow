@@ -18,6 +18,13 @@ test('tLocale switches between Chinese and English based on Zotero.locale', () =
 		globalThis.Zotero = { locale: 'zh-CN' };
 		assert.equal(isChineseLocale(), true);
 		assert.equal(tLocale('中文', 'English'), '中文');
+
+		globalThis.Zotero = undefined;
+		assert.equal(isChineseLocale(), false);
+		globalThis.Zotero = { locale: '' };
+		assert.equal(isChineseLocale(), false);
+		const zhDoc = { documentElement: { getAttribute: (name) => (name === 'lang' ? 'zh-CN' : '') } };
+		assert.equal(isChineseLocale(zhDoc), true);
 	} finally {
 		globalThis.Zotero = prevZotero;
 	}

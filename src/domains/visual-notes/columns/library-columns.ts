@@ -1,3 +1,4 @@
+import { isChineseLocale } from '../../../kernel/locale.ts';
 import { isRegularValidItem } from '../../../services/item-resolution.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import { parseColorSemantics, summarizeItemAnnotationColors } from '../../../services/annotation-utils.ts';
@@ -46,7 +47,7 @@ export class RemarkColumnController {
 	register(): void {
 		if (this.active) return;
 		this.active = true;
-		const zh = Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
+		const zh = isChineseLocale();
 		registerTreeColumn(this.registeredKeys, {
 			dataKey: 'bridgeflowRemark',
 			label: zh ? '简记' : 'Brief Note',
@@ -241,7 +242,7 @@ export class ReadingColumnsController {
 	}
 
 	private registerReadTimeColumn(): void {
-		const zh = Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
+		const zh = isChineseLocale();
 		this.activeReadTime = registerTreeColumn(this.registeredKeys, {
 			dataKey: 'bridgeflowReadTime',
 			label: zh ? '阅读时长' : 'Read Time',
@@ -261,7 +262,7 @@ export class ReadingColumnsController {
 					item,
 					prog: item ? this.getReadProgressForItem(item) : undefined,
 					className: column?.className,
-					zh,
+					zh: isChineseLocale(doc),
 					heatColor: this.cachedHeatColor,
 					callbacks: this.callbacks,
 				});
@@ -270,7 +271,7 @@ export class ReadingColumnsController {
 	}
 
 	private registerAnnotationColumn(): void {
-		const zh = Boolean((globalThis as any).Zotero?.locale?.startsWith?.('zh'));
+		const zh = isChineseLocale();
 		this.activeAnnotations = registerTreeColumn(this.registeredKeys, {
 			dataKey: 'bridgeflowAnnotations',
 			label: zh ? '标注分布' : 'Annotations',
@@ -290,7 +291,7 @@ export class ReadingColumnsController {
 					item,
 					summary: item ? this.getAnnotationSummaryRecord(item) : null,
 					className: column?.className,
-					zh,
+					zh: isChineseLocale(doc),
 					semantics: this.cachedSemantics,
 					callbacks: this.callbacks,
 				});
