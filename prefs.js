@@ -10,12 +10,12 @@ pref("extensions.zotero.bridgeflow.fusion.lookupJumpExistingTab", true);
 pref("extensions.zotero.bridgeflow.debug", false);
 
 // Domain A: Workspace (Tabs, Groups, Sessions, Sleep, Spotlight)
-pref("extensions.zotero.bridgeflow.workspace.enableHorizontalGroups", true);
+pref("extensions.zotero.bridgeflow.workspace.enableHorizontalGroups", false);
 pref("extensions.zotero.bridgeflow.workspace.horizontalTabCompactMode", "auto");
 pref("extensions.zotero.bridgeflow.workspace.horizontalAutoCompactThreshold", 5);
 pref("extensions.zotero.bridgeflow.workspace.compactTopBar", false);
 pref("extensions.zotero.bridgeflow.workspace.middleClickCloseTab", true);
-pref("extensions.zotero.bridgeflow.workspace.enableVerticalSidebar", true);
+pref("extensions.zotero.bridgeflow.workspace.enableVerticalSidebar", false);
 pref("extensions.zotero.bridgeflow.workspace.enableBatchSelection", true);
 pref("extensions.zotero.bridgeflow.workspace.showSidebarProgressBar", true);
 pref("extensions.zotero.bridgeflow.workspace.showSidebarRowActions", true);
@@ -28,7 +28,7 @@ pref("extensions.zotero.bridgeflow.workspace.enableTabRemarks", true);
 pref("extensions.zotero.bridgeflow.workspace.syncRemarkToExtra", true);
 pref("extensions.zotero.bridgeflow.workspace.remarkColumn.enable", true);
 pref("extensions.zotero.bridgeflow.workspace.readingColumn.enable", true);
-pref("extensions.zotero.bridgeflow.workspace.readingTitleHeatmap.enable", true);
+pref("extensions.zotero.bridgeflow.workspace.readingTitleHeatmap.enable", false);
 pref("extensions.zotero.bridgeflow.workspace.readingHeatmap.color", "#0d9488");
 pref("extensions.zotero.bridgeflow.workspace.readingHeatmap.opacity", 42);
 pref("extensions.zotero.bridgeflow.workspace.annotationColumn.enable", true);
@@ -113,7 +113,7 @@ pref("extensions.zotero.bridgeflow.inspector.pdfPreview.doubleClickOpen", true);
 pref("extensions.zotero.bridgeflow.inspector.pdfPreview.showPageBadge", true);
 pref("extensions.zotero.bridgeflow.inspector.pdfPreview.neighborCompareEnable", true);
 pref("extensions.zotero.bridgeflow.inspector.annotations.mergeEnable", true);
-pref("extensions.zotero.bridgeflow.inspector.annotations.popupLabelsEnable", true);
+pref("extensions.zotero.bridgeflow.inspector.annotations.popupLabelsEnable", false);
 pref("extensions.zotero.bridgeflow.inspector.annotations.colorLabels", "");
 pref("extensions.zotero.bridgeflow.inspector.annotations.enabledColors", "");
 pref("extensions.zotero.bridgeflow.inspector.pdfFolder.enable", true);
@@ -151,7 +151,7 @@ pref("extensions.zotero.bridgeflow.wordCite.itemsViewRefreshDebounceMs", 120);
 pref("extensions.zotero.bridgeflow.wordCite.healthWindowMs", 300000);
 pref("extensions.zotero.bridgeflow.wordCite.perfSlowThresholdMs", 50);
 
-pref("extensions.zotero.bridgeflow.visualNotes.marginComments.enable", true);
+pref("extensions.zotero.bridgeflow.visualNotes.marginComments.enable", false);
 pref("extensions.zotero.bridgeflow.visualNotes.annotationLinks.enable", true);
 pref("extensions.zotero.bridgeflow.visualNotes.marginNotes.enable", true);
 pref("extensions.zotero.bridgeflow.visualNotes.marginNotes.rightPercent", 38);
@@ -159,5 +159,5 @@ pref("extensions.zotero.bridgeflow.visualNotes.marginNotes.copyAnnotations", tru
 pref("extensions.zotero.bridgeflow.visualNotes.marginNotes.avoidWidenedRight", true);
 pref("extensions.zotero.bridgeflow.visualNotes.marginNotes.rememberLastPdf", true);
 pref("extensions.zotero.bridgeflow.visualNotes.marginComments.cleanDisplayText", true);
-pref("extensions.zotero.bridgeflow.visualNotes.minimap.enable", true);
+pref("extensions.zotero.bridgeflow.visualNotes.minimap.enable", false);
 pref("extensions.zotero.bridgeflow.visualNotes.figurePin.enable", true);

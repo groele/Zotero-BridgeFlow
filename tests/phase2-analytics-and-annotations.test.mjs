@@ -315,6 +315,7 @@ test('Phase 2.3: Zotero 10 reader page tracking, disk cache merge & title heatma
 	};
 	const fakeWin = { closed: false, ZoteroPane: { itemsView } };
 	const runtime = new NativeRuntime();
+	prefs.set('workspace.readingTitleHeatmap.enable', true);
 	const ctrl = new TitleHeatmapController({ prefs, runtime }, (item) => store.state.readingProgress[`item:${item.id}`]);
 	ctrl.attachWindow(fakeWin);
 	assert.notEqual(itemsView._renderCell, origRenderCell);

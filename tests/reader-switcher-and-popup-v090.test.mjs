@@ -264,6 +264,7 @@ test('v0.9.0 ReaderPopupLabelsController hides foreign color-button labels to pr
 		},
 	};
 	const kernel = new PluginKernel({ id: 'bridgeflow@groele', version: '0.9.0', rootURI: 'chrome://bf/' });
+	kernel.prefs.set('inspector.annotations.popupLabelsEnable', true);
 	const ctrl = new ReaderPopupLabelsController(kernel);
 	ctrl.start();
 	ctrl.attachReaderDoc(readerDoc);
