@@ -157,6 +157,10 @@ export function prestageAttachmentInReaderTab(
 				preventJumpback: true,
 				allowDuplicate: true,
 			});
+			if (deck.disposed) {
+				if (staged && staged !== activeReader) disposeReaderInstance(reader, staged);
+				return null;
+			}
 			sourceTab.onClose = deck.deckOnClose;
 			if (!staged || staged.tabID !== tabID || (staged._window && staged._window !== owner)) {
 				if (staged && staged !== activeReader) disposeReaderInstance(reader, staged);
@@ -173,14 +177,14 @@ export function prestageAttachmentInReaderTab(
 
 			await waitForReaderReady(staged);
 			const tabAlive = Array.isArray(tabs._tabs) && tabs._tabs.some((r: { id: string }) => r.id === tabID);
-			if (!tabAlive || staged._isTabClosed || staged._isUninitialized) {
+			if (deck.disposed || !tabAlive || staged._isTabClosed || staged._isUninitialized) {
 				disposeReaderInstance(reader, staged);
 				return null;
 			}
 			if (deck.claimedPrestageIDs.has(itemID)) return staged;
 			return parkReaderInDeck(deck, staged, zotero) ? staged : null;
 		} catch {
-			sourceTab.onClose = deck.deckOnClose;
+			if (!deck.disposed) sourceTab.onClose = deck.deckOnClose;
 			if (staged && staged !== activeReader) disposeReaderInstance(reader, staged);
 			return null;
 		} finally {

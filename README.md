@@ -4,7 +4,7 @@
 
 # Zotero BridgeFlow（桥引）
 
-> 当前版本：**1.3.5** · 声明兼容范围：**Zotero `10.0` ~ `12.*`**（实测验证：`10.0.8`；`11`/`12` 待真机环境补测）· 协议：**AGPL-3.0-or-later**
+> 当前版本：**1.3.6** · 声明兼容范围：**Zotero `10.0` ~ `12.*`**（实测验证：`10.0.8`；`11`/`12` 待真机环境补测）· 协议：**AGPL-3.0-or-later**
 
 </div>
 
@@ -47,6 +47,8 @@
 - **条目「简记」(Brief Note) 与跨文献标注对比矩阵**：
   - 在右侧「信息」面板顶部提供可直接内联编辑的 **「简记」** 行，可选双向同步至条目原生 `Extra` 字段（`BridgeFlow-Remark: ...`）；
   - 支持 PDF 多选跨页标注右键合并、选词弹窗自定义颜色数量（默认精简 5 色英文标签：Context、Method、Gap、Finding、Evidence，可在设置页一键切换 3 色 / 5 色 / 8 色或逐色自由勾选，未启用颜色自动隐藏不占弹窗空间），以及按颜色语义分列对比多篇文献批注的 **交互式对比矩阵**（支持导出 Zotero Note / Markdown / CSV / HTML 或批量插入 Word）。
+- **PDF 阅读器页边批注、批注互链、缩略图导航与宽页边副本 (`v1.3+`)**：
+  - 支持在阅读器页边实时渲染并内联编辑批注卡片与 SVG 引导线、通过 `[[` 斜杠菜单建立跨文献/群组库 `zotero://` 双向批注互链与反向引用、在阅读器右侧展示全篇批注缩略图（Minimap）、将关键图表/批注钉选为可拖拽悬浮卡片（Figure Pin），以及无损生成右侧留白的 `.margin.pdf` 副本与证据链汇总。
 
 ### 3. 子系统三：侧栏引文预览、反查与 PDF 对照 (`inspector`)
 
@@ -86,7 +88,6 @@
 | `reading/reading-progress.json` | 累计阅读时长 (`readSeconds`)、热力图逐页停留 (`pageSeconds`)、`lastViewedAt` | 彻底脱离 `prefs.js`，避免大库配置膨胀；多端合并同一页按 `Math.max` 取大值安全融合。 |
 | `workspace/workspace-snapshots.json` | 工作区标签分组、折叠/固定/休眠状态、虚拟成员、快照（同步镜像至 `workspace.document`） | 仅在布局与会话变化时写入；设置页清空工作区仅重置此文件，不伤及阅读时长、简记与星级评价。 |
 | `citations/citation-history.json` | 复制与反向逆查引文历史 | 受独立的容量上限与保留天数 TTL 管理，按 `清空全部引文缓存` 独立清理。 |
-
 | `citations/ignored-reminders.json` | Word 引用中用户已忽略的文献信息提醒 | 与反查历史分开保存和恢复。 |
 
 - `covers/` 保存可重新生成的 PDF 首页缩略图。清理只移除插件识别的封面文件。
@@ -134,11 +135,11 @@ npm run build:xpi
 
 ---
 
-## 安装包完整性校验 (`v1.3.5`)
+## 安装包完整性校验 (`v1.3.6`)
 
-- 文件名：`Zotero-BridgeFlow-1.3.5.xpi`（`340,118` 字节，19 个条目，确定性构建）
-- SHA-256：`9DA5F9F1C156A10DD959568144674F8AB6B4E037FA652C1D0B7DEF348E1B8290`
-- SHA-512：`E1C2D8C0CC57110C34EECF5C67169A42103826695B77B748FF9FC2F9D487DDE8311FF39EC0BE07EF059748C7FAD9C4C5BE7663D11AC5D6F0AA61BEF96B3C5214`
+- 文件名：`Zotero-BridgeFlow-1.3.6.xpi`（`343,008` 字节，19 个条目，确定性构建）
+- SHA-256：`42B1D32C265D9B2DF05247E9FE21A9F29212A42B7462E67421F3EA2EC9EA17BA`
+- SHA-512：`25F062F9A7DDD4A0A8EED23C39FF9838470A4257137225B13AE860CEFEE74632C49DCD81BD6A87B1A139A39D10B089CD08B61D7CF1A01F6C996601DA603D197F`
 
 ---
 

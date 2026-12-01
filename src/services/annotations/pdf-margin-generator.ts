@@ -78,21 +78,36 @@ export function widenPdfBytes(pdfBytes: Uint8Array, ratios: PdfMarginRatios): Wi
 
 	const startXrefMatch = text.match(/startxref\s+(\d+)\s+%%EOF\s*$/);
 	const prevXref = startXrefMatch ? Number(startXrefMatch[1]) : -1;
+	if (!Number.isInteger(prevXref) || prevXref < 0 || prevXref >= pdfBytes.length) {
+		return { ok: false, pagesModified: 0, reason: 'Missing or invalid startxref offset in PDF.' };
+	}
+	const xrefHead = text.slice(prevXref, Math.min(text.length, prevXref + 128)).trimStart();
+	const isXrefStream = /\/Type\s*\/XRef\b/.test(text) || /^\d+\s+\d+\s+obj\b/.test(xrefHead) || !/(?:^|[\r\n])xref(?:[\r\n\s]|$)/.test(text);
+	if (isXrefStream) {
+		return {
+			ok: false,
+			pagesModified: 0,
+			reason: 'This PDF uses cross-reference streams (/Type /XRef) or compressed object streams (/ObjStm); please re-save without object streams before widening margins.',
+		};
+	}
 	const rootMatches = [...text.matchAll(/\/Root\s+(\d+\s+\d+\s+R)/g)];
 	const rootMatch = rootMatches.length ? rootMatches[rootMatches.length - 1] : null;
+	if (!rootMatch) {
+		return { ok: false, pagesModified: 0, reason: 'Missing /Root catalog reference in PDF trailer.' };
+	}
 	let maxObjNum = 0;
 	for (const sm of text.matchAll(/\/Size\s+(\d+)/g)) {
 		const candidate = Number(sm[1]) - 1;
 		if (candidate > maxObjNum) maxObjNum = candidate;
 	}
 
-	// Locate objects containing /MediaBox or /CropBox [x1 y1 x2 y2]
+	// Locate objects containing /MediaBox or /CropBox [x1 y1 x2 y2] (deduplicate by objNum keeping latest revision)
 	const objRe = /(\d+)\s+(\d+)\s+obj\b([\s\S]*?)endobj/g;
 	const boxRe = /\/(MediaBox|CropBox)\s*\[\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*\]/g;
 	const updatedObjects: Array<{ objNum: number; genNum: number; body: string }> = [];
 
-	const pageLike: Array<{ objNum: number; genNum: number; body: string }> = [];
-	const boxOnly: Array<{ objNum: number; genNum: number; body: string }> = [];
+	const pageLikeMap = new Map<number, { objNum: number; genNum: number; body: string }>();
+	const boxOnlyMap = new Map<number, { objNum: number; genNum: number; body: string }>();
 	for (const m of text.matchAll(objRe)) {
 		const objNum = Number(m[1]);
 		const genNum = Number(m[2]);
@@ -100,10 +115,11 @@ export function widenPdfBytes(pdfBytes: Uint8Array, ratios: PdfMarginRatios): Wi
 		const body = m[3];
 		if ((!body.includes('/MediaBox') && !body.includes('/CropBox')) || /stream[\r\n]/.test(body)) continue;
 		const entry = { objNum, genNum, body };
-		if (/\/Type\s*\/Page\b|\/Type\s*\/Pages\b|\/Contents\b|\/Parent\b/.test(body)) pageLike.push(entry);
-		else boxOnly.push(entry);
+		if (/\/Type\s*\/Page\b|\/Type\s*\/Pages\b|\/Contents\b|\/Parent\b/.test(body)) pageLikeMap.set(objNum, entry);
+		else boxOnlyMap.set(objNum, entry);
 	}
-	for (const entry of (pageLike.length ? pageLike : boxOnly)) {
+	const candidates = pageLikeMap.size ? [...pageLikeMap.values()] : [...boxOnlyMap.values()];
+	for (const entry of candidates) {
 		let touched = false;
 		const nextBody = entry.body.replace(boxRe, (_all, boxName, sx1, sy1, sx2, sy2) => {
 			touched = true;
@@ -141,9 +157,7 @@ export function widenPdfBytes(pdfBytes: Uint8Array, ratios: PdfMarginRatios): Wi
 		appendStr += `${o.objNum} 1\n${offPad} ${genPad} n \n`;
 	}
 
-	const trailerParts = [`/Size ${maxObjNum + 1}`];
-	if (rootMatch) trailerParts.push(`/Root ${rootMatch[1]}`);
-	if (prevXref >= 0) trailerParts.push(`/Prev ${prevXref}`);
+	const trailerParts = [`/Size ${maxObjNum + 1}`, `/Root ${rootMatch[1]}`, `/Prev ${prevXref}`];
 	appendStr += `trailer\n<< ${trailerParts.join(' ')} >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
 
 	const tailBytes = encodeLatin1(appendStr);
@@ -153,11 +167,16 @@ export function widenPdfBytes(pdfBytes: Uint8Array, ratios: PdfMarginRatios): Wi
 	return { ok: true, bytes: merged, pagesModified: updatedObjects.length };
 }
 
+function sanitizeMarginFilename(rawName: string): string {
+	const base = String(rawName || 'paper.pdf').replace(/^.*[\\/]/, '').replace(/[<>:"/\\|?*\u0000-\u001F]/g, '_').trim();
+	return (!base || base === '.' || base === '..') ? 'paper.pdf' : base;
+}
+
 export async function createWidenedMarginAttachment(
 	attachmentItem: any,
 	ratios: PdfMarginRatios,
 	copyAnnotations = true,
-): Promise<{ ok: boolean; newAttachmentID?: number; filename?: string; reason?: string }> {
+): Promise<{ ok: boolean; newAttachmentID?: number; filename?: string; reason?: string; cloneFailures?: number }> {
 	const zotero = (globalThis as any).Zotero;
 	const io = (globalThis as any).IOUtils;
 	const pathUtils = (globalThis as any).PathUtils;
@@ -174,27 +193,47 @@ export async function createWidenedMarginAttachment(
 		return { ok: false, reason: widened.reason || 'Failed to widen PDF margins' };
 	}
 
-	const origName = String(pathUtils?.filename?.(srcPath) || attachmentItem.attachmentFilename || 'paper.pdf');
+	const origName = sanitizeMarginFilename(String(pathUtils?.filename?.(srcPath) || attachmentItem.attachmentFilename || 'paper.pdf'));
 	const outName = buildMarginPdfFilename(origName);
-	const tmpDir = zotero.getTempDirectory?.()?.path || pathUtils?.parent?.(srcPath);
-	const outPath = pathUtils?.join ? pathUtils.join(tmpDir, outName) : `${tmpDir}/${outName}`;
-	await io.write(outPath, widened.bytes);
+	const tmpDir = String(zotero.getTempDirectory?.()?.path || '').trim();
+	if (!tmpDir) return { ok: false, reason: 'Zotero temporary directory unavailable' };
+	const joinPath = (a: string, b: string) => (pathUtils?.join ? pathUtils.join(a, b) : `${a}/${b}`);
+	let workDir = tmpDir;
+	let createdSubdir = false;
+	if (typeof io.makeDirectory === 'function') {
+		const candidate = joinPath(tmpDir, `zbf-margin-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+		try {
+			await io.makeDirectory(candidate, { ignoreExisting: true });
+			workDir = candidate;
+			createdSubdir = true;
+		} catch { /* fall back to tmpDir */ }
+	}
+	const outPath = joinPath(workDir, outName);
 
-	const parentItemID = Number(attachmentItem.parentItemID || 0) || undefined;
-	const imported = await zotero.Attachments.importFromFile({
-		file: outPath,
-		parentItemID,
-		libraryID: attachmentItem.libraryID,
-	});
-	try { await io.remove?.(outPath, { ignoreAbsent: true }); } catch { /* ignore */ }
+	let imported: any = null;
+	try {
+		await io.write(outPath, widened.bytes);
+		const parentItemID = Number(attachmentItem.parentItemID || 0) || undefined;
+		imported = await zotero.Attachments.importFromFile({
+			file: outPath,
+			parentItemID,
+			libraryID: attachmentItem.libraryID,
+		});
+	} finally {
+		try { await io.remove?.(outPath, { ignoreAbsent: true }); } catch { /* ignore */ }
+		if (createdSubdir) {
+			try { await io.remove?.(workDir, { ignoreAbsent: true, recursive: true }); } catch { /* ignore */ }
+		}
+	}
 
 	if (!imported?.id) return { ok: false, reason: 'Failed to import widened margin PDF' };
 
+	let cloneFailures = 0;
 	if (copyAnnotations && typeof attachmentItem.getAnnotations === 'function') {
-		try {
-			const anns = attachmentItem.getAnnotations() || [];
-			for (const ann of anns) {
-				if (!ann || ann.deleted) continue;
+		const anns = attachmentItem.getAnnotations() || [];
+		for (const ann of anns) {
+			if (!ann || ann.deleted) continue;
+			try {
 				const clone = new zotero.Item('annotation');
 				clone.libraryID = imported.libraryID;
 				clone.parentID = imported.id;
@@ -211,11 +250,13 @@ export async function createWidenedMarginAttachment(
 					}
 				}
 				await clone.saveTx?.();
+			} catch {
+				cloneFailures++;
 			}
-		} catch { /* keep widened PDF even if annotation cloning partially fails */ }
+		}
 	}
 
-	return { ok: true, newAttachmentID: Number(imported.id), filename: outName };
+	return { ok: true, newAttachmentID: Number(imported.id), filename: outName, cloneFailures };
 }
 
 /**

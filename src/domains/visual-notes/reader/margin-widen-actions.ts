@@ -30,9 +30,13 @@ export async function runGenerateWidenedPdf(
 			getLastOpenedAttachmentStore().record(Number(attachmentItem.parentItemID), res.newAttachmentID);
 		}
 		await openAttachmentReaderTab(res.newAttachmentID);
-		notifyWidenResult(zh
+		const baseMsg = zh
 			? `已生成宽页边副本：${res.filename || '*.margin.pdf'}`
-			: `Created widened-margin copy: ${res.filename || '*.margin.pdf'}`);
+			: `Created widened-margin copy: ${res.filename || '*.margin.pdf'}`;
+		const failNote = res.cloneFailures
+			? (zh ? `（${res.cloneFailures} 条批注复制失败）` : ` (${res.cloneFailures} annotation(s) failed to copy)`)
+			: '';
+		notifyWidenResult(baseMsg + failNote);
 		return true;
 	}
 	const reason = String(res.reason || '').trim();

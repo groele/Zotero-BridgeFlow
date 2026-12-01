@@ -39,8 +39,10 @@ export class DurableCacheFile {
 			const outcome = await readTextOutcome(path);
 			if (outcome.status === 'missing') continue;
 			if (outcome.status === 'error') {
-				this.writeBlocked = true;
-				this.lastError = 'Cache could not be read';
+				if (path === this.path) {
+					this.writeBlocked = true;
+					this.lastError = 'Cache could not be read';
+				}
 				continue;
 			}
 			try {

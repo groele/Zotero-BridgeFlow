@@ -9,11 +9,8 @@ import {
 import { getLastOpenedAttachmentStore } from '../../../services/annotations/pdf-margin-generator.ts';
 import { scanPendingReaders } from '../../../services/host/host-queries.ts';
 import {
-	getReaderPdfSurface,
-	installLastOpenedPdfHook,
-	resolveContextMenuAnnotationItem,
-	syncMarginToolbarButton,
-	updateNativeAnnotation,
+	extractAnnotationNormalizedRect, getReaderPdfSurface, installLastOpenedPdfHook,
+	resolveContextMenuAnnotationItem, resolveGroupIdForLibrary, syncMarginToolbarButton, updateNativeAnnotation,
 } from '../../../services/host/reader-margin-adapter.ts';
 import type { MarginAnnotationItem } from '../../../services/annotations/margin-layout.ts';
 import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
@@ -162,12 +159,11 @@ export class ReaderMarginController {
 			if (this.kernel.prefs.get('visualNotes.annotationLinks.enable')) {
 				const att = ann.parentItem;
 				const attKey = String(att?.key || '').toUpperCase();
-				const page = Number(ann.annotationPageLabel) || 1;
+				const parsedPos = extractAnnotationNormalizedRect(ann);
+				const page = parsedPos ? parsedPos.pageIndex + 1 : (Number(ann.annotationPageLabel) || 1);
+				const groupID = resolveGroupIdForLibrary(att?.libraryID ?? ann?.libraryID);
 				const md = formatAnnotationLinkMarkdown({
-					itemKey: attKey,
-					annotationKey: String(ann.key || ''),
-					page,
-					label: `P.${page}`,
+					itemKey: attKey, annotationKey: String(ann.key || ''), page, groupID, label: `P.${ann.annotationPageLabel || page}`,
 				});
 				event.append({
 					label: zh ? '复制批注互链（zotero://）' : 'Copy Annotation Link (zotero://)',

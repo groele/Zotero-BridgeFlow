@@ -71,6 +71,8 @@ export function syncPreviewControls(state: PreviewState): void {
 	state.openBtn.disabled = !state.attachment;
 }
 
+const activeSlotRenders = new WeakMap<PageSlot, Promise<void>>();
+
 export async function renderPageSlot(
 	state: PreviewState,
 	slot: PageSlot,
@@ -80,45 +82,59 @@ export async function renderPageSlot(
 	if (!state.pdfDoc || state.generation !== gen || slot.rendering || slot.renderedZoom === state.zoom) return;
 	slot.rendering = true;
 	const token = ++slot.renderToken;
-	try {
-		const w = Math.max(180, (state.viewportEl.clientWidth || state.body.clientWidth || 260) - 2);
-		state.lastWidth = state.viewportEl.clientWidth || state.body.clientWidth || state.lastWidth;
-		const m = await renderPageToCanvas(
-			state.pdfDoc,
-			slot.pageNumber,
-			slot.canvas,
-			w,
-			state.zoom,
-			state.win.devicePixelRatio || 1,
-			() => state.generation !== gen || slot.renderToken !== token,
-			(c) => { slot.cancelTask = c; },
-		);
-		if (state.generation === gen && slot.renderToken === token && m.height > 0) {
-			slot.lastHeight = m.height;
-			slot.card.removeAttribute('data-unrendered');
-			slot.card.style.minBlockSize = '0';
-			slot.renderedZoom = state.zoom;
+	const prev = activeSlotRenders.get(slot);
+	const task = (async () => {
+		if (prev) await prev.catch(() => {});
+		if (!state.pdfDoc || state.generation !== gen || slot.renderToken !== token) return;
+		try {
+			const w = Math.max(180, (state.viewportEl.clientWidth || state.body.clientWidth || 260) - 2);
+			state.lastWidth = state.viewportEl.clientWidth || state.body.clientWidth || state.lastWidth;
+			const m = await renderPageToCanvas(
+				state.pdfDoc,
+				slot.pageNumber,
+				slot.canvas,
+				w,
+				state.zoom,
+				state.win.devicePixelRatio || 1,
+				() => state.generation !== gen || slot.renderToken !== token,
+				(c) => { slot.cancelTask = c; },
+			);
+			if (state.generation === gen && slot.renderToken === token && m.height > 0) {
+				slot.lastHeight = m.height;
+				slot.card.removeAttribute('data-unrendered');
+				slot.card.style.minBlockSize = '0';
+				slot.renderedZoom = state.zoom;
+			}
+		} catch (error) {
+			if (state.generation === gen && slot.renderToken === token) onError(error);
+		} finally {
+			if (slot.renderToken === token) {
+				slot.rendering = false;
+				slot.cancelTask = undefined;
+			}
 		}
-	} catch (error) {
-		if (state.generation === gen && slot.renderToken === token) onError(error);
-	} finally {
-		if (slot.renderToken === token) {
-			slot.rendering = false;
-			slot.cancelTask = undefined;
-		}
-	}
+	})();
+	activeSlotRenders.set(slot, task);
+	await task;
 }
 
 export function invalidateVisibleSlots(state: PreviewState, onError: (err: unknown) => void): void {
-	for (const slot of state.slots) {
+	const startIdx = Math.max(0, state.currentPage - 2);
+	const endIdx = Math.min(state.slots.length, Math.max(2, state.currentPage + 1));
+	for (let i = 0; i < state.slots.length; i++) {
+		const slot = state.slots[i];
 		slot.renderToken += 1;
 		slot.cancelTask?.();
 		slot.cancelTask = undefined;
 		slot.rendering = false;
 		slot.renderedZoom = null;
+		if ((i < startIdx || i >= endIdx) && (slot.canvas.width > 0 || slot.canvas.height > 0)) {
+			slot.canvas.width = 0;
+			slot.canvas.height = 0;
+			slot.card.setAttribute('data-unrendered', 'true');
+			slot.card.style.minBlockSize = `${Math.max(120, Math.round(slot.lastHeight || 220))}px`;
+		}
 	}
-	const startIdx = Math.max(0, state.currentPage - 2);
-	const endIdx = Math.min(state.slots.length, Math.max(2, state.currentPage + 1));
 	for (let i = startIdx; i < endIdx; i++) {
 		void renderPageSlot(state, state.slots[i], state.generation, onError);
 	}

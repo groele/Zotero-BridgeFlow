@@ -24,7 +24,7 @@ export async function quarantineFile(path: string): Promise<boolean> {
 	const ioUtils = (globalThis as any).IOUtils;
 	if (typeof ioUtils?.copy !== 'function') return false;
 	try {
-		await ioUtils.copy(path, `${path}.corrupt-${Date.now()}`);
+		await ioUtils.copy(path, `${path}.corrupt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
 		return true;
 	} catch {
 		return false;

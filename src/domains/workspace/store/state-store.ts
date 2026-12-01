@@ -307,6 +307,7 @@ export class WorkspaceStateStore {
 		this.state = merged.state;
 		this.readOnlyGuard = false;
 		this.save(true, 'import');
+		if (this.persistenceStatus === 'disk-error') return false;
 		if (merged.hasReading) void this.readingCache.flushNow(this.state);
 		if (merged.hasNotes) void this.notesCache.flushNow(this.state);
 		return true;

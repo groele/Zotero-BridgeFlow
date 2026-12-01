@@ -170,8 +170,14 @@ export class WordSessionTracker {
 		const previous = this.sessions.values();
 		for (const raw of input) {
 			const session = previous.next().value;
+			const rawOrphans = raw.orphans ?? [];
 			if (!session || session.sessionID !== raw.sessionID || session.documentPath !== raw.documentPath
-				|| session.orphans.length || raw.orphans?.length || session.itemCitations.size !== raw.citations.length) return false;
+				|| session.orphans.length !== rawOrphans.length || session.itemCitations.size !== raw.citations.length) return false;
+			for (let i = 0; i < rawOrphans.length; i++) {
+				const a = session.orphans[i];
+				const b = rawOrphans[i];
+				if (!a || !b || a.key !== b.key || a.kind !== b.kind || a.ordinal !== b.ordinal || a.title !== b.title) return false;
+			}
 			const entries = session.itemCitations.entries();
 			for (const citation of raw.citations) {
 				const entry = entries.next().value;

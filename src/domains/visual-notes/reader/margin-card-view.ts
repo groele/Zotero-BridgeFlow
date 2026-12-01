@@ -9,6 +9,7 @@ import type {
 	PositionedMarginCard,
 } from '../../../services/annotations/margin-layout.ts';
 import {
+	buildZoteroAnnotationUri,
 	formatAnnotationLinkMarkdown,
 	parseZoteroUri,
 	tokenizeAnnotationComment,
@@ -20,6 +21,7 @@ import {
 } from '../../../services/annotations/margin-text-sanitize.ts';
 import {
 	navigateToParsedAnnotationLink,
+	resolveGroupIdForLibrary,
 	selectAnnotationInReader,
 	updateNativeAnnotation,
 	type ReaderPdfSurface,
@@ -106,6 +108,7 @@ export function buildMarginCardElement(
 					itemKey: surface.attachmentKey,
 					annotationKey: item.key,
 					page: item.pageIndex + 1,
+					groupID: resolveGroupIdForLibrary(surface.libraryID),
 					label: `P.${item.pageLabel} ${item.colorLabel}`,
 				});
 				ctx.onCopyAnnotationLink?.(md, item.colorLabel);
@@ -205,9 +208,12 @@ export function buildMarginCardElement(
 				btn.textContent = `P.${edge.fromPageLabel || '?'} · ${edge.fromSnippet || edge.fromKey}`;
 				btn.addEventListener('click', (ev) => {
 					ev.stopPropagation();
-					const parsed = parseZoteroUri(
-						`zotero://open-pdf/library/items/${edge.fromAttachmentKey}?page=${Number(edge.fromPageLabel) || 1}&annotation=${edge.fromKey}`,
-					);
+					const parsed = parseZoteroUri(buildZoteroAnnotationUri({
+						itemKey: edge.fromAttachmentKey,
+						page: Number(edge.fromPageLabel) || 1,
+						annotationKey: edge.fromKey,
+						groupID: resolveGroupIdForLibrary(edge.fromLibraryID),
+					}));
 					if (parsed) void navigateToParsedAnnotationLink(parsed, surface);
 				});
 				blBox.appendChild(btn);

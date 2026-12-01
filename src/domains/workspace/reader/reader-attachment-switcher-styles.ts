@@ -17,7 +17,7 @@ export interface SiblingAttachmentEntry {
 }
 
 export const READER_ATT_SWITCHER_CSS = `
-.custom-sections > .section:has(> .${READER_ATT_BTN_CLASS}[hidden]) {
+.custom-sections > .section:has(> .${READER_ATT_BTN_CLASS}[hidden]:only-child) {
 	display: none !important;
 }
 .${READER_ATT_BTN_CLASS} {

@@ -141,19 +141,26 @@ export function handleWordCiteLocateReminder(
 	zh: boolean,
 ): void {
 	const win = st.root.ownerDocument?.defaultView ?? null;
-	void locateItemInZoteroLibrary(itemID, { win, switchCollection: false }).then((ok) => {
-		if (!ok) return locateItemInZoteroLibrary(itemID, { win, switchCollection: true });
-		return true;
-	});
-	host.setReceipt(
-		{
-			tone: 'ok',
-			text: zh ? '✓ 已定位到文献条目，可在「信息」页核对补全' : '✓ Located item; complete missing fields in Info pane',
-			stickyUntil: Date.now() + 4_000,
-		},
-		st,
-	);
-	host.renderAllBodies();
+	void locateItemInZoteroLibrary(itemID, { win, switchCollection: false }).then((ok) => (
+		ok ? true : locateItemInZoteroLibrary(itemID, { win, switchCollection: true })
+	)).then((located) => {
+		if (st.root.isConnected === false) return;
+		host.setReceipt(
+			located
+				? {
+					tone: 'ok',
+					text: zh ? '✓ 已定位到文献条目，可在「信息」页核对补全' : '✓ Located item; complete missing fields in Info pane',
+					stickyUntil: Date.now() + 4_000,
+				}
+				: {
+					tone: 'warn',
+					text: zh ? '未能在文库中定位该条目（可能已删除或不可见）' : 'Could not locate item in library (may be deleted or hidden)',
+					stickyUntil: Date.now() + 4_000,
+				},
+			st,
+		);
+		host.renderAllBodies();
+	}).catch(() => {});
 }
 
 export function handleWordCiteIgnoreReminder(

@@ -29,12 +29,15 @@ export function registerTreeColumn(
 	try {
 		const res = regFn.call(manager, descriptor);
 		const recordKey = (val: unknown) => {
-			let added = false;
+			const addedKeys: string[] = [];
 			for (const k of Array.isArray(val) ? val : [val]) {
-				if (typeof k === 'string' && k) { registeredKeys.add(k); added = true; }
+				if (typeof k === 'string' && k) { registeredKeys.add(k); addedKeys.push(k); }
 			}
-			if (!added) onFailed?.();
-			else if (!isActive() && registeredKeys.size) flushUnregisterColumns(registeredKeys);
+			if (!addedKeys.length) onFailed?.();
+			else if (!isActive()) {
+				for (const k of addedKeys) registeredKeys.delete(k);
+				flushUnregisterColumns(new Set(addedKeys));
+			}
 		};
 		if (res && typeof (res as Promise<unknown>).then === 'function') {
 			void (res as Promise<unknown>).then(recordKey, () => onFailed?.());

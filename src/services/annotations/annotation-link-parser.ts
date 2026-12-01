@@ -45,7 +45,11 @@ export function parseZoteroUri(uri: string, customLabel?: string): ParsedAnnotat
 		for (const part of queryStr.split('&')) {
 			const eq = part.indexOf('=');
 			const k = (eq >= 0 ? part.slice(0, eq) : part).trim().toLowerCase();
-			const v = eq >= 0 ? decodeURIComponent(part.slice(eq + 1).trim()) : '';
+			const rawVal = eq >= 0 ? part.slice(eq + 1).trim() : '';
+			let v = rawVal;
+			if (rawVal) {
+				try { v = decodeURIComponent(rawVal); } catch { v = rawVal; }
+			}
 			if (k === 'page') {
 				const n = Number.parseInt(v, 10);
 				if (Number.isFinite(n) && n > 0) page = n;

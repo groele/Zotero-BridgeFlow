@@ -99,7 +99,7 @@ export class WordCitationCollectionManager {
 		const timer = this.pendingTimers.get(win);
 		if (timer !== undefined) {
 			this.pendingTimers.delete(win);
-			clearTimeout(timer);
+			try { win.clearTimeout?.(timer); } catch { /* ignore */ }
 		}
 		const dispose = this.windowDisposers.get(win);
 		if (!dispose) return;
@@ -198,7 +198,9 @@ export class WordCitationCollectionManager {
 
 	clearAll(): Promise<void> {
 		const run = this.syncQueue.then(async () => {
-			for (const timer of this.pendingTimers.values()) clearTimeout(timer);
+			for (const [win, timer] of this.pendingTimers.entries()) {
+				try { win.clearTimeout?.(timer); } catch { /* ignore */ }
+			}
 			this.pendingTimers.clear();
 			for (const dispose of this.windowDisposers.values()) {
 				try { dispose(); } catch { /* ignore */ }

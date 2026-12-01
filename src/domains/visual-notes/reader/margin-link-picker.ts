@@ -16,6 +16,7 @@ import {
 } from '../../../services/host/host-queries.ts';
 import {
 	extractAnnotationNormalizedRect,
+	resolveGroupIdForLibrary,
 	updateNativeAnnotation,
 	type ReaderPdfSurface,
 } from '../../../services/host/reader-margin-adapter.ts';
@@ -237,6 +238,7 @@ export function openMarginSlashPicker(opts: {
 					itemKey: target.itemKey,
 					annotationKey: target.annotationKey,
 					page: target.page,
+					groupID: resolveGroupIdForLibrary(surface.libraryID),
 					relation: selectedRelation,
 					label: labelBase,
 				});

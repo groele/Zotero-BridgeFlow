@@ -9,6 +9,7 @@ export interface ReadingTrackOptions {
 	idleCutoffMs?: number;
 	lastActivityAt?: number;
 	now?: number;
+	allowUnfocused?: boolean;
 	onPageChanged?: (page: number) => void;
 }
 
@@ -25,7 +26,7 @@ export function trackActiveReaderProgress(
 	options: ReadingTrackOptions = {},
 ): boolean {
 	const doc = win.document as Document | undefined;
-	if (typeof doc?.hasFocus === 'function' && !doc.hasFocus()) return false;
+	if (!options.allowUnfocused && typeof doc?.hasFocus === 'function' && !doc.hasFocus()) return false;
 	const now = options.now ?? Date.now();
 	const idleExpired = Boolean(
 		options.idleCutoffMs && options.idleCutoffMs > 0

@@ -57,7 +57,7 @@ export function isOrphanRecoverable(orphan: OrphanCitationInfo): boolean {
 	if (orphan.kind === 'trashed' && Boolean(orphan.itemID)) return true;
 	const data = orphan.itemData;
 	if (!data || typeof data !== 'object') return false;
-	const hasCreators = [data.author, data.editor, data.translator].some((arr) => Array.isArray(arr) && Array.isArray(arr) && arr.length > 0);
+	const hasCreators = [data.author, data.editor, data.translator].some((arr) => Array.isArray(arr) && arr.length > 0);
 	return Boolean(
 		String(data.title || '').trim()
 		|| String(data['container-title'] || '').trim()

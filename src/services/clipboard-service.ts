@@ -1,6 +1,7 @@
 import type { TypedEventBus } from '../kernel/event-bus.ts';
 import type { CitationCopiedPayload } from '../kernel/types.ts';
 import type { CslFormattingEngine } from './csl-engine.ts';
+import { sanitizeCitationHtml } from './html-sanitizer.ts';
 import { deduplicateRegularItems } from './item-resolution.ts';
 
 export interface ClipboardCopyOptions {
@@ -25,7 +26,14 @@ export class UnifiedClipboardService {
 
 	writePayload(html: string, text: string, plainOnly = false): boolean {
 		const cleanText = String(text || '').trim();
-		const cleanHtml = plainOnly ? '' : String(html || '');
+		const rawHtml = plainOnly ? '' : String(html || '');
+		const mainDoc = (globalThis as any).Zotero?.getMainWindow?.()?.document ?? null;
+		const hasParser = Boolean(mainDoc?.defaultView?.DOMParser || (globalThis as any).DOMParser);
+		const cleanHtml = rawHtml
+			? (hasParser
+				? sanitizeCitationHtml(mainDoc, rawHtml)
+				: rawHtml.replace(/<(script|style|iframe|object|embed)\b[\s\S]*?<\/\1>/gi, '').replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, ''))
+			: '';
 		if (!cleanText && !cleanHtml) return false;
 
 		const hostCc = (globalThis as any).Cc;

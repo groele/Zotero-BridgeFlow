@@ -259,14 +259,20 @@ export function registerWordCiteBusHandlers(host: WordCiteBusHost, disposables: 
 
 	disposables.add(
 		kernel.bus.on('word:insert-items-request', async ({ itemIDs, requestId }) => {
-			if (!host.isActive()) return;
+			if (!host.isActive()) {
+				kernel.bus.emit('word:insert-result', { requestId, status: 'unavailable', documentName: '', itemCount: 0 });
+				return;
+			}
 			kernel.bus.emit('word:insert-result', await executeWordInsertItems(host, itemIDs, requestId));
 		}),
 	);
 
 	disposables.add(
 		kernel.bus.on('word:refresh-request', async ({ requestId, sessionID }) => {
-			if (!host.isActive()) return;
+			if (!host.isActive()) {
+				kernel.bus.emit('word:refresh-result', { requestId, ok: false, documentName: '' });
+				return;
+			}
 			kernel.bus.emit('word:refresh-result', await executeWordRefresh(host, sessionID, requestId));
 		}),
 	);

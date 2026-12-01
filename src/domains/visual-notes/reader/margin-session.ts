@@ -180,6 +180,9 @@ export class ReaderMarginSession {
 				continue;
 			}
 			const comment = String(ann.annotationComment || '').trim();
+			if (!comment) {
+				linkIndex.reindexAnnotation({ annotationKey: key, attachmentKey: surface.attachmentKey, libraryID: surface.libraryID, pageLabel: String(ann.annotationPageLabel || ''), color: normalizeHexColor(ann.annotationColor) || '#ffd400', comment: '' });
+			}
 			if (!comment && type !== 'note' && !this.forceShowKeys.has(key)) continue;
 
 			const prelim = extractAnnotationNormalizedRect(ann);
@@ -219,8 +222,13 @@ export class ReaderMarginSession {
 		rightW: number,
 		pageItems: readonly MarginAnnotationItem[],
 	): string {
-		const itemPart = pageItems.map((it) => `${it.key}:${it.color}:${it.comment.length}:${it.tags.join(',')}:${it.rect.y1.toFixed(3)}`).join('|');
-		return `${pageW}x${pageH}@${Math.round(scale * 100)}:${routing}:${leftW}x${rightW}:${this.editingKey || ''}:${itemPart}`;
+		const linkIndex = getAnnotationLinkIndex();
+		const flags = `${this.kernel.prefs.get('visualNotes.marginComments.cleanDisplayText') ? 1 : 0}${this.kernel.prefs.get('visualNotes.annotationLinks.enable') ? 1 : 0}${this.kernel.prefs.get('visualNotes.figurePin.enable') ? 1 : 0}`;
+		const itemPart = pageItems.map((it) => {
+			const bl = linkIndex.getBacklinks(it.key).map((e) => e.fromKey).join(',');
+			return `${it.key}:${it.color}:${it.comment}:${it.tags.join(',')}:${bl}:${it.rect.x1.toFixed(3)},${it.rect.y1.toFixed(3)}`;
+		}).join('|');
+		return `${pageW}x${pageH}@${Math.round(scale * 100)}:${routing}:${leftW}x${rightW}:${flags}:${this.editingKey || ''}:${itemPart}`;
 	}
 
 	private renderPageLayer(

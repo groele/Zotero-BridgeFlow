@@ -97,7 +97,10 @@ export function startGroupInlineRename(
 	const finish = (commit: boolean) => {
 		if (done) return;
 		done = true;
-		if (commit && input.value.trim()) store.renameGroup(group.id, input.value);
+		const nextName = input.value.trim();
+		const renamed = commit && Boolean(nextName) && nextName !== group.name;
+		if (renamed) store.renameGroup(group.id, nextName);
+		else if (input.isConnected) input.replaceWith(head);
 		onRefresh();
 	};
 	input.addEventListener('keydown', (e) => {

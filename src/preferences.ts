@@ -165,7 +165,9 @@ const BridgeFlowPreferences = {
 				);
 				updatePreferenceDependencies(doc, prefs);
 				syncWorkspacePersistStatus(doc);
-			} catch { cleanup(); }
+			} catch {
+				if (!doc.defaultView || (doc.defaultView as any).closed || !pane.isConnected) cleanup();
+			}
 		};
 
 		for (const cb of checkboxes) {
@@ -197,6 +199,10 @@ const BridgeFlowPreferences = {
 			const key = extractPrefKey(input, prefPrefix, prefSchema);
 			if (!key) continue;
 			const commitInput = () => {
+				if (input.type === 'number' && !input.value.trim()) {
+					input.value = String(prefs.get(key));
+					return;
+				}
 				const raw = input.type === 'number' ? Number(input.value) : input.value.trim();
 				input.value = String(prefs.set(key, raw as never));
 				updatePreferenceDependencies(doc, prefs);

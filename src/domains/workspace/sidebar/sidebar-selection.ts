@@ -25,6 +25,8 @@ export class SidebarSelection {
 	private readonly onCopySelected?: (itemIDs: number[]) => void;
 	private readonly onCiteSelected?: (itemIDs: number[]) => void;
 
+	get isActive(): boolean { return this.active; }
+
 	constructor(
 		doc: Document,
 		prefs: UnifiedPrefService,

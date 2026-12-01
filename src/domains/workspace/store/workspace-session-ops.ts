@@ -114,8 +114,12 @@ export function applySessionLayoutToState(
 		state.pinnedKeys = [...session.pinnedKeys];
 		state.collapsed = [...session.collapsed];
 		state.virtualMembers = { ...session.virtualMembers };
-		assignSafeRecord(state.remarks, session.remarks);
-		assignSafeRecord(state.remarkModes, session.remarkModes);
+		for (const [k, v] of Object.entries(session.remarks)) {
+			if (!(k in state.remarks) && v) state.remarks[k] = v;
+		}
+		for (const [k, v] of Object.entries(session.remarkModes)) {
+			if (!(k in state.remarkModes)) state.remarkModes[k] = v;
+		}
 		return hasNotes;
 	}
 	for (const sg of session.groups) {
@@ -132,7 +136,7 @@ export function applySessionLayoutToState(
 	state.virtualMembers = { ...session.virtualMembers, ...state.virtualMembers };
 	state.remarkModes = { ...session.remarkModes, ...state.remarkModes };
 	state.pinnedKeys = [...new Set([...state.pinnedKeys, ...session.pinnedKeys])];
-	state.remarks = { ...state.remarks, ...session.remarks };
+	state.remarks = { ...session.remarks, ...state.remarks };
 	return hasNotes;
 }
 
@@ -251,10 +255,36 @@ export function mergeImportedWorkspaceState(
 ): { state: WorkspaceState; hasReading: boolean; hasNotes: boolean } {
 	const hasReading = Boolean(Object.keys(imported.readingProgress).length || Object.keys(imported.lastViewedAt).length);
 	const hasNotes = Boolean(Object.keys(imported.remarks).length || Object.keys(imported.remarkModes).length);
+	const mergedLastViewed: Record<string, number> = { ...current.lastViewedAt };
+	for (const [k, ts] of Object.entries(imported.lastViewedAt)) {
+		mergedLastViewed[k] = Math.max(mergedLastViewed[k] || 0, Number(ts) || 0);
+	}
+	const mergedReading: WorkspaceState['readingProgress'] = { ...current.readingProgress };
+	for (const [k, incoming] of Object.entries(imported.readingProgress)) {
+		const prev = mergedReading[k];
+		if (!prev) {
+			mergedReading[k] = incoming;
+			continue;
+		}
+		const pageSeconds: Record<string, number> = { ...(prev.pageSeconds || {}) };
+		if (incoming.pageSeconds) {
+			for (const [p, s] of Object.entries(incoming.pageSeconds)) {
+				pageSeconds[p] = Math.max(pageSeconds[p] || 0, Number(s) || 0);
+			}
+		}
+		mergedReading[k] = {
+			readSeconds: Math.max(prev.readSeconds || 0, incoming.readSeconds || 0),
+			lastPage: (incoming.lastPage || 0) > 0 && (mergedLastViewed[k] === (imported.lastViewedAt[k] || 0))
+				? incoming.lastPage
+				: (prev.lastPage || incoming.lastPage),
+			totalPages: Math.max(prev.totalPages || 0, incoming.totalPages || 0),
+			pageSeconds: Object.keys(pageSeconds).length ? pageSeconds : undefined,
+		};
+	}
 	const state: WorkspaceState = {
 		...imported,
-		lastViewedAt: { ...current.lastViewedAt, ...imported.lastViewedAt },
-		readingProgress: { ...current.readingProgress, ...imported.readingProgress },
+		lastViewedAt: mergedLastViewed,
+		readingProgress: mergedReading,
 		remarks: { ...current.remarks, ...imported.remarks },
 		remarkModes: { ...current.remarkModes, ...imported.remarkModes },
 	};

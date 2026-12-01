@@ -38,6 +38,7 @@ export class ReaderMinimapController {
 	private lastTotalPages = 0;
 	private lastSignature = '';
 	private disposeLifecycle: (() => void) | null = null;
+	private refreshTimer: ReturnType<typeof setTimeout> | null = null;
 	private lifecycleDoc: Document | null = null;
 
 	constructor(kernel: PluginKernel, reader: any, getReadingProgress?: ReadingProgressProvider) {
@@ -142,11 +143,20 @@ export class ReaderMinimapController {
 		this.unbindLifecycle();
 		this.lifecycleDoc = surface.primaryDoc;
 		this.disposeLifecycle = subscribeReaderPdfLifecycle(surface, () => {
-			if (!this.disposed) this.refreshFromReader();
+			if (this.disposed) return;
+			if (this.refreshTimer !== null) clearTimeout(this.refreshTimer);
+			this.refreshTimer = setTimeout(() => {
+				this.refreshTimer = null;
+				if (!this.disposed) this.refreshFromReader();
+			}, 140);
 		});
 	}
 
 	private unbindLifecycle(): void {
+		if (this.refreshTimer !== null) {
+			clearTimeout(this.refreshTimer);
+			this.refreshTimer = null;
+		}
 		this.disposeLifecycle?.();
 		this.disposeLifecycle = null;
 		this.lifecycleDoc = null;

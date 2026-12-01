@@ -74,6 +74,17 @@ export interface PdfPageBox {
 	readonly y0: number;
 	readonly width: number;
 	readonly height: number;
+	readonly rotation?: number;
+}
+
+export function resolveGroupIdForLibrary(libraryID: number | null | undefined): number | undefined {
+	const libId = Number(libraryID || 0);
+	if (!(libId > 0)) return undefined;
+	try {
+		const lib = (globalThis as any).Zotero?.Libraries?.get?.(libId);
+		const gid = Number(lib?.groupID || 0);
+		return gid > 0 ? gid : undefined;
+	} catch { return undefined; }
 }
 
 export function getReaderPageBox(surface: ReaderPdfSurface, pageIndex: number): PdfPageBox {
@@ -81,15 +92,17 @@ export function getReaderPageBox(surface: ReaderPdfSurface, pageIndex: number): 
 		const pdfViewer = (surface.primaryWin as any)?.PDFViewerApplication?.pdfViewer;
 		const pageView = pdfViewer?.getPageView?.(pageIndex);
 		const view: number[] | undefined = pageView?.pdfPage?.view || pageView?.viewport?.viewBox;
+		const rawRot = Number(pageView?.viewport?.rotation ?? pageView?.rotation ?? 0) || 0;
+		const rotation = ((rawRot % 360) + 360) % 360;
 		if (Array.isArray(view) && view.length >= 4) {
 			const x0 = Number(view[0]) || 0;
 			const y0 = Number(view[1]) || 0;
 			const width = Math.max(1, (Number(view[2]) || 612) - x0);
 			const height = Math.max(1, (Number(view[3]) || 792) - y0);
-			return { x0, y0, width, height };
+			return { x0, y0, width, height, rotation };
 		}
 	} catch { /* fallback to standard Letter box */ }
-	return { x0: 0, y0: 0, width: 612, height: 792 };
+	return { x0: 0, y0: 0, width: 612, height: 792, rotation: 0 };
 }
 
 export function extractAnnotationNormalizedRect(
@@ -129,13 +142,17 @@ export function extractAnnotationNormalizedRect(
 		maxX = Math.max(maxX, r[0], r[2]);
 	}
 
-	// PDF coordinate origin is bottom-left; convert to top-left normalized [0..1]
-	const x1 = Math.min(1, Math.max(0, (minX - x0) / pw));
-	const x2 = Math.min(1, Math.max(0, (maxX - x0) / pw));
+	// PDF coordinate origin is bottom-left; convert to top-left normalized [0..1] and apply page rotation
+	const ux1 = Math.min(1, Math.max(0, (minX - x0) / pw));
+	const ux2 = Math.min(1, Math.max(0, (maxX - x0) / pw));
 	const midY = (topY + botY) / 2;
-	const y1 = Math.min(1, Math.max(0, 1 - (midY - y0) / ph));
-	const y2 = Math.min(1, Math.max(0, 1 - (botY - y0) / ph));
-	return { pageIndex, rect: { x1, y1, x2, y2 } };
+	const uy1 = Math.min(1, Math.max(0, 1 - (midY - y0) / ph));
+	const uy2 = Math.min(1, Math.max(0, 1 - (botY - y0) / ph));
+	const rot = ((Number(pageBox?.rotation || 0) % 360) + 360) % 360;
+	if (rot === 90) return { pageIndex, rect: { x1: 1 - uy2, y1: ux1, x2: 1 - uy1, y2: ux2 } };
+	if (rot === 180) return { pageIndex, rect: { x1: 1 - ux2, y1: 1 - uy2, x2: 1 - ux1, y2: 1 - uy1 } };
+	if (rot === 270) return { pageIndex, rect: { x1: uy1, y1: 1 - ux2, x2: uy2, y2: 1 - ux1 } };
+	return { pageIndex, rect: { x1: ux1, y1: uy1, x2: ux2, y2: uy2 } };
 }
 
 export function resolveAnnotationPreview(link: ParsedAnnotationLink): AnnotationPreviewInfo {

@@ -20,6 +20,7 @@ export interface TabReaderDeck {
 	parked: Map<number, ParkedReaderEntry>;
 	prestaging: Map<number, Promise<any | null>>;
 	claimedPrestageIDs: Set<number>;
+	disposed: boolean;
 }
 
 const decksBySourceTab = new WeakMap<object, TabReaderDeck>();
@@ -190,7 +191,9 @@ export function getOrCreateTabDeck(sourceTab: any, readerApi: any, currentActive
 		parked: new Map(),
 		prestaging: new Map(),
 		claimedPrestageIDs: new Set(),
+		disposed: false,
 		deckOnClose: (...args: any[]) => {
+			deck.disposed = true;
 			liveDecks.delete(deck);
 			decksBySourceTab.delete(sourceTab);
 			for (const entry of deck.parked.values()) {
@@ -223,6 +226,7 @@ export function getExistingTabDeck(sourceTab: any): TabReaderDeck | undefined {
 export function evictTabDeck(sourceTab: any): void {
 	const deck = sourceTab ? decksBySourceTab.get(sourceTab) : undefined;
 	if (!deck) return;
+	deck.disposed = true;
 	liveDecks.delete(deck);
 	decksBySourceTab.delete(sourceTab);
 	for (const entry of deck.parked.values()) {

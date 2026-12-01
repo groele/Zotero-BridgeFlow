@@ -167,7 +167,7 @@ export class WorkspaceDomainModule implements DomainModule {
 		if (!this.active || this.windows.has(win)) return;
 		const ui = new WorkspaceWindowUI(win, this.kernel.prefs, this.store, this.tabs, this.spotlight, () => {
 			this.lastActivityAt = Date.now();
-		}, () => this.flushReadingProgress(1, false));
+		}, () => this.flushReadingProgress(1, false, true));
 		ui.setCitationBadges(this.latestBadges);
 		this.windows.set(win, ui);
 		const snap = this.tabs.resolveActiveReaderSnapshot(win);
@@ -182,13 +182,13 @@ export class WorkspaceDomainModule implements DomainModule {
 		this.lastReaderByWin.delete(win);
 	}
 
-	private flushReadingProgress(minElapsed = 1, usePreviousReader = false): void {
+	private flushReadingProgress(minElapsed = 1, usePreviousReader = false, allowUnfocused = false): void {
 		const res = flushWorkspaceReadingProgress({
 			windows: this.windows.keys(), tabs: this.tabs, store: this.store, kernel: this.kernel,
 			lastReaderByWin: this.lastReaderByWin, lastReadingTickAt: this.lastReadingTickAt,
 			lastActivityAt: this.lastActivityAt, readingDirty: this.readingDirty,
 			onScheduleRefresh: () => this.queueRefresh(50),
-		}, minElapsed, usePreviousReader);
+		}, minElapsed, usePreviousReader, allowUnfocused);
 		this.lastReadingTickAt = res.lastReadingTickAt;
 		this.lastActivityAt = res.lastActivityAt;
 		this.readingDirty = res.readingDirty;

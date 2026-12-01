@@ -259,8 +259,9 @@ export async function focusOrOpenTrackedItem(
 ): Promise<'focused' | 'opened' | 'not-found'> {
 	const match = tracked.find(
 		(t) => !t.virtual && (
-			t.parentItemID === req.itemID || t.itemID === req.itemID
-			|| (req.attachmentID && t.itemID === req.attachmentID)
+			req.attachmentID
+				? t.itemID === req.attachmentID
+				: (t.parentItemID === req.itemID || t.itemID === req.itemID)
 		),
 	);
 	if (match && (req.preferExistingTab ?? true)) {

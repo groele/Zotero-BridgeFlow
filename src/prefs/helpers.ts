@@ -61,6 +61,13 @@ export function bindPreferenceActions(
 	bindActionBtn(doc.getElementById('zbf-clear-ignored-reminders'), clearIgnoredReminders);
 
 	bindActionBtn(doc.getElementById('zbf-clear-workspace-state'), () => {
+		if (targetWin?.confirm && !targetWin.confirm(tLocale(
+			'确定要清空所有工作区分组、固定状态与已保存会话快照吗？（不影响阅读时长、简记与星级评价，此操作不可撤销）',
+			'Clear all workspace groups, pinned states, and saved session snapshots? (Reading progress, brief notes, and ratings are preserved; this cannot be undone.)',
+			doc,
+		))) {
+			return;
+		}
 		const app = getApp();
 		const store = app?.workspace?.store;
 		if (store?.clearWorkspaceLayout) {
@@ -284,7 +291,7 @@ export function bindPreferenceActions(
 			if (cu?.importESModule && targetWin) {
 				const mod = cu.importESModule('chrome://zotero/content/modules/filePicker.mjs');
 				const picker = new mod.FilePicker();
-				picker.init(targetWin, 'BridgeFlow Cache Directory', picker.modeGetFolder);
+				picker.init(targetWin, tLocale('选择 BridgeFlow 缓存目录', 'BridgeFlow Cache Directory', doc), picker.modeGetFolder);
 				if (await picker.show() === picker.returnOK && picker.file) {
 					prefs.set('inspector.lookup.cacheDirectory', String(picker.file));
 					syncAll();

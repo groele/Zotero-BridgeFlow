@@ -17,6 +17,7 @@
      - `src/domains/word-cite/`：`ipc/`、`orphan/`、`governance/`，域根保留 `module.ts`、`word-cite-bus.ts`。
 3. **构建与源码唯一权威**：
    - 唯一可编辑源码目录为 `src/`（严格 TypeScript + ES Modules），禁止手改编译产物 `zoterobridgeflow.js` 与 `zoterobridgeflow_prefs.js`。
+   - 打包配置豁免说明：为控制多子系统插件包体大小（受 `tests/bundle-optimization-v091.test.mjs` 约束），`scripts/build-source.mjs` 保持 `minifyIdentifiers: false`（保留完整类/方法名与堆栈可读性）并启用 `minifyWhitespace: true` 与内联 CSS 无损压缩。
    - 任何单文件不得超过 `360` 行；执行 `npm test` 必须同时通过 `tsc --noEmit`、esbuild 打包、架构守卫 (`scripts/architecture-guard.mjs`)、语法校验与全部单元测试。
 4. **设置面板与本地化规范**：
    - 按用户最新明确指令，设置页回归 **v0.2 简练视觉风格与底边线横向标签页**（`.zbf-tabs` / `.zbf-tab-btn`，`总览` / `工作区` / `可视化与简记` / `检阅与反查` / `Word 引用` / `存储维护`），总览页采用简练复选框式「启用模块」卡片、各子系统停用横幅与一键恢复、Word 引用面板统一归入「Word 引用」标签页，并支持点击色块直接可视化编辑 8 色语义标签而无需手写 JSON；严格遵守 40px 黄金对齐基准线（16px / 24px / 40px）与 Fluent `data-l10n-id` 全本地化（`zh-CN` / `en-US` 100% 对称，零硬编码中文）。

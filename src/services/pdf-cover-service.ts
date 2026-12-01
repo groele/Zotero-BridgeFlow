@@ -33,6 +33,7 @@ let configuredCoverCacheDir = '';
 let lastSweepAt = 0;
 let sweepingPromise: Promise<void> | null = null;
 let clearing: Promise<boolean> | undefined;
+let cacheEpoch = 0;
 const pendingWrites = new Set<Promise<void>>();
 
 function setBounded<K, V>(map: Map<K, V>, key: K, val: V, limit = META_MAP_LIMIT): void {
@@ -230,6 +231,7 @@ export function requestGalleryPdfCover(opts: {
 		const controller = makeAbortController(doc?.defaultView);
 		const subscribers = new Set<{ signal: AbortSignal; priority: () => number }>();
 		const rank = () => Math.max(0, ...[...subscribers].filter((s) => !s.signal.aborted).map((s) => s.priority()));
+		const jobEpoch = cacheEpoch;
 		const promise = (async (): Promise<string | null> => {
 			const sig = controller.signal;
 			const cached = await ioQueue(async () => {
@@ -263,13 +265,13 @@ export function requestGalleryPdfCover(opts: {
 					sig.removeEventListener('abort', onParentAbort);
 				}
 			}, sig, rank);
-			if (sig.aborted) return null;
+			if (sig.aborted || jobEpoch !== cacheEpoch) return null;
 			if (!isValidJpegDataUrl(rendered)) {
 				setBounded(failedRetryAt, jobKey, Date.now() + FAIL_COOLDOWN_MS);
 				return null;
 			}
 			setMemLru(attID, width, rendered);
-			if (hint && !sig.aborted) {
+			if (hint && !sig.aborted && jobEpoch === cacheEpoch) {
 				const write = writeDiskEnvelope(hint.key, { revision: `stamp:${hint.stamp}`, stamp: hint.stamp, url: rendered });
 				pendingWrites.add(write);
 				void write.then(() => pendingWrites.delete(write), () => pendingWrites.delete(write));
@@ -312,8 +314,22 @@ export function invalidatePdfCover(attID: number): void {
 	}
 }
 
+export function disposePdfCoverService(): void {
+	cacheEpoch++;
+	memCoverCache.clear();
+	memCacheSize = 0;
+	failedRetryAt.clear();
+	rejectedDiskCovers.clear();
+	draggingViewports.clear();
+	for (const job of activeJobs.values()) job.controller.abort();
+	activeJobs.clear();
+	defaultScrollIdle.setPaused(false);
+	defaultScrollIdle.destroy();
+}
+
 export function clearPdfCoverCache(customDir = ''): Promise<boolean> {
 	if (clearing) return clearing;
+	cacheEpoch++;
 	memCoverCache.clear();
 	memCacheSize = 0;
 	failedRetryAt.clear();

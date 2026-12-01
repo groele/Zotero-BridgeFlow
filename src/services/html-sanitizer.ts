@@ -51,6 +51,11 @@ function escapeAttribute(value: string): string {
 	return escapeHtmlText(value).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+const DROP_SUBTREE_TAGS = new Set([
+	'script', 'style', 'iframe', 'object', 'embed', 'template', 'noscript', 'svg', 'math', 'textarea', 'title',
+]);
+const CTRL_CHAR_RE = /[\u0000-\u001F\u007F]/;
+
 function serializeNode(node: Node, out: string[]): void {
 	if (node.nodeType === 3) {
 		out.push(escapeHtmlText(node.textContent || ''));
@@ -60,8 +65,7 @@ function serializeNode(node: Node, out: string[]): void {
 	const el = node as Element;
 	const tag = el.localName.toLowerCase();
 	if (!ALLOWED_TAGS.has(tag)) {
-		// Drop the unknown element but keep its readable text (script/style content is never kept).
-		if (tag === 'script' || tag === 'style' || tag === 'iframe' || tag === 'object' || tag === 'embed') return;
+		if (DROP_SUBTREE_TAGS.has(tag)) return;
 		for (const child of Array.from(el.childNodes)) serializeNode(child, out);
 		return;
 	}
@@ -74,7 +78,7 @@ function serializeNode(node: Node, out: string[]): void {
 	}
 	if (tag === 'a') {
 		const href = (el.getAttribute('href') || '').trim();
-		if (SAFE_HREF_RE.test(href)) attrs += ` href="${escapeAttribute(href)}" rel="noreferrer"`;
+		if (SAFE_HREF_RE.test(href) && !CTRL_CHAR_RE.test(href)) attrs += ` href="${escapeAttribute(href)}" rel="noreferrer"`;
 	}
 	if (VOID_TAGS.has(tag)) {
 		out.push(`<${tag}${attrs}/>`);

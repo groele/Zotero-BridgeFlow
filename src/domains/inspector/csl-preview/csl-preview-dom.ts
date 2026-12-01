@@ -125,7 +125,14 @@ function replaceButtonSvg(doc: Document, button: HTMLElement, svgMarkup: string)
 }
 
 export function showPreviewCopyFeedback(st: PreviewPaneState, button: HTMLElement): void {
-	for (const timer of st.feedbackTimers) clearTimeout(timer);
+	const prevTimers = st.copyFeedback.get(button);
+	if (prevTimers) {
+		for (const timer of prevTimers) {
+			clearTimeout(timer);
+			st.feedbackTimers.delete(timer);
+		}
+		st.copyFeedback.delete(button);
+	}
 	button.classList.add('zotero-preview-copy-success');
 	replaceButtonSvg(st.doc, button, SUCCESS_ICON_SVG);
 	const scaleTimer = setTimeout(() => {

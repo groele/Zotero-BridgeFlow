@@ -208,8 +208,8 @@ export class WorkspaceVerticalSidebar {
 			const rMode = this.store.state.remarkModes[t.key] || '';
 			return `${t.key}:${t.tabID}:${t.groupId}:${t.pinned ? 1 : 0}:${t.sleeping ? 1 : 0}:${t.virtual ? 1 : 0}:${t.remark}:${rMode}:${t.title}:${t.shortTitle}:${t.filename}${progTag}${viewedTag}`;
 		}).join('|');
-		const prefSig = `${this.prefs.get('workspace.verticalTabRowHeight')}|${this.prefs.get('workspace.verticalTabTitleMode')}|${subtitleMode}|${this.prefs.get('workspace.enableBatchSelection')}|${this.prefs.get('workspace.enableTabRemarks')}|${this.prefs.get('workspace.remarkDisplayMode')}|${this.prefs.get('workspace.enableTabSleep')}|${this.prefs.get('workspace.enableShowInFilesystem')}|${this.prefs.get('workspace.enablePinnedTabs')}|${this.prefs.get('workspace.activeReaderBudget')}`;
-		const renderKey = `${this.viewMode}|${needle}|${selectedID}|${this.store.state.collapsed.join(',')}|${prefSig}|${groupKey}|${badgeKey}|${tabKey}`;
+		const prefSig = `${this.prefs.get('workspace.verticalTabRowHeight')}|${this.prefs.get('workspace.verticalTabTitleMode')}|${subtitleMode}|${this.prefs.get('workspace.enableBatchSelection')}|${this.prefs.get('workspace.showSidebarProgressBar')}|${this.prefs.get('workspace.showSidebarRowActions')}|${this.prefs.get('workspace.enableTabRemarks')}|${this.prefs.get('workspace.remarkDisplayMode')}|${this.prefs.get('workspace.enableTabSleep')}|${this.prefs.get('workspace.enableShowInFilesystem')}|${this.prefs.get('workspace.enablePinnedTabs')}|${this.prefs.get('workspace.activeReaderBudget')}`;
+		const renderKey = `${this.viewMode}|${this.selection.isActive ? 1 : 0}|${needle}|${selectedID}|${this.store.state.collapsed.join(',')}|${prefSig}|${groupKey}|${badgeKey}|${tabKey}`;
 		if (renderKey === this.lastRenderKey && this.listEl.children.length > 0) return;
 		this.lastRenderKey = renderKey;
 		const prevScroll = this.listEl.scrollTop;

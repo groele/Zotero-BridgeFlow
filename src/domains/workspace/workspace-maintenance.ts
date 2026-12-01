@@ -26,6 +26,7 @@ export function flushWorkspaceReadingProgress(
 	ctx: ReadingSyncContext,
 	minElapsed = 1,
 	usePreviousReader = false,
+	allowUnfocused = false,
 ): { lastReadingTickAt: number; lastActivityAt: number; readingDirty: boolean } {
 	const now = Date.now();
 	if (!ctx.kernel.prefs.get('workspace.enableReadingTracker')) {
@@ -47,10 +48,10 @@ export function flushWorkspaceReadingProgress(
 		const didUpdate = prev
 			? ctx.tabs.trackReadingProgress(win, Math.max(1, elapsed), {
 				overrideKey: prev.key, overrideLastPage: prev.page, overrideTotalPages: prev.total,
-				idleCutoffMs, lastActivityAt: nextActivityAt, now,
+				idleCutoffMs, lastActivityAt: nextActivityAt, now, allowUnfocused,
 			})
 			: ctx.tabs.trackReadingProgress(win, Math.max(1, elapsed), {
-				idleCutoffMs, lastActivityAt: nextActivityAt, now,
+				idleCutoffMs, lastActivityAt: nextActivityAt, now, allowUnfocused,
 				onPageChanged: () => { nextActivityAt = now; },
 			});
 		if (didUpdate) { nextDirty = true; updated = true; }

@@ -41,13 +41,14 @@ export function stripAuthorPrefix(text: string): { authors?: string; rest: strin
 		}
 	}
 
-	const jTagIdx = bounded.toLowerCase().indexOf('[j]');
-	if (jTagIdx > 1) {
-		const dotIdx = bounded.indexOf('.');
-		const afterJ = bounded.slice(jTagIdx + 3);
-		if (dotIdx > 0 && dotIdx < jTagIdx && /^[.,\s]+\S/.test(afterJ)) {
+	const typeTagMatch = /\[(?:j|j\/ol|c|m|d)\]/i.exec(bounded);
+	if (typeTagMatch && typeTagMatch.index > 1) {
+		const tagIdx = typeTagMatch.index;
+		const dotIdx = bounded.search(/[.．]/);
+		const afterTag = bounded.slice(tagIdx + typeTagMatch[0].length);
+		if (dotIdx > 0 && dotIdx < tagIdx && /^[.,．\s]+\S/.test(afterTag)) {
 			const authors = bounded.slice(0, dotIdx).trim();
-			const rest = afterJ.replace(/^[.,\s]+/, '').trim();
+			const rest = afterTag.replace(/^[.,．\s]+/, '').trim();
 			if (authors && rest) return { authors, rest };
 		}
 	}
@@ -204,10 +205,16 @@ export async function queryPhysicalCandidates(parsed: ParsedCitation, libraryID?
 	} else if (parsed.arxiv) {
 		search.addCondition('quicksearch-everything', 'contains', parsed.arxiv.replace(/v\d+$/, ''));
 	} else {
-		search.addCondition('itemType', 'is', 'journalArticle');
 		if (parsed.year) search.addCondition('date', 'contains', String(parsed.year));
+		else search.addCondition('itemType', 'is', 'journalArticle');
 	}
-	const ids: number[] = await search.search();
+	let ids: number[] = await search.search();
+	if (!ids?.length && parsed.doi && !signal?.aborted) {
+		const fallbackSearch = new host.Search();
+		if (scope != null) fallbackSearch.libraryID = scope;
+		fallbackSearch.addCondition('DOI', 'contains', parsed.doi);
+		ids = await fallbackSearch.search();
+	}
 	if (signal?.aborted || !ids?.length) return [];
 	const loaded = typeof host.Items.getAsync === 'function'
 		? await host.Items.getAsync(ids)
@@ -254,18 +261,19 @@ export function verifyAndFilterCandidates(candidates: readonly any[], parsed: Pa
 		const [first, last] = rawPages.split('-').map(page => page.trim());
 		const normItemLast = expandEndPage(first, last);
 		const normParsedLast = expandEndPage(parsed.firstPage, parsed.lastPage);
-		if (parsed.firstPage && first !== parsed.firstPage) return false;
-		if (normParsedLast && normItemLast !== normParsedLast) return false;
+		if (parsed.firstPage && (first || '').toLowerCase() !== parsed.firstPage.toLowerCase()) return false;
+		if (normParsedLast && (normItemLast || '').toLowerCase() !== normParsedLast.toLowerCase()) return false;
 		if (parsed.volume && safeGetItemField(item, 'volume').trim() !== parsed.volume) return false;
-		if (parsed.issue && safeGetItemField(item, 'issue') !== parsed.issue) return false;
+		if (parsed.issue && safeGetItemField(item, 'issue').trim() !== parsed.issue) return false;
 		const pubTitle = safeGetItemField(item, 'publicationTitle');
 		const abbr = safeGetItemField(item, 'journalAbbreviation');
 		return isJournalMatch(parsed.journalText, pubTitle, abbr);
 	});
 
 	if (matched.length > 1 && parsed.authorPrefix) {
-		const surname = parsed.authorPrefix.replace(/\bet\s+al\.?/i, '').trim().split(/[,;\s]+/)[0]?.toLowerCase();
-		if (surname && surname.length >= 2) {
+		const surname = parsed.authorPrefix.replace(/\bet\s+al\.?/i, '').trim().split(/[,;，；\s]+/)[0]?.toLowerCase();
+		const isCjk = Boolean(surname && /[\u4e00-\u9fff]/.test(surname));
+		if (surname && (surname.length >= 2 || isCjk)) {
 			const byAuthor = matched.filter((it) => {
 				const creators = it.getCreators?.() || [];
 				const firstCreator = String(it.firstCreator || safeGetItemField(it, 'firstCreator')).toLowerCase();

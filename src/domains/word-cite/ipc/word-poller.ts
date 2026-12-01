@@ -28,6 +28,7 @@ export class WordIntegrationPoller {
 	private readonly docPathBySession = new Map<string, string>();
 	private readonly lastWinProbeAt = new Map<string, number>();
 	private readonly updating = new WeakSet<object>();
+	private readonly orphanOnlySyncedCount = new WeakMap<object, number>();
 	private pendingCmdDocHint = '';
 
 	private readonly kernel: PluginKernel;
@@ -186,17 +187,29 @@ export class WordIntegrationPoller {
 		const byIdx = session.citationsByIndex;
 		const byItem = session.citationsByItemID;
 		const missingObj = !byIdx || typeof byIdx !== 'object' || !byItem || typeof byItem !== 'object';
-		const mismatch = !missingObj && ((Object.keys(byIdx).length === 0) !== (Object.keys(byItem).length === 0));
-		if (!missingObj && !mismatch) return true;
+		const idxCount = missingObj ? 0 : Object.keys(byIdx).length;
+		const itemCount = missingObj ? 0 : Object.keys(byItem).length;
+		const mismatch = !missingObj && ((idxCount === 0) !== (itemCount === 0));
+		if (!missingObj && !mismatch) {
+			this.orphanOnlySyncedCount.delete(session);
+			return true;
+		}
+		if (!missingObj && idxCount > 0 && itemCount === 0 && this.orphanOnlySyncedCount.get(session) === idxCount) {
+			return true;
+		}
 		let guard: ReturnType<typeof setTimeout> | undefined;
 		try {
 			this.updating.add(session);
 			const updatePromise = Promise.resolve().then(() => session.updateFromDocument(0))
 				.then(() => true, () => false).finally(() => this.updating.delete(session));
-			return await Promise.race([
+			const ok = await Promise.race([
 				updatePromise,
 				new Promise<boolean>((resolve) => { guard = setTimeout(() => resolve(false), 4000); }),
 			]);
+			if (ok && idxCount > 0 && Object.keys(session.citationsByItemID || {}).length === 0) {
+				this.orphanOnlySyncedCount.set(session, Object.keys(session.citationsByIndex || {}).length);
+			}
+			return ok;
 		} finally {
 			if (guard !== undefined) clearTimeout(guard);
 		}

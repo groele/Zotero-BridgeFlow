@@ -178,6 +178,15 @@ export class WordCiteSectionController {
 				this.receipt = { tone: 'warn', text: zh
 					? '⌛ Word 尚未确认写入，请检查 Word 是否有等待处理的对话框'
 					: '⌛ Word has yet to confirm the insertion. Check for a Word dialog.' };
+				this.pendingTimer = setTimeout(() => {
+					if (this.pendingRequest !== requestId) return;
+					this.pendingTimer = null;
+					this.pendingRequest = undefined;
+					this.receipt = { tone: 'warn', text: zh
+						? '⌛ Word 插入超时已解锁，请核对文档光标处引文后重试'
+						: '⌛ Word insertion timed out and unlocked; check the document before retrying' };
+					this.renderAllBodies();
+				}, 30_000);
 			} else {
 				this.pendingRequest = undefined;
 				this.receipt = { tone: 'warn', text: zh

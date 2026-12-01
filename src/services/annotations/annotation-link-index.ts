@@ -28,7 +28,9 @@ export class AnnotationLinkIndex {
 	private readonly file: DurableCacheFile;
 	private readonly outgoing = new Map<string, AnnotationLinkEdge[]>();
 	private readonly incoming = new Map<string, AnnotationLinkEdge[]>();
+	private readonly mutatedKeys = new Set<string>();
 	private loaded = false;
+	private disposed = false;
 	private persistTimer: ReturnType<typeof setTimeout> | null = null;
 
 	constructor(cacheRoot?: string) {
@@ -36,17 +38,43 @@ export class AnnotationLinkIndex {
 	}
 
 	async load(): Promise<void> {
-		if (this.loaded) return;
+		if (this.loaded || this.disposed) return;
 		this.loaded = true;
-		const parsed = await this.file.load<PersistedLinkIndex>((text) => {
-			const raw = JSON.parse(text);
-			if (!raw || raw.schemaVersion !== 1 || !Array.isArray(raw.edges)) {
-				throw new Error('Invalid annotation-links schema');
+		try {
+			const parsed = await this.file.load<PersistedLinkIndex>((text) => {
+				const raw = JSON.parse(text);
+				if (!raw || raw.schemaVersion !== 1 || !Array.isArray(raw.edges)) {
+					throw new Error('Invalid annotation-links schema');
+				}
+				return raw as PersistedLinkIndex;
+			});
+			if (this.disposed) return;
+			if (parsed?.edges?.length) {
+				this.mergeLoadedEdges(parsed.edges);
 			}
-			return raw as PersistedLinkIndex;
-		});
-		if (parsed?.edges?.length) {
-			this.replaceAllEdges(parsed.edges);
+		} catch (error) {
+			this.loaded = false;
+			throw error;
+		}
+	}
+
+	private mergeLoadedEdges(edges: readonly AnnotationLinkEdge[]): void {
+		if (!this.mutatedKeys.size && !this.outgoing.size) {
+			this.replaceAllEdges(edges);
+			return;
+		}
+		for (const edge of edges) {
+			if (!edge || !edge.fromKey || !edge.toKey) continue;
+			const fk = String(edge.fromKey).trim().toUpperCase();
+			const tk = String(edge.toKey).trim().toUpperCase();
+			if (!fk || !tk || this.mutatedKeys.has(fk) || this.mutatedKeys.has(tk)) continue;
+			const outList = this.outgoing.get(fk) || [];
+			if (outList.some((e) => e.toKey === edge.toKey && e.uri === edge.uri)) continue;
+			outList.push(edge);
+			this.outgoing.set(fk, outList);
+			const inList = this.incoming.get(tk) || [];
+			inList.push(edge);
+			this.incoming.set(tk, inList);
 		}
 	}
 
@@ -75,6 +103,7 @@ export class AnnotationLinkIndex {
 	}): boolean {
 		const fromKey = String(params.annotationKey || '').trim().toUpperCase();
 		if (!fromKey) return false;
+		this.mutatedKeys.add(fromKey);
 
 		const links = extractAnnotationLinks(params.comment);
 		const prev = this.outgoing.get(fromKey) || [];
@@ -131,6 +160,7 @@ export class AnnotationLinkIndex {
 	removeAnnotation(annotationKey: string): boolean {
 		const key = String(annotationKey || '').trim().toUpperCase();
 		if (!key) return false;
+		this.mutatedKeys.add(key);
 		let changed = false;
 
 		// Drop edges that originate from the deleted annotation.
@@ -201,10 +231,20 @@ export class AnnotationLinkIndex {
 		return this.persistNow(true);
 	}
 
+	dispose(): void {
+		this.disposed = true;
+		if (this.persistTimer !== null) {
+			clearTimeout(this.persistTimer);
+			this.persistTimer = null;
+		}
+	}
+
 	private schedulePersist(): void {
+		if (this.disposed) return;
 		if (this.persistTimer !== null) clearTimeout(this.persistTimer);
 		this.persistTimer = setTimeout(() => {
 			this.persistTimer = null;
+			if (this.disposed) return;
 			void this.file.write(() => this.serialize(), 60_000, false);
 		}, 450);
 	}
@@ -218,5 +258,6 @@ export function getAnnotationLinkIndex(): AnnotationLinkIndex {
 }
 
 export function resetSharedAnnotationLinkIndex(instance?: AnnotationLinkIndex | null): void {
+	if (sharedLinkIndex && sharedLinkIndex !== instance) sharedLinkIndex.dispose();
 	sharedLinkIndex = instance ?? null;
 }
