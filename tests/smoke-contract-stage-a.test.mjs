@@ -120,6 +120,8 @@ function createPassingContractEntries(overrides = {}) {
 			'  }',
 			'  registerEventListener() {}',
 			'  getByTabID() {}',
+			'  getAnnotations() {}',
+			'  get viewer() { return globalThis.PDFViewerApplication; }',
 			'}',
 		].join('\n'),
 		'chrome/content/zotero/tabs.js': [
@@ -237,6 +239,8 @@ test('verifyZoteroOmniContracts fails and reports exact missing symbol names on 
 			'  }',
 			'  registerEventListener() {}',
 			'  getByTabID() {}',
+			'  getAnnotations() {}',
+			'  get viewer() { return globalThis.PDFViewerApplication; }',
 			'}',
 		].join('\n'),
 	});

@@ -1,3 +1,4 @@
+import { tLocale } from '../../../kernel/locale.ts';
 import { sanitizeCitationHtml } from '../../../services/html-sanitizer.ts';
 import { CLIPBOARD_ICON_SVG, SUCCESS_ICON_SVG } from './inspector-styles.ts';
 
@@ -78,7 +79,9 @@ export function renderPreviewPayload(
 ): void {
 	const blocks = Object.entries(payload).map(([kind, content]) => {
 		if (!content) return '';
-		const fallbackLabel = kind === 'citation' ? '复制正文引用' : '复制参考文献';
+		const fallbackLabel = kind === 'citation'
+			? tLocale('复制正文引用', 'Copy in-text citation', st.doc)
+			: tLocale('复制参考文献', 'Copy bibliography', st.doc);
 		return (
 			`<section class="zotero-preview-block"><div class="zotero-preview-block-row">` +
 			`<div class="zotero-preview-block-body">${sanitizeCitationHtml(st.doc, content.html) || escapePreviewHtml(content.text)}</div>` +
@@ -93,7 +96,7 @@ export function renderPreviewPayload(
 		html += `<div class="zotero-preview-message" data-l10n-id="zbf-preview-truncated" data-l10n-args='${JSON.stringify({ count: st.omitted })}'>另有 ${st.omitted} 个条目未显示。</div>`;
 	}
 	if (!html) {
-		renderPreviewMessage(st, 'zbf-preview-select-items', '请选择一个或多个条目以预览引用。');
+		renderPreviewMessage(st, 'zbf-preview-select-items', tLocale('请选择一个或多个条目以预览引用。', 'Select one or more items to preview.', st.doc));
 		return;
 	}
 	st.body.style.setProperty('--zotero-preview-font-size', `${fontSize}em`);
@@ -115,7 +118,7 @@ export function renderPreviewCopyError(st: PreviewPaneState): void {
 		st.body.appendChild(status);
 	}
 	status.setAttribute('data-l10n-id', 'zbf-preview-copy-unavailable');
-	status.textContent = '复制不可用，请尝试 Zotero 快捷键或重新选择条目。';
+	status.textContent = tLocale('复制不可用，请尝试 Zotero 快捷键或重新选择条目。', 'Copy unavailable. Try Zotero shortcuts or reselect an item.', st.doc);
 }
 
 function replaceButtonSvg(doc: Document, button: HTMLElement, svgMarkup: string): void {

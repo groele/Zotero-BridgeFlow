@@ -339,5 +339,42 @@ check('Host private property fence (reader/tab internals only in src/services/ho
 	if (hits.length) throw new Error(`Direct reader/tab private host access outside src/services/host/: ${hits.join(', ')}`);
 });
 
+// 20. Hardcoded UI CJK ban in hardened inspector & spotlight modules
+check('Zero direct DOM CJK assignments in hardened UI modules (csl-preview/lookup/spotlight)', () => {
+	const guardedPrefixes = [
+		'domains/inspector/csl-preview/',
+		'domains/inspector/lookup/citation-lookup-section.ts',
+		'domains/workspace/spotlight/',
+	];
+	const hits = [];
+	for (const f of srcFiles) {
+		const rel = path.relative(path.join(root, 'src'), f).replace(/\\/g, '/');
+		if (!guardedPrefixes.some((p) => rel.startsWith(p))) continue;
+		const lines = fs.readFileSync(f, 'utf8').split(/\r?\n/);
+		lines.forEach((line, idx) => {
+			if (/\.(?:textContent|title|placeholder|label)\s*=\s*['"][^'"]*[\u4e00-\u9fff]/.test(line)) {
+				hits.push(`${rel}:${idx + 1}`);
+			}
+		});
+	}
+	if (hits.length) throw new Error(`Direct DOM CJK assignment without tLocale/Fluent in: ${hits.join(', ')}`);
+});
+
+// 21. Type-safety as-any budget (strictly non-increasing)
+check('Type-safety as-any budget in src/domains and src/prefs', () => {
+	let domainsAny = 0;
+	let prefsAny = 0;
+	for (const f of srcFiles) {
+		const rel = path.relative(path.join(root, 'src'), f).replace(/\\/g, '/');
+		const m = fs.readFileSync(f, 'utf8').match(/\bas\s+any\b/g);
+		const count = m ? m.length : 0;
+		if (rel.startsWith('domains/')) domainsAny += count;
+		if (rel.startsWith('prefs/') || rel === 'preferences.ts') prefsAny += count;
+	}
+	if (domainsAny > 236 || prefsAny > 39) {
+		throw new Error(`as-any budget exceeded (domains=${domainsAny}/236, prefs=${prefsAny}/39)`);
+	}
+});
+
 console.log(`\nArchitecture guard summary: ${passed} passed, ${failures.length} failed.`);
 if (failures.length) process.exit(1);

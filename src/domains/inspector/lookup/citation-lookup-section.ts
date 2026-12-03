@@ -1,3 +1,4 @@
+import { tLocale } from '../../../kernel/locale.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import type { Disposable } from '../../../kernel/types.ts';
 import { resolveActivePaneLibraryID } from '../../../services/host/index.ts';
@@ -107,7 +108,8 @@ export class CitationLookupSectionController {
 		clearBtn.type = 'button';
 		clearBtn.className = 'viewflow-lookup-clear';
 		clearBtn.textContent = '✕';
-		clearBtn.title = '清空引文输入';
+		clearBtn.title = tLocale('清空引文输入', 'Clear citation input', doc);
+		clearBtn.setAttribute('data-l10n-id', 'zbf-lookup-clear');
 		clearBtn.hidden = true;
 		inputWrap.append(input, clearBtn);
 
@@ -136,7 +138,7 @@ export class CitationLookupSectionController {
 		const retryBtn = doc.createElementNS('http://www.w3.org/1999/xhtml', 'button') as HTMLButtonElement;
 		retryBtn.type = 'button';
 		retryBtn.className = 'viewflow-lookup-cache-retry';
-		retryBtn.textContent = '重试保存缓存';
+		setLookupL10n(retryBtn, 'zbf-lookup-cache-retry', tLocale('重试保存缓存', 'Retry saving cache', doc));
 		cacheNotice.append(cacheMsg, retryBtn);
 
 		container.append(inputWrap, btnRow, cacheNotice, statusDiv);
@@ -146,7 +148,7 @@ export class CitationLookupSectionController {
 			if (!body.isConnected) return;
 			if (this.services.history.saveFailed) {
 				cacheNotice.hidden = false;
-				cacheMsg.textContent = '历史缓存写入失败，记录暂存于内存，请点击重试保存。';
+				setLookupL10n(cacheMsg, 'zbf-lookup-cache-error', tLocale('历史缓存写入失败，记录暂存于内存，请点击重试保存。', 'History cache write failed; records are held in memory. Click retry to save.', doc));
 			} else {
 				cacheNotice.hidden = true;
 				cacheMsg.textContent = '';

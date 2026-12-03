@@ -4,7 +4,7 @@ import type { MarginAnnotationItem, PositionedMarginCard } from '../../../servic
 import { getAnnotationLinkIndex } from '../../../services/annotations/annotation-link-index.ts';
 import {
 	extractAnnotationNormalizedRect, getLiveReaderAnnotationKeys, getReaderPageBox,
-	getReaderPdfSurface, subscribeReaderPdfLifecycle, type ReaderPdfSurface,
+	getReaderPdfSurface, hasReaderPdfEventBus, subscribeReaderPdfLifecycle, type ReaderPdfSurface,
 } from '../../../services/host/reader-margin-adapter.ts';
 import { ensureMarginStyles, removeMarginStyles } from './margin-styles.ts';
 import {
@@ -82,11 +82,11 @@ export class ReaderMarginSession {
 
 	private scheduleRelayoutWithSettle(): void {
 		this.scheduleRender(false);
-		if (this.settleTimer !== null) clearTimeout(this.settleTimer);
+		if (this.settleTimer !== null) return;
 		this.settleTimer = setTimeout(() => {
 			this.settleTimer = null;
 			if (!this.disposed && this.visible) this.renderNow();
-		}, 160);
+		}, 180);
 	}
 
 	private attachSurface(surface: ReaderPdfSurface): void {
@@ -102,20 +102,22 @@ export class ReaderMarginSession {
 		}
 		this.disposeLifecycle = subscribeReaderPdfLifecycle(surface, () => this.scheduleRelayoutWithSettle());
 
-		const MutObs = (surface.primaryWin as any)?.MutationObserver || (globalThis as any).MutationObserver;
-		const viewerRoot = surface.primaryDoc.querySelector('.pdfViewer') || surface.viewerContainer;
-		if (MutObs && viewerRoot) {
-			this.mutationObs = new MutObs((records: MutationRecord[]) => {
-				if (this.disposed || !this.visible) return;
-				for (const rec of records) {
-					if ((rec.target as Element | null)?.closest?.('.zbf-margin-layer')) continue;
-					if (rec.removedNodes.length > 0 || rec.addedNodes.length > 0) {
-						this.scheduleRelayoutWithSettle();
-						return;
+		if (!hasReaderPdfEventBus(surface)) {
+			const MutObs = (surface.primaryWin as any)?.MutationObserver || (globalThis as any).MutationObserver;
+			const viewerRoot = surface.primaryDoc.querySelector('.pdfViewer') || surface.viewerContainer;
+			if (MutObs && viewerRoot) {
+				this.mutationObs = new MutObs((records: MutationRecord[]) => {
+					if (this.disposed || !this.visible) return;
+					for (const rec of records) {
+						if ((rec.target as Element | null)?.closest?.('.zbf-margin-layer')) continue;
+						if (rec.removedNodes.length > 0 || rec.addedNodes.length > 0) {
+							this.scheduleRelayoutWithSettle();
+							return;
+						}
 					}
-				}
-			}) as MutationObserver;
-			this.mutationObs.observe(viewerRoot, { childList: true, subtree: true });
+				}) as MutationObserver;
+				this.mutationObs.observe(viewerRoot, { childList: true });
+			}
 		}
 	}
 

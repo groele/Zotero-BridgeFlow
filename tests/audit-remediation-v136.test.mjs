@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { widenPdfBytes } from '../src/services/annotations/pdf-margin-generator.ts';
+import zlib from 'node:zlib';
+import { widenPdfBytes, widenPdfBytesAsync } from '../src/services/annotations/pdf-margin-generator.ts';
 import { parseZoteroUri } from '../src/services/annotations/annotation-link-parser.ts';
 import { AnnotationLinkIndex } from '../src/services/annotations/annotation-link-index.ts';
 import { extractAnnotationNormalizedRect } from '../src/services/host/reader-margin-adapter.ts';
@@ -13,7 +14,7 @@ function encodeAscii(str) {
 	return new Uint8Array([...str].map((c) => c.charCodeAt(0) & 0xff));
 }
 
-test('C1: widenPdfBytes rejects PDF 1.5+ XRef streams, missing startxref, and deduplicates incremental objNum', () => {
+test('C1: widenPdfBytes supports PDF 1.5+ XRef/ObjStm, rejects missing startxref, and deduplicates incremental objNum', async () => {
 	const xrefStreamPdf = [
 		'%PDF-1.5\n',
 		'1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n',
@@ -23,8 +24,32 @@ test('C1: widenPdfBytes rejects PDF 1.5+ XRef streams, missing startxref, and de
 	const xrefOff = xrefStreamPdf.length;
 	const fullXrefStream = `${xrefStreamPdf}4 0 obj << /Type /XRef /Size 5 /Root 1 0 R >> stream\n00\nendstream endobj\nstartxref\n${xrefOff}\n%%EOF\n`;
 	const resXref = widenPdfBytes(encodeAscii(fullXrefStream), { rightPercent: 38 });
-	assert.equal(resXref.ok, false);
-	assert.match(resXref.reason || '', /XRef|ObjStm/i);
+	assert.equal(resXref.ok, true);
+	assert.equal(resXref.pagesModified, 1);
+	const xrefOutText = Buffer.from(resXref.bytes).toString('latin1');
+	assert.ok(xrefOutText.includes('/Type /XRef'), 'Expected PDF 1.5+ incremental update to append an /XRef stream');
+	assert.ok(xrefOutText.includes('/MediaBox [0 0 828 800]'), 'Expected MediaBox widened by 38%');
+
+	const compressedPage = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 700] >>';
+	const header = '3 0 ';
+	const objStmPayload = zlib.deflateSync(Buffer.from(`${header}${compressedPage}`, 'latin1'));
+	const objStmPrefix = [
+		'%PDF-1.5\n',
+		'1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n',
+		'2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n',
+		`4 0 obj << /Type /ObjStm /N 1 /First ${header.length} /Filter /FlateDecode /Length ${objStmPayload.length} >>\nstream\n`,
+	].join('');
+	const objStmSuffix = `\nendstream\nendobj\n`;
+	const xref2Off = objStmPrefix.length + objStmPayload.length + objStmSuffix.length;
+	const xref2Tail = `5 0 obj << /Type /XRef /Size 6 /Root 1 0 R >> stream\n00\nendstream endobj\nstartxref\n${xref2Off}\n%%EOF\n`;
+	const objStmBytes = new Uint8Array(xref2Off + xref2Tail.length);
+	objStmBytes.set(encodeAscii(objStmPrefix), 0);
+	objStmBytes.set(objStmPayload, objStmPrefix.length);
+	objStmBytes.set(encodeAscii(objStmSuffix + xref2Tail), objStmPrefix.length + objStmPayload.length);
+	const resObjStm = await widenPdfBytesAsync(objStmBytes, { rightPercent: 40 });
+	assert.equal(resObjStm.ok, true);
+	assert.equal(resObjStm.pagesModified, 1);
+	assert.ok(Buffer.from(resObjStm.bytes).toString('latin1').includes('/MediaBox [0 0 700 700]'));
 
 	const noStartXref = '%PDF-1.4\n1 0 obj << /Type /Page /MediaBox [0 0 600 800] >> endobj\n%%EOF\n';
 	const resNoStart = widenPdfBytes(encodeAscii(noStartXref), { rightPercent: 38 });

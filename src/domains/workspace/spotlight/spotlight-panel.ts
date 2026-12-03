@@ -1,3 +1,4 @@
+import { tLocale } from '../../../kernel/locale.ts';
 import { createWorkspaceElement } from '../workspace-elements.ts';
 import type { SpotlightItemResult } from '../../../kernel/types.ts';
 import type { WorkspaceSpotlightEngine } from './spotlight-engine.ts';
@@ -71,13 +72,17 @@ export class WorkspaceSpotlightPanel {
 		const input = createWorkspaceElement(this.doc, 'input') as HTMLInputElement;
 		input.id = 'zbf-spotlight-input';
 		input.type = 'search';
-		input.placeholder = '查找打开的标签、备注、分组或会话；输入 > 查看命令…';
+		input.placeholder = tLocale(
+			'查找打开的标签、备注、分组或会话；输入 > 查看命令…',
+			'Search open tabs, notes, groups, or sessions; type > for commands…',
+			this.doc,
+		);
 		input.value = initialQuery;
 		const clearBtn = createWorkspaceElement(this.doc, 'button') as HTMLButtonElement;
 		clearBtn.type = 'button';
 		clearBtn.className = 'zbf-spot-clear';
 		clearBtn.textContent = '✕';
-		clearBtn.title = '清空搜索';
+		clearBtn.title = tLocale('清空搜索', 'Clear search', this.doc);
 		clearBtn.hidden = !initialQuery;
 		clearBtn.addEventListener('click', () => {
 			input.value = '';
@@ -99,7 +104,11 @@ export class WorkspaceSpotlightPanel {
 
 		const footer = createWorkspaceElement(this.doc, 'div');
 		footer.className = 'zbf-spot-footer';
-		footer.textContent = '↑↓ 选择 · Enter 打开/执行 · > 命令模式 · Esc 关闭';
+		footer.textContent = tLocale(
+			'↑↓ 选择 · Enter 打开/执行 · > 命令模式 · Esc 关闭',
+			'↑↓ Select · Enter Open/Run · > Commands · Esc Close',
+			this.doc,
+		);
 
 		panel.append(inputWrap, list, footer);
 		host.appendChild(panel);

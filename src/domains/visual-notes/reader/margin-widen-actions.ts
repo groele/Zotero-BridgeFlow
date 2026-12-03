@@ -40,14 +40,19 @@ export async function runGenerateWidenedPdf(
 		return true;
 	}
 	const reason = String(res.reason || '').trim();
+	const isEncrypted = /Encrypted PDF/i.test(reason);
 	const isObjStm = /ObjStm|object streams?/i.test(reason);
-	const detail = isObjStm
+	const detail = isEncrypted
 		? (zh
-			? '该 PDF 使用压缩对象流，当前无法无损加宽；请换用未压缩导出本或手工留白。'
-			: 'This PDF uses compressed object streams and cannot be widened losslessly. Try an uncompressed export.')
-		: (reason
-			? (zh ? `生成失败：${reason}` : `Failed: ${reason}`)
-			: (zh ? '生成宽页边 PDF 失败' : 'Failed to create widened-margin PDF'));
+			? '该 PDF 已加密，请先解除密码保护后再生成宽页边副本。'
+			: 'This PDF is encrypted; please decrypt it before widening margins.')
+		: isObjStm
+			? (zh
+				? '该 PDF 的压缩对象流未包含可识别页面尺寸，无法无损加宽。'
+				: 'This PDF uses compressed object streams without readable page boxes and cannot be widened losslessly.')
+			: (reason
+				? (zh ? `生成失败：${reason}` : `Failed: ${reason}`)
+				: (zh ? '生成宽页边 PDF 失败' : 'Failed to create widened-margin PDF'));
 	notifyWidenResult(detail);
 	return false;
 }

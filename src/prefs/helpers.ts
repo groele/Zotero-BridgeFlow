@@ -112,6 +112,16 @@ export function bindPreferenceActions(
 		} catch { /* ignore */ }
 	};
 
+	bindActionBtn(doc.getElementById('zbf-btn-export-workspace'), () => {
+		void exportJsonBackup(
+			tLocale('导出工作区布局备份 (JSON)', 'Export Workspace Layout Backup (JSON)', doc),
+			`BridgeFlow-Workspace-${new Date().toISOString().slice(0, 10)}.json`,
+			getApp()?.workspace?.store?.exportJson?.(),
+			'zbf-prefs-status-ws-exported',
+			'✓ Exported workspace layout JSON backup',
+		);
+	});
+
 	bindActionBtn(doc.getElementById('zbf-btn-export-reading'), () => {
 		void exportJsonBackup(
 			tLocale('导出阅读时长与热力图备份 (JSON)', 'Export Reading Progress & Heatmap Backup (JSON)', doc),

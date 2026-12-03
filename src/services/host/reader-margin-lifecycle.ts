@@ -1,6 +1,11 @@
 import type { NativeRuntime } from '../../kernel/native-runtime.ts';
 import type { ReaderPdfSurface } from './reader-margin-adapter.ts';
 
+export function hasReaderPdfEventBus(surface: ReaderPdfSurface): boolean {
+	const eventBus = (surface.primaryWin as any)?.PDFViewerApplication?.eventBus;
+	return Boolean(eventBus && typeof eventBus.on === 'function' && typeof eventBus.off === 'function');
+}
+
 /**
  * Subscribes to PDF.js internal eventBus & container resize events inside the host fence
  * so margin layers survive zoom, rotation, page re-render, and scrolling without disappearing.

@@ -8,7 +8,7 @@
 			<html:div class="zbf-title-left">
 				<html:img class="zbf-brand-icon" alt=""/>
 				<html:h1 id="zbf-settings-title" data-l10n-id="zbf-prefs-title"/>
-				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"1.3.7"}'>v1.3.7</html:span>
+				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"1.4.0"}'>v1.4.0</html:span>
 			</html:div>
 			<html:span id="zbf-prefs-status" class="zbf-status-pill" role="status" aria-live="polite" data-l10n-id="zbf-prefs-status-ready"/>
 		</html:div>
@@ -622,6 +622,9 @@
 				<html:span data-l10n-id="zbf-off-notice"/>
 				<button type="button" class="zbf-enable-mod-btn" native="true" data-zbf-enable-mod="modules.wordCite.enable" data-l10n-id="zbf-btn-enable-mod"/>
 			</html:div>
+			<html:div id="zbf-word-unsupported-banner" class="zbf-disabled-banner" hidden="hidden">
+				<html:span data-l10n-id="zbf-word-platform-unsupported"/>
+			</html:div>
 			<html:div id="zbf-group-wordcite" class="zbf-panel-stack">
 				<html:div class="zbf-card">
 					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-word-sync"/>
@@ -851,6 +854,7 @@
 								<html:div id="zbf-workspace-persist-status" class="zbf-maint-desc" data-l10n-id="zbf-persist-status-ok" data-l10n-args='{"error":""}'/>
 							</html:div>
 							<html:div class="zbf-maint-btns">
+								<button id="zbf-btn-export-workspace" native="true" data-l10n-id="zbf-btn-export-workspace"/>
 								<button id="zbf-clear-workspace-state" class="zbf-btn-danger" native="true" data-l10n-id="zbf-btn-clear-workspace"/>
 							</html:div>
 						</html:div>

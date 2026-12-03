@@ -1,4 +1,11 @@
 import { DurableCacheFile } from '../durable-cache-file.ts';
+import {
+	buildXrefStreamIncrementalUpdate,
+	decodeLatin1,
+	encodeLatin1,
+	extractObjStmPageObjects,
+	type PdfObjectEntry,
+} from './pdf-xref-stream.ts';
 
 export interface PdfMarginRatios {
 	/** Extra right margin as percentage of original page width (0-120), default 38 */
@@ -28,22 +35,6 @@ export function buildMarginPdfFilename(originalName: string): string {
 	return clean.replace(/\.pdf$/i, '') + '.margin.pdf';
 }
 
-function encodeLatin1(str: string): Uint8Array {
-	const out = new Uint8Array(str.length);
-	for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i) & 0xff;
-	return out;
-}
-
-function decodeLatin1(bytes: Uint8Array): string {
-	const chunks: string[] = [];
-	const step = 32768;
-	for (let i = 0; i < bytes.length; i += step) {
-		const slice = bytes.subarray(i, Math.min(bytes.length, i + step));
-		chunks.push(String.fromCharCode(...slice));
-	}
-	return chunks.join('');
-}
-
 function expandBoxValues(
 	box: readonly [number, number, number, number],
 	ratios: PdfMarginRatios,
@@ -63,11 +54,15 @@ function expandBoxValues(
 	];
 }
 
-/**
- * Lossless PDF margin widening via standard PDF incremental update:
- * appends updated page/pages dictionaries expanding MediaBox/CropBox without altering content streams.
- */
-export function widenPdfBytes(pdfBytes: Uint8Array, ratios: PdfMarginRatios): WidenPdfResult {
+interface ParsedPdfStructure {
+	readonly text: string;
+	readonly prevXref: number;
+	readonly isXrefStream: boolean;
+	readonly rootRef: string;
+	readonly maxObjNum: number;
+}
+
+function parsePdfStructure(pdfBytes: Uint8Array): ParsedPdfStructure | WidenPdfResult {
 	if (!pdfBytes || pdfBytes.length < 32) {
 		return { ok: false, pagesModified: 0, reason: 'Empty or invalid PDF buffer' };
 	}
@@ -75,21 +70,16 @@ export function widenPdfBytes(pdfBytes: Uint8Array, ratios: PdfMarginRatios): Wi
 	if (!text.startsWith('%PDF-')) {
 		return { ok: false, pagesModified: 0, reason: 'Missing %PDF- header' };
 	}
-
+	if (/\/Encrypt\s+\d+\s+\d+\s+R\b|\/Encrypt\s*<</.test(text)) {
+		return { ok: false, pagesModified: 0, reason: 'Encrypted PDFs cannot be widened without decrypting first.' };
+	}
 	const startXrefMatch = text.match(/startxref\s+(\d+)\s+%%EOF\s*$/);
 	const prevXref = startXrefMatch ? Number(startXrefMatch[1]) : -1;
 	if (!Number.isInteger(prevXref) || prevXref < 0 || prevXref >= pdfBytes.length) {
 		return { ok: false, pagesModified: 0, reason: 'Missing or invalid startxref offset in PDF.' };
 	}
 	const xrefHead = text.slice(prevXref, Math.min(text.length, prevXref + 128)).trimStart();
-	const isXrefStream = /\/Type\s*\/XRef\b/.test(text) || /^\d+\s+\d+\s+obj\b/.test(xrefHead) || !/(?:^|[\r\n])xref(?:[\r\n\s]|$)/.test(text);
-	if (isXrefStream) {
-		return {
-			ok: false,
-			pagesModified: 0,
-			reason: 'This PDF uses cross-reference streams (/Type /XRef) or compressed object streams (/ObjStm); please re-save without object streams before widening margins.',
-		};
-	}
+	const isXrefStream = /\/Type\s*\/XRef\b/.test(xrefHead) || /^\d+\s+\d+\s+obj\b/.test(xrefHead) || !/(?:^|[\r\n])xref(?:[\r\n\s]|$)/.test(text);
 	const rootMatches = [...text.matchAll(/\/Root\s+(\d+\s+\d+\s+R)/g)];
 	const rootMatch = rootMatches.length ? rootMatches[rootMatches.length - 1] : null;
 	if (!rootMatch) {
@@ -100,14 +90,69 @@ export function widenPdfBytes(pdfBytes: Uint8Array, ratios: PdfMarginRatios): Wi
 		const candidate = Number(sm[1]) - 1;
 		if (candidate > maxObjNum) maxObjNum = candidate;
 	}
+	return { text, prevXref, isXrefStream, rootRef: rootMatch[1], maxObjNum };
+}
 
-	// Locate objects containing /MediaBox or /CropBox [x1 y1 x2 y2] (deduplicate by objNum keeping latest revision)
-	const objRe = /(\d+)\s+(\d+)\s+obj\b([\s\S]*?)endobj/g;
+function applyWidenToObjects(
+	candidates: readonly PdfObjectEntry[],
+	ratios: PdfMarginRatios,
+): PdfObjectEntry[] {
 	const boxRe = /\/(MediaBox|CropBox)\s*\[\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*\]/g;
-	const updatedObjects: Array<{ objNum: number; genNum: number; body: string }> = [];
+	const updatedObjects: PdfObjectEntry[] = [];
+	for (const entry of candidates) {
+		let touched = false;
+		const nextBody = entry.body.replace(boxRe, (_all, boxName, sx1, sy1, sx2, sy2) => {
+			touched = true;
+			const expanded = expandBoxValues([Number(sx1), Number(sy1), Number(sx2), Number(sy2)], ratios);
+			return `/${boxName} [${expanded.join(' ')}]`;
+		});
+		if (touched) updatedObjects.push({ objNum: entry.objNum, genNum: entry.genNum, body: nextBody });
+	}
+	return updatedObjects;
+}
 
-	const pageLikeMap = new Map<number, { objNum: number; genNum: number; body: string }>();
-	const boxOnlyMap = new Map<number, { objNum: number; genNum: number; body: string }>();
+function finalizeWidenedPdf(
+	pdfBytes: Uint8Array,
+	structure: ParsedPdfStructure,
+	updatedObjects: readonly PdfObjectEntry[],
+	maxObjNum: number,
+): WidenPdfResult {
+	const tailBytes = structure.isXrefStream
+		? buildXrefStreamIncrementalUpdate(pdfBytes.length, updatedObjects, maxObjNum, structure.rootRef, structure.prevXref)
+		: (() => {
+			let appendStr = '\n';
+			const offsets: Array<{ objNum: number; genNum: number; offset: number }> = [];
+			const baseLen = pdfBytes.length;
+			for (const u of updatedObjects) {
+				offsets.push({ objNum: u.objNum, genNum: u.genNum, offset: baseLen + appendStr.length });
+				appendStr += `${u.objNum} ${u.genNum} obj${u.body}endobj\n`;
+			}
+			const xrefOffset = baseLen + appendStr.length;
+			appendStr += 'xref\n';
+			for (const o of offsets) {
+				const offPad = String(o.offset).padStart(10, '0');
+				const genPad = String(o.genNum).padStart(5, '0');
+				appendStr += `${o.objNum} 1\n${offPad} ${genPad} n \n`;
+			}
+			const trailerParts = [`/Size ${maxObjNum + 1}`, `/Root ${structure.rootRef}`, `/Prev ${structure.prevXref}`];
+			appendStr += `trailer\n<< ${trailerParts.join(' ')} >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+			return encodeLatin1(appendStr);
+		})();
+
+	const merged = new Uint8Array(pdfBytes.length + tailBytes.length);
+	merged.set(pdfBytes, 0);
+	merged.set(tailBytes, pdfBytes.length);
+	return { ok: true, bytes: merged, pagesModified: updatedObjects.length };
+}
+
+function collectTopLevelPageObjects(text: string, initialMaxObjNum: number): {
+	readonly candidates: PdfObjectEntry[];
+	readonly maxObjNum: number;
+} {
+	const objRe = /(\d+)\s+(\d+)\s+obj\b([\s\S]*?)endobj/g;
+	const pageLikeMap = new Map<number, PdfObjectEntry>();
+	const boxOnlyMap = new Map<number, PdfObjectEntry>();
+	let maxObjNum = initialMaxObjNum;
 	for (const m of text.matchAll(objRe)) {
 		const objNum = Number(m[1]);
 		const genNum = Number(m[2]);
@@ -118,53 +163,63 @@ export function widenPdfBytes(pdfBytes: Uint8Array, ratios: PdfMarginRatios): Wi
 		if (/\/Type\s*\/Page\b|\/Type\s*\/Pages\b|\/Contents\b|\/Parent\b/.test(body)) pageLikeMap.set(objNum, entry);
 		else boxOnlyMap.set(objNum, entry);
 	}
-	const candidates = pageLikeMap.size ? [...pageLikeMap.values()] : [...boxOnlyMap.values()];
-	for (const entry of candidates) {
-		let touched = false;
-		const nextBody = entry.body.replace(boxRe, (_all, boxName, sx1, sy1, sx2, sy2) => {
-			touched = true;
-			const expanded = expandBoxValues([Number(sx1), Number(sy1), Number(sx2), Number(sy2)], ratios);
-			return `/${boxName} [${expanded.join(' ')}]`;
-		});
-		if (touched) updatedObjects.push({ objNum: entry.objNum, genNum: entry.genNum, body: nextBody });
-	}
+	return {
+		candidates: pageLikeMap.size ? [...pageLikeMap.values()] : [...boxOnlyMap.values()],
+		maxObjNum,
+	};
+}
 
+/**
+ * Lossless PDF margin widening via standard PDF incremental update:
+ * appends updated page/pages dictionaries expanding MediaBox/CropBox without altering content streams.
+ * Supports both classic xref tables and PDF 1.5+ /Type /XRef streams when page objects are uncompressed.
+ */
+export function widenPdfBytes(pdfBytes: Uint8Array, ratios: PdfMarginRatios): WidenPdfResult {
+	const parsed = parsePdfStructure(pdfBytes);
+	if ('ok' in parsed) return parsed;
+
+	const { candidates, maxObjNum } = collectTopLevelPageObjects(parsed.text, parsed.maxObjNum);
+	const updatedObjects = applyWidenToObjects(candidates, ratios);
 	if (!updatedObjects.length) {
-		const hasObjStm = /\/ObjStm\b|\/Type\s*\/XRef\b/.test(text);
+		const hasObjStm = /\/ObjStm\b/.test(parsed.text);
 		return {
 			ok: false,
 			pagesModified: 0,
 			reason: hasObjStm
-				? 'This PDF uses compressed object streams (/ObjStm); please re-save or linearize without object streams before widening margins.'
-				: 'No uncompressed /MediaBox or /CropBox page dictionary found.',
+				? 'This PDF stores page dictionaries inside compressed object streams (/ObjStm); use async widening.'
+				: 'No /MediaBox or /CropBox page dictionary found.',
 		};
 	}
+	return finalizeWidenedPdf(pdfBytes, parsed, updatedObjects, maxObjNum);
+}
 
-	let appendStr = '\n';
-	const offsets: Array<{ objNum: number; genNum: number; offset: number }> = [];
-	const baseLen = pdfBytes.length;
+/**
+ * Async variant of widenPdfBytes that also decompresses PDF 1.5+ /ObjStm streams when page
+ * dictionaries are stored inside compressed object streams.
+ */
+export async function widenPdfBytesAsync(pdfBytes: Uint8Array, ratios: PdfMarginRatios): Promise<WidenPdfResult> {
+	const syncRes = widenPdfBytes(pdfBytes, ratios);
+	if (syncRes.ok) return syncRes;
 
-	for (const u of updatedObjects) {
-		offsets.push({ objNum: u.objNum, genNum: u.genNum, offset: baseLen + appendStr.length });
-		appendStr += `${u.objNum} ${u.genNum} obj${u.body}endobj\n`;
+	const parsed = parsePdfStructure(pdfBytes);
+	if ('ok' in parsed) return parsed;
+	if (!/\/ObjStm\b/.test(parsed.text)) return syncRes;
+
+	const top = collectTopLevelPageObjects(parsed.text, parsed.maxObjNum);
+	const stm = await extractObjStmPageObjects(pdfBytes, parsed.text);
+	const mergedByObj = new Map<number, PdfObjectEntry>();
+	for (const c of stm.objects) mergedByObj.set(c.objNum, c);
+	for (const c of top.candidates) mergedByObj.set(c.objNum, c);
+
+	const updatedObjects = applyWidenToObjects([...mergedByObj.values()], ratios);
+	if (!updatedObjects.length) {
+		return {
+			ok: false,
+			pagesModified: 0,
+			reason: 'This PDF uses compressed object streams (/ObjStm) without readable /MediaBox or /CropBox entries.',
+		};
 	}
-
-	const xrefOffset = baseLen + appendStr.length;
-	appendStr += 'xref\n';
-	for (const o of offsets) {
-		const offPad = String(o.offset).padStart(10, '0');
-		const genPad = String(o.genNum).padStart(5, '0');
-		appendStr += `${o.objNum} 1\n${offPad} ${genPad} n \n`;
-	}
-
-	const trailerParts = [`/Size ${maxObjNum + 1}`, `/Root ${rootMatch[1]}`, `/Prev ${prevXref}`];
-	appendStr += `trailer\n<< ${trailerParts.join(' ')} >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
-
-	const tailBytes = encodeLatin1(appendStr);
-	const merged = new Uint8Array(pdfBytes.length + tailBytes.length);
-	merged.set(pdfBytes, 0);
-	merged.set(tailBytes, pdfBytes.length);
-	return { ok: true, bytes: merged, pagesModified: updatedObjects.length };
+	return finalizeWidenedPdf(pdfBytes, parsed, updatedObjects, Math.max(top.maxObjNum, stm.maxObjNum));
 }
 
 function sanitizeMarginFilename(rawName: string): string {
@@ -188,7 +243,7 @@ export async function createWidenedMarginAttachment(
 	if (!srcPath) return { ok: false, reason: 'Attachment file path not found' };
 
 	const srcBytes: Uint8Array = await io.read(srcPath);
-	const widened = widenPdfBytes(srcBytes, ratios);
+	const widened = await widenPdfBytesAsync(srcBytes, ratios);
 	if (!widened.ok || !widened.bytes) {
 		return { ok: false, reason: widened.reason || 'Failed to widen PDF margins' };
 	}

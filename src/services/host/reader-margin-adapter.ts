@@ -350,4 +350,4 @@ export function showHostToast(headline: string, message: string): void {
 	} catch { /* ignore */ }
 }
 
-export { getLiveReaderAnnotationKeys, installLastOpenedPdfHook, subscribeReaderPdfLifecycle } from './reader-margin-lifecycle.ts';
+export { getLiveReaderAnnotationKeys, hasReaderPdfEventBus, installLastOpenedPdfHook, subscribeReaderPdfLifecycle } from './reader-margin-lifecycle.ts';

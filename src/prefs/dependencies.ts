@@ -66,8 +66,12 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 	setSubtreeDisabled(doc.getElementById('zbf-sub-status-cfg'), !vnOn || !prefs.get('visualNotes.statusColumn.enable'));
 	setSubtreeDisabled(doc.getElementById('zbf-group-inspector'), !insOn);
 	setSubtreeDisabled(doc.getElementById('zbf-group-pdf'), !insOn);
-	setSubtreeDisabled(doc.getElementById('zbf-group-wordcite'), !wcOn);
-	setSubtreeDisabled(doc.getElementById('zbf-group-word-perf'), !wcOn);
+	const hostZotero = (doc.defaultView as any)?.Zotero || (globalThis as any).Zotero;
+	const wordSupported = hostZotero?.isMac === true || hostZotero?.isWin !== false;
+	const wordUnsupportedBanner = doc.getElementById('zbf-word-unsupported-banner') as HTMLElement | null;
+	if (wordUnsupportedBanner) wordUnsupportedBanner.hidden = wordSupported;
+	setSubtreeDisabled(doc.getElementById('zbf-group-wordcite'), !wcOn || !wordSupported);
+	setSubtreeDisabled(doc.getElementById('zbf-group-word-perf'), !wcOn || !wordSupported);
 
 	setSubtreeDisabled(doc.getElementById('zbf-sub-hcompact'), !wsOn || !prefs.get('workspace.enableHorizontalGroups'));
 	setSubtreeDisabled(

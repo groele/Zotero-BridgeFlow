@@ -38,6 +38,8 @@ export const HOST_CONTRACTS = Object.freeze([
 			'primaryViewStats',
 			'registerEventListener',
 			'getByTabID',
+			'PDFViewerApplication',
+			'getAnnotations',
 		],
 	},
 	{
