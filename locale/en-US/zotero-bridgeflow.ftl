@@ -583,3 +583,7 @@ zbf-desc-vn-minimap = Show a slim vertical bar beside the PDF scrollbar marking 
 zbf-pref-vn-figure-pin =
     .label = Floating Figure / Equation Pin Window (right-click annotation to pin)
 zbf-desc-vn-figure-pin = Right-click any PDF annotation and choose "Pin as Floating Figure / Equation" to keep figures or formulas visible while reading later pages.
+
+zbf-lookup-open-failed = Could not open this PDF
+zbf-lookup-insert-word = Insert in Word
+zbf-prefs-write-failed = Save failed. Retry the operation. { $reason }

@@ -1,3 +1,5 @@
+import { openLibraryItem } from '../../services/open-library-item.ts';
+import { loadStatusOwnership } from '../../services/status-ownership.ts';
 import { closeHubPage } from './hub/hub-page.ts';
 import { closeVisualColumnPopover } from './columns/column-popover-styles.ts';
 import { closeStatusPickerPopover } from './columns/status-rating-popover.ts';
@@ -52,7 +54,7 @@ export class VisualNotesDomainModule implements DomainModule {
 		this.services = services;
 		this.remarkColumn = new RemarkColumnController(kernel);
 		this.readingColumns = new ReadingColumnsController(kernel, undefined, {
-			onOpenItem: (itemID) => this.kernel.bus.emit('workspace:open-item-request', { itemID, preferExistingTab: true }),
+			onOpenItem: (itemID, win) => { void openLibraryItem(itemID, win, this.kernel.ports.get('workspace')); },
 			onOpenMatrix: (win, title, itemIDs) => this.openMatrixModal(win, title, itemIDs),
 			onOpenHub: (win) => this.openCollectionHub(win, 'annotations'),
 		});
@@ -93,6 +95,7 @@ export class VisualNotesDomainModule implements DomainModule {
 		this.active = true;
 		this.disposables.reset();
 
+		loadStatusOwnership(this.kernel.prefs.get('visualNotes.statusOwnership'), raw => this.kernel.prefs.set('visualNotes.statusOwnership', raw));
 		loadCustomStatusColors(this.kernel.prefs.get('visualNotes.statusCustomColors'));
 		bindCustomStatusColorPersistence((json) => {
 			if (this.kernel.prefs.get('visualNotes.statusCustomColors') !== json) {
@@ -103,17 +106,7 @@ export class VisualNotesDomainModule implements DomainModule {
 		this.syncFeatureStates();
 		this.annotationTools.register();
 		this.marginController.start();
-		if (!this.kernel.prefs.get('visualNotes.statusSyncZoteroTagColor')) {
-			this.runStatusTagDotSync(false);
-			const uiReady = (globalThis as any).Zotero?.uiReadyPromise;
-			if (uiReady && typeof uiReady.then === 'function') {
-				void uiReady.then(() => {
-					if (this.active && !this.kernel.prefs.get('visualNotes.statusSyncZoteroTagColor')) {
-						this.runStatusTagDotSync(false);
-					}
-				}).catch(() => {});
-			}
-		}
+		this.runStatusTagDotSync(Boolean(this.kernel.prefs.get('visualNotes.statusSyncZoteroTagColor')));
 
 		this.disposables.add(
 			this.kernel.prefs.observeKeys([...VISUAL_NOTES_WATCHED_PREFS], (key) => {
@@ -180,13 +173,10 @@ export class VisualNotesDomainModule implements DomainModule {
 	}
 
 	onMainWindowLoad(win: Window): void {
-		if (!this.active || !win) return;
+		if (!this.active || !win || this.windows.has(win)) return;
 		this.windows.add(win);
 		this.titleHeatmap.attachWindow(win);
 		this.galleryBoard.attachWindow(win);
-		if (!this.kernel.prefs.get('visualNotes.statusSyncZoteroTagColor')) {
-			this.runStatusTagDotSync(false);
-		}
 	}
 
 	onMainWindowUnload(win: Window): void {
@@ -263,14 +253,14 @@ export class VisualNotesDomainModule implements DomainModule {
 	openCollectionHub(win: Window, initialTab?: 'annotations' | 'notes'): void {
 		if (!this.active || !win || !this.kernel.prefs.get('visualNotes.collectionHub.enable')) return;
 		openCollectionNotesHubModal({
-			win, prefs: this.kernel.prefs, bus: this.kernel.bus, clipboard: this.services.clipboard, dataSource: this.dataSource, initialTab,
+			win, openItem: id => openLibraryItem(id, win, this.kernel.ports.get('workspace')), prefs: this.kernel.prefs, bus: this.kernel.bus, clipboard: this.services.clipboard, dataSource: this.dataSource, initialTab,
 			onRemarkMutated: () => { this.remarkColumn.refresh(); this.infoBriefNote.refresh(); this.galleryBoard.refreshWindows(); },
 		});
 	}
 
 	openMatrixModal(win: Window, title: string, itemIDs: readonly number[]): void {
 		if (!this.active || !this.kernel.prefs.get('workspace.enableAnnotationMatrix')) return;
-		openAnnotationMatrixModal({ win, title, itemIDs, prefs: this.kernel.prefs, bus: this.kernel.bus, clipboard: this.services.clipboard });
+		openAnnotationMatrixModal({ win, title, itemIDs, openItem: id => openLibraryItem(id, win, this.kernel.ports.get('workspace')), prefs: this.kernel.prefs, bus: this.kernel.bus, clipboard: this.services.clipboard });
 	}
 
 	openCurrentMatrix(win: Window): void {

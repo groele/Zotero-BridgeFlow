@@ -1,3 +1,6 @@
+import { isChineseLocale, tLocale } from '../../../kernel/locale.ts';
+import type { WordInsertResultPayload } from '../../../kernel/types.ts';
+import { formatInsertReceipt, formatPendingReceipt } from '../word-panel/word-cite-panel-model.ts';
 import { safeGetItemField } from '../../../services/item-resolution.ts';
 import type { LookupCandidate } from './citation-lookup-engine.ts';
 import { clearLookupResult, renderLookupTitle, setLookupL10n } from '../csl-preview/inspector-styles.ts';
@@ -5,8 +8,8 @@ import { clearLookupResult, renderLookupTitle, setLookupL10n } from '../csl-prev
 export interface LookupCardCallbacks {
 	resolveItem: (candidate: LookupCandidate) => any;
 	onLocate: (itemID: number) => Promise<boolean>;
-	onOpenPdf: (itemOrID: any) => Promise<boolean>;
-	onCiteWord?: (itemID: number) => boolean;
+	onOpenPdf: (itemOrID: any) => Promise<'opened' | 'missing' | 'failed'>;
+	onCiteWord?: (itemID: number) => Promise<WordInsertResultPayload>;
 	isActive: () => boolean;
 }
 
@@ -41,7 +44,7 @@ export function renderLookupItemCard(
 	const pages = safeGetItemField(target, 'pages');
 	const headPart = [journal, year ? `(${year})` : ''].filter(Boolean).join(' ');
 	const metaParts = [headPart, vol ? `Vol.${vol}` : '', pages ? `pp.${pages}` : ''].filter(Boolean);
-	meta.textContent = metaParts.join(' · ') || '本地文库条目';
+	meta.textContent = metaParts.join(' · ') || tLocale('本地文库条目', 'Library item', doc);
 	card.appendChild(meta);
 
 	const actRow = doc.createElementNS('http://www.w3.org/1999/xhtml', 'div') as HTMLElement;
@@ -73,7 +76,9 @@ export function renderLookupItemCard(
 		pdfBtn.disabled = true;
 		try {
 			const opened = await cb.onOpenPdf(target || candidate.itemID);
-			if (cb.isActive() && !opened) {
+			if (cb.isActive() && opened === 'failed') {
+				setLookupL10n(stateEl, 'zbf-lookup-open-failed', 'Could not open this PDF');
+			} else if (cb.isActive() && opened === 'missing') {
 				setLookupL10n(stateEl, 'zbf-lookup-status-no-pdf', '未找到 PDF 附件');
 			}
 		} finally {
@@ -85,14 +90,18 @@ export function renderLookupItemCard(
 	if (cb.onCiteWord) {
 		const citeBtn = doc.createElementNS('http://www.w3.org/1999/xhtml', 'button') as HTMLButtonElement;
 		citeBtn.type = 'button';
-		citeBtn.textContent = '插入 Word';
-		citeBtn.title = '在当前 Word 光标处插入此文献的可编辑引文域';
-		citeBtn.onclick = () => {
-			const sent = cb.onCiteWord?.(candidate.itemID);
-			if (cb.isActive() && sent) {
-				stateEl.removeAttribute('data-l10n-id');
-				stateEl.textContent = '已发送至 Word 光标处';
-			}
+		setLookupL10n(citeBtn, 'zbf-lookup-insert-word', 'Insert in Word');
+		const insert = cb.onCiteWord;
+		citeBtn.onclick = async () => {
+			if (citeBtn.disabled) return;
+			citeBtn.disabled = true;
+			const zh = isChineseLocale(doc);
+			stateEl.removeAttribute('data-l10n-id');
+			stateEl.textContent = formatPendingReceipt('insert', zh).text;
+			try {
+				const result = await insert(candidate.itemID);
+				if (cb.isActive()) stateEl.textContent = formatInsertReceipt(result, zh).text;
+			} finally { citeBtn.disabled = false; }
 		};
 		actRow.appendChild(citeBtn);
 	}

@@ -140,7 +140,6 @@ export interface BridgeFlowEventMap {
 	'notifier:event': NotifierEventPayload;
 	'citation:snapshot-updated': CitationSnapshotPayload;
 	'citation:copied': CitationCopiedPayload;
-	'workspace:open-item-request': OpenItemRequestPayload;
 	'workspace:groups-updated': { readonly groups: readonly WorkspaceGroupSummary[] };
 	'workspace:groups-query': { readonly requester?: string };
 	'workspace:reader-neighbors-updated': ReaderNeighborsPayload;

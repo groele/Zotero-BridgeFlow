@@ -36,6 +36,7 @@ pref("extensions.zotero.bridgeflow.visualNotes.infoBriefNote.enable", true);
 pref("extensions.zotero.bridgeflow.visualNotes.showTitleTagDots", false);
 pref("extensions.zotero.bridgeflow.visualNotes.statusColumn.enable", true);
 pref("extensions.zotero.bridgeflow.visualNotes.statusSyncZoteroTagColor", false);
+pref("extensions.zotero.bridgeflow.visualNotes.statusOwnership", "");
 pref("extensions.zotero.bridgeflow.visualNotes.statusCustomColors", "");
 pref("extensions.zotero.bridgeflow.visualNotes.ratingColumn.enable", true);
 pref("extensions.zotero.bridgeflow.visualNotes.ratingStorage", "cache");

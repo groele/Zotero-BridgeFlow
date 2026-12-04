@@ -67,7 +67,7 @@ export function createViewportCoverHydrator(viewport: HTMLElement, doc: Document
 
 	const retried = new WeakSet<HTMLElement>();
 	const startCard = (card: HTMLElement) => {
-		if (disposed || tasks.has(card) || !card.isConnected) return;
+		if (disposed || !tracked.has(card) || tasks.has(card) || !card.isConnected) return;
 		const cover = card.querySelector<HTMLElement>('.zbf-gal-cover[data-pdf-att-id]');
 		const attID = Number(cover?.dataset.pdfAttId);
 		if (!cover || !attID || cover.querySelector('.zbf-gal-cover-img')) return;
@@ -85,13 +85,14 @@ export function createViewportCoverHydrator(viewport: HTMLElement, doc: Document
 			img.decoding = 'async';
 			img.hidden = true;
 			img.addEventListener('load', () => {
-				if (disposed || !cover.isConnected) return;
+				if (disposed || !tracked.has(card) || !cover.isConnected) return;
 				cover.querySelector('.zbf-gal-cover-abstract, .zbf-gal-cover-fallback')?.remove();
 				img.hidden = false;
 				img.setAttribute('data-loaded', 'true');
 			}, { once: true });
 			img.addEventListener('error', () => {
 				img.remove();
+				if (disposed || !tracked.has(card)) return;
 				rejectGalleryPdfCover(attID, url);
 				if (disposed || !tracked.has(card) || retried.has(card)) return;
 				retried.add(card);
@@ -195,6 +196,7 @@ export function syncVisualNotesToolbarGroup(opts: {
 		if (anchor) toolbar.insertBefore(tbGroup, anchor);
 		else toolbar.appendChild(tbGroup);
 	}
+	const focusedButton = tbGroup.contains(doc.activeElement) ? doc.activeElement?.id : null;
 	tbGroup.textContent = '';
 	let btnGallery: HTMLButtonElement | null = null;
 	let btnHub: HTMLButtonElement | null = null;
@@ -219,5 +221,6 @@ export function syncVisualNotesToolbarGroup(opts: {
 		btnHub.addEventListener('click', opts.onOpenHub);
 		tbGroup.appendChild(btnHub);
 	}
+	if (focusedButton) (doc.getElementById(focusedButton) || btnGallery || btnHub)?.focus();
 	return { tbGroup, btnGallery, btnHub };
 }

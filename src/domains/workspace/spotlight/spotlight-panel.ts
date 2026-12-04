@@ -72,6 +72,9 @@ export class WorkspaceSpotlightPanel {
 		const input = createWorkspaceElement(this.doc, 'input') as HTMLInputElement;
 		input.id = 'zbf-spotlight-input';
 		input.type = 'search';
+		input.setAttribute('role', 'combobox');
+		input.setAttribute('aria-expanded', 'true');
+		input.setAttribute('aria-controls', 'zbf-spotlight-list');
 		input.placeholder = tLocale(
 			'查找打开的标签、备注、分组或会话；输入 > 查看命令…',
 			'Search open tabs, notes, groups, or sessions; type > for commands…',
@@ -101,6 +104,7 @@ export class WorkspaceSpotlightPanel {
 
 		const list = createWorkspaceElement(this.doc, 'div');
 		list.id = 'zbf-spotlight-list';
+		list.setAttribute('role', 'listbox');
 
 		const footer = createWorkspaceElement(this.doc, 'div');
 		footer.className = 'zbf-spot-footer';
@@ -136,6 +140,8 @@ export class WorkspaceSpotlightPanel {
 		this.panelEl?.remove();
 		this.panelEl = null;
 		this.inputEl = null;
+		this.activeIndex = 0;
+		this.timer = 0;
 		this.listEl = null;
 		this.results = [];
 		this.rows = [];
@@ -188,13 +194,13 @@ export class WorkspaceSpotlightPanel {
 			else openTabs.push(it);
 		}
 		return [
-			{ key: 'tabs', title: '打开的标签页', items: openTabs },
-			{ key: 'word', title: 'Word 正在引用的文献', items: wordCites },
-			{ key: 'closed', title: '最近关闭的标签页', items: closedTabs },
-			{ key: 'sessions', title: '会话与快照', items: sessions },
-			{ key: 'groups', title: '标签组', items: groups },
-			{ key: 'library', title: '文库文献', items: library },
-			{ key: 'actions', title: '快捷操作', items: commands },
+			{ key: 'tabs', title: tLocale('打开的标签页', 'Open tabs', this.doc), items: openTabs },
+			{ key: 'word', title: tLocale('Word 正在引用的文献', 'Cited in Word', this.doc), items: wordCites },
+			{ key: 'closed', title: tLocale('最近关闭的标签页', 'Recently closed', this.doc), items: closedTabs },
+			{ key: 'sessions', title: tLocale('会话与快照', 'Sessions and snapshots', this.doc), items: sessions },
+			{ key: 'groups', title: tLocale('标签组', 'Tab groups', this.doc), items: groups },
+			{ key: 'library', title: tLocale('文库文献', 'Library items', this.doc), items: library },
+			{ key: 'actions', title: tLocale('快捷操作', 'Actions', this.doc), items: commands },
 		].filter((s) => s.items.length > 0);
 	}
 
@@ -204,8 +210,8 @@ export class WorkspaceSpotlightPanel {
 		if (item.id.startsWith('closed:')) return 'clock';
 		if (item.category === 'citation' || item.id.startsWith('word-cite')) return 'word';
 		if (item.category === 'command' || item.id.startsWith('cmd:')) return 'layers';
-		if (item.badge?.includes('虚拟')) return 'virtual';
-		if (item.badge?.includes('笔记')) return 'note';
+		if (item.id.startsWith('vtab:')) return 'virtual';
+		if ((item.badge === 'Note' || item.badge?.includes('笔记'))) return 'note';
 		return 'pdf';
 	}
 
@@ -219,9 +225,10 @@ export class WorkspaceSpotlightPanel {
 		if (!sections.length) {
 			this.results = [];
 			this.rows = [];
+			this.syncAccessibleSelection();
 			const empty = createWorkspaceElement(this.doc, 'div');
 			empty.className = 'zbf-spotlight-empty';
-			empty.textContent = hasQuery ? '没有匹配项。搜索整库请使用 Zotero 主文库搜索框。' : '当前没有打开的阅读标签。输入分组、会话名称，或输入 > 查看命令。';
+			empty.textContent = hasQuery ? tLocale('没有匹配项。搜索整库请使用 Zotero 主文库搜索框。', 'No matches. Use the library search to search all items.', this.doc) : tLocale('当前没有打开的阅读标签。输入分组、会话名称，或输入 > 查看命令。', 'No open reader tabs. Search groups or sessions, or type > for commands.', this.doc);
 			this.listEl.replaceChildren(empty);
 			return;
 		}
@@ -254,6 +261,7 @@ export class WorkspaceSpotlightPanel {
 				visible.push(item);
 
 				const row = createWorkspaceElement(this.doc, 'div');
+				row.id = 'zbf-spot-option-' + idx;
 				row.setAttribute('role', 'option');
 				row.className = 'zbf-spot-row';
 				row.addEventListener('mouseenter', () => this.setActive(idx, false));
@@ -293,6 +301,7 @@ export class WorkspaceSpotlightPanel {
 		this.results = visible;
 		this.activeIndex = Math.min(this.activeIndex, Math.max(0, this.results.length - 1));
 		this.rows[this.activeIndex]?.classList.add('active');
+		this.syncAccessibleSelection();
 	}
 
 	private setActive(idx: number, scroll = true): void {
@@ -303,11 +312,23 @@ export class WorkspaceSpotlightPanel {
 			this.rows[next]?.classList.add('active');
 			this.activeIndex = next;
 		}
+		this.syncAccessibleSelection();
 		if (scroll) this.rows[next]?.scrollIntoView?.({ block: 'nearest' });
 	}
 
+	private syncAccessibleSelection(): void {
+		const row = this.rows[this.activeIndex];
+		if (row) this.inputEl?.setAttribute('aria-activedescendant', row.id);
+		else this.inputEl?.removeAttribute('aria-activedescendant');
+	}
+
 	private handleKeydown(e: KeyboardEvent): void {
-		if (e.isComposing) return;
+		if (e.isComposing || e.keyCode === 229) return;
+		if (this.timer && this.inputEl && ['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) {
+			this.win.clearTimeout(this.timer);
+			this.timer = 0;
+			this.renderResults(this.inputEl.value);
+		}
 		if (e.key === 'Escape') {
 			e.preventDefault();
 			this.close();

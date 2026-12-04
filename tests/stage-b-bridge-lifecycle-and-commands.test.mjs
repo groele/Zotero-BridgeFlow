@@ -80,7 +80,6 @@ test('PluginKernel automatically stops/restarts bridges based on required domain
 	assert.equal(app.kernel.isBridgeActive('cite-badge-bridge'), true);
 	assert.equal(app.kernel.isBridgeActive('spotlight-fusion-bridge'), true);
 	assert.equal(app.kernel.isBridgeActive('visual-notes-bridge'), true);
-	assert.equal(app.kernel.isBridgeActive('lookup-workspace-bridge'), true);
 	assert.equal(app.kernel.isBridgeActive('copy-history-bridge'), true);
 	assert.equal(app.kernel.ports.has('workspace'), true);
 	assert.equal(app.kernel.ports.has('visual-notes'), true);
@@ -111,7 +110,6 @@ test('PluginKernel automatically stops/restarts bridges based on required domain
 	assert.equal(app.kernel.isBridgeActive('cite-badge-bridge'), false);
 	assert.equal(app.kernel.isBridgeActive('spotlight-fusion-bridge'), false);
 	assert.equal(app.kernel.isBridgeActive('visual-notes-bridge'), true);
-	assert.equal(app.kernel.isBridgeActive('lookup-workspace-bridge'), true);
 	assert.equal(badgeCounts.at(-1), 0, 'CiteBadgeBridge.stop() should clear sidebar badges');
 	assert.equal(app.workspace.spotlight.query('#4', mockWin).length, 0, 'SpotlightFusionBridge provider should be unregistered');
 

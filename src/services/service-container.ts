@@ -1,3 +1,4 @@
+import { tLocale } from '../kernel/locale.ts';
 import type { PluginKernel } from '../kernel/plugin-kernel.ts';
 import { CitationHistoryStore } from './citation-history-store.ts';
 import { UnifiedClipboardService } from './clipboard-service.ts';
@@ -65,6 +66,12 @@ export class ServiceContainer {
 				if (target === 'disk' || target === 'all') this.history.clear();
 			}),
 		);
+	}
+
+	async confirmClearCitationHistory(win?: Window | null): Promise<'cancelled' | 'cleared' | 'failed'> {
+		if (!win?.confirm?.(tLocale('清空所有已复制的引文历史和反查缓存？', 'Clear all copied citation history and lookup caches?', win.document))) return 'cancelled';
+		this.kernel.bus.emit('inspector:clear-cache', { target: 'memory' });
+		return await this.history.clear() ? 'cleared' : 'failed';
 	}
 
 	syncHistoryConfig(): void {

@@ -1,3 +1,4 @@
+import { installStatusColor } from './status-ownership.ts';
 const HEX_RE = /^#[\da-f]{6}$/i;
 const customColors = new Map<string, string>();
 let onChangedHook: ((serialized: string) => void) | null = null;
@@ -49,54 +50,11 @@ export function rememberCustomStatusColor(tag: string, color: string): void {
 	onChangedHook?.(serializeCustomStatusColors());
 }
 
-export async function purgeZoteroStatusTagColors(
-	isStatusTag: (tagName: string, excludedTag?: string) => boolean,
-	excludedTag = '/Citations',
-): Promise<number> {
-	const zotero = (globalThis as any).Zotero;
-	const zTags = zotero?.Tags;
-	if (typeof zTags?.getColors !== 'function' || typeof zTags?.setColor !== 'function') return 0;
-
-	const libs: Array<{ libraryID?: number }> = zotero?.Libraries?.getAll?.()
-		|| [{ libraryID: Number(zotero?.Libraries?.userLibraryID || 1) }];
-	let removed = 0;
-	for (const lib of libs) {
-		const libID = Number(lib?.libraryID || 0);
-		if (!Number.isInteger(libID) || libID <= 0) continue;
-		let entries: Array<[string, any]> = [];
-		try {
-			const colors = zTags.getColors(libID);
-			if (colors instanceof Map || typeof colors?.entries === 'function') {
-				entries = [...colors.entries()];
-			} else if (Array.isArray(colors)) {
-				entries = colors.map((c: any) => [String(c?.name || ''), c]);
-			}
-		} catch {
-			entries = [];
-		}
-		for (const [rawName, val] of entries) {
-			const name = String(rawName || '').trim();
-			if (!isStatusTag(name, excludedTag)) continue;
-			const hex = typeof val === 'string' ? val : val?.color;
-			if (hex) rememberCustomStatusColor(name, hex);
-			try {
-				await zTags.setColor(libID, name, false);
-				removed++;
-			} catch { /* ignore read-only group library */ }
-		}
-	}
-	if (removed > 0) {
-		for (const w of (zotero?.getMainWindows?.() || [])) {
-			try { w?.ZoteroPane?.itemsView?.tree?.invalidate?.(); } catch { /* ignore */ }
-		}
-	}
-	return removed;
-}
-
 export async function restoreZoteroStatusTagColors(
-	isStatusTag: (tagName: string, excludedTag?: string) => boolean,
+	isStatusTag: (tagName: string, libraryID: number, excludedTag: string) => boolean,
 	resolveColor: (libraryID: number | undefined, tag: string) => string,
-	excludedTag = '/Citations',
+	excludedTag: string,
+	isCurrent: () => boolean,
 ): Promise<number> {
 	const zotero = (globalThis as any).Zotero;
 	const zTags = zotero?.Tags;
@@ -112,7 +70,7 @@ export async function restoreZoteroStatusTagColors(
 			if (!libID || typeof item?.getTags !== 'function') continue;
 			for (const entry of item.getTags() || []) {
 				const t = String(entry?.tag || '').trim();
-				if (!isStatusTag(t, excludedTag)) continue;
+				if (!isStatusTag(t, libID, excludedTag)) continue;
 				if (!seenByLib.has(libID)) seenByLib.set(libID, new Set());
 				seenByLib.get(libID)!.add(t);
 			}
@@ -122,10 +80,11 @@ export async function restoreZoteroStatusTagColors(
 	for (const [libID, tags] of seenByLib.entries()) {
 		let usedSlots = Number(zTags.getColors?.(libID)?.size || 0);
 		for (const tag of tags) {
+			if (!isCurrent()) return applied;
 			if (usedSlots >= 9) break;
 			if (zTags.getColor?.(libID, tag)) continue;
 			try {
-				await zTags.setColor(libID, tag, resolveColor(libID, tag));
+				if (!await installStatusColor(libID, tag, resolveColor(libID, tag))) continue;
 				usedSlots++;
 				applied++;
 			} catch { /* ignore Zotero 9-color cap or read-only lib */ }

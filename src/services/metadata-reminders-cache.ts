@@ -114,11 +114,11 @@ export class MetadataRemindersDiskCache {
 		return primary;
 	}
 
-	clearAll(immediate = false): void {
-		if (this.ignoredKeys.size === 0) return;
+	get lastError(): string { return this.file.lastError; }
+
+	clearAll(): Promise<boolean> {
 		this.ignoredKeys.clear();
-		if (immediate) void this.flushNow(true);
-		else this.scheduleFlush();
+		return this.flushNow(true);
 	}
 
 	private scheduleFlush(): void {

@@ -59,6 +59,7 @@ export const PREF_SCHEMA = {
 	'visualNotes.showTitleTagDots': { defaultValue: false },
 	'visualNotes.statusColumn.enable': { defaultValue: true },
 	'visualNotes.statusSyncZoteroTagColor': { defaultValue: false },
+	'visualNotes.statusOwnership': { defaultValue: '', resettable: false },
 	'visualNotes.statusCustomColors': { defaultValue: '', resettable: false },
 	'visualNotes.ratingColumn.enable': { defaultValue: true },
 	'visualNotes.ratingStorage': {

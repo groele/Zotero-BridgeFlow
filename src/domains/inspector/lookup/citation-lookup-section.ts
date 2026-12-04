@@ -1,7 +1,8 @@
 import { tLocale } from '../../../kernel/locale.ts';
+import type { WordInsertResultPayload } from '../../../kernel/types.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import type { Disposable } from '../../../kernel/types.ts';
-import { resolveActivePaneLibraryID } from '../../../services/host/index.ts';
+import { getHostTabs, resolveActivePaneLibraryID } from '../../../services/host/index.ts';
 import { locateItemInZoteroLibrary, resolvePdfAttachments } from '../../../services/item-resolution.ts';
 import { normalizePanePosition } from '../../../services/pane-positioner.ts';
 import type { ServiceContainer } from '../../../services/service-container.ts';
@@ -19,6 +20,7 @@ export class CitationLookupSectionController {
 	private unregisterFn: Disposable | null = null;
 	private sectionID: string | false = false;
 	private anchorSectionID: string | false = false;
+	private readonly syncLibrary = new WeakMap<HTMLElement, () => void>();
 	private readonly cleanups = new WeakMap<HTMLElement, () => void>();
 	private readonly kernel: PluginKernel;
 	private readonly services: ServiceContainer;
@@ -51,8 +53,10 @@ export class CitationLookupSectionController {
 			onDestroy: ({ body }: { body: HTMLElement }) => {
 				this.cleanups.get(body)?.();
 				this.cleanups.delete(body);
+				this.syncLibrary.delete(body);
 			},
 			onItemChange: ({ body, setEnabled }: { body: HTMLElement; setEnabled?: (v: boolean) => void }) => {
+				this.syncLibrary.get(body)?.();
 				setEnabled?.(true);
 				this.services.panePositions.observeAndQueue(body);
 				return true;
@@ -173,35 +177,46 @@ export class CitationLookupSectionController {
 		const resolveItem = (candidate: LookupCandidate): any =>
 			candidate.item || (globalThis as any).Zotero?.Items?.get?.(candidate.itemID) || null;
 
+		const pane = (doc.defaultView as any)?.ZoteroPane;
+		let currentLibrary = resolveActiveLibraryID(pane);
+		this.syncLibrary.set(body, () => {
+			const next = resolveActiveLibraryID(pane);
+			if (next === currentLibrary) return;
+			currentLibrary = next;
+			request++;
+			cancelPaste();
+			lookupController?.abort();
+			clearLookupResult(statusDiv);
+		});
+
 		const executeLookup = async (textToSearch: string) => {
 			const current = ++request;
+			const libraryID = currentLibrary = resolveActiveLibraryID(pane);
 			lookupController?.abort();
 			const controller = new (doc.defaultView?.AbortController ?? AbortController)();
 			lookupController = controller;
-			const isActive = () => current === request && body.isConnected && input.value.trim() === textToSearch.trim();
+			const isActive = () => current === request && libraryID === resolveActiveLibraryID(pane) && body.isConnected && input.value.trim() === textToSearch.trim();
 			if (!textToSearch.trim()) {
 				clearLookupResult(statusDiv);
 				return;
 			}
 			const cb = {
 				resolveItem,
-				onLocate: (id: number) => this.locateItem(id),
-				onOpenPdf: (target: any) => this.openItemPdf(target),
+				onLocate: (id: number) => locateItemInZoteroLibrary(id, { win: doc.defaultView }),
+				onOpenPdf: (target: any) => this.openItemPdf(target, doc.defaultView),
 				onCiteWord: this.kernel.prefs.get('modules.wordCite.enable') && this.kernel.prefs.get('wordCite.tabContextMenu.enable')
-					? (id: number) => {
-						const win = doc.defaultView || undefined;
-						const wordPort = this.kernel.ports.get('word-cite');
-						if (wordPort) void Promise.resolve(wordPort.insertItems([id], win)).catch(() => {});
-						else this.kernel.bus.emit('word:insert-items-request', { itemIDs: [id], win });
-						return true;
+					? async (id: number): Promise<WordInsertResultPayload> => {
+						const port = this.kernel.ports.get('word-cite');
+						const unavailable = { status: 'unavailable' as const, documentName: '', itemCount: 0 };
+						if (!port) return unavailable;
+						try { return await port.insertItems([id], doc.defaultView ?? undefined); }
+						catch { return unavailable; }
 					}
 					: undefined,
 				isActive,
 			};
 			setLookupL10n(statusDiv, 'zbf-lookup-status-searching', '正在反查本地文献库...');
 			try {
-				const pane = (doc.defaultView as any)?.ZoteroPane;
-				const libraryID = resolveActiveLibraryID(pane);
 				const outcome = await this.engine.resolveRich(textToSearch, {
 					libraryID, signal: controller.signal,
 					useHistory: this.kernel.prefs.get('inspector.lookup.historyEnable'),
@@ -218,9 +233,9 @@ export class CitationLookupSectionController {
 						renderLookupItemCard(doc, statusDiv, hit, '已匹配文献', 'zbf-lookup-state-matched', cb);
 					} else if (hit.source === 'physical-exact' || hit.source === 'doi') {
 						if (this.kernel.prefs.get('inspector.lookup.autoLocateExactMatch')) {
-							await this.locateInLibrary(hit.itemID);
+							const located = await locateItemInZoteroLibrary(hit.itemID, { win: doc.defaultView });
 							if (!isActive()) return;
-							renderLookupItemCard(doc, statusDiv, hit, '已定位文献', 'zbf-lookup-state-located', cb);
+							renderLookupItemCard(doc, statusDiv, hit, located ? '已定位文献' : '已匹配文献', located ? 'zbf-lookup-state-located' : 'zbf-lookup-state-matched', cb);
 						} else {
 							renderLookupItemCard(doc, statusDiv, hit, '已匹配文献', 'zbf-lookup-state-matched', cb);
 						}
@@ -241,7 +256,8 @@ export class CitationLookupSectionController {
 					`未在当前文库中找到匹配项 (解析: ${journalLabel}, ${yearLabel})`,
 					{ journal: journalLabel, year: yearLabel },
 				);
-			} catch {
+			} catch (error) {
+				this.kernel.logger.error('inspector:lookup', error);
 				if (isActive()) setLookupL10n(statusDiv, 'zbf-lookup-status-error', '查询失败，请重试或重新粘贴引文。');
 			}
 		};
@@ -274,6 +290,7 @@ export class CitationLookupSectionController {
 			}, 0);
 		};
 		input.onkeydown = (e: Event) => {
+			if ((e as KeyboardEvent).isComposing) return;
 			const key = (e as KeyboardEvent).key;
 			if (key === 'Enter') {
 				cancelPaste();
@@ -295,42 +312,33 @@ export class CitationLookupSectionController {
 		};
 	}
 
-	private async locateInLibrary(itemID: number): Promise<boolean> {
-		return locateItemInZoteroLibrary(itemID);
-	}
-
-	private async locateItem(itemID: number): Promise<boolean> {
-		if (this.kernel.prefs.get('fusion.lookupJumpExistingTab')) {
-			const req = { itemID, preferExistingTab: true, assignToActiveGroup: false };
-			const wsPort = this.kernel.ports.get('workspace');
-			if (wsPort) void Promise.resolve(wsPort.focusOrOpenItem(req)).catch(() => {});
-			else this.kernel.bus.emit('workspace:open-item-request', req);
-		}
-		return this.locateInLibrary(itemID);
-	}
-
-	private async openItemPdf(itemOrId: any): Promise<boolean> {
+	private async openItemPdf(itemOrId: any, win?: Window | null): Promise<'opened' | 'missing' | 'failed'> {
 		try {
-			const item = typeof itemOrId === 'number'
-				? await (globalThis as any).Zotero?.Items?.getAsync?.(itemOrId)
-				: itemOrId;
-			if (!item) return false;
-			const pdfs = await resolvePdfAttachments(item);
-			const first = pdfs[0];
-			if (!first) return false;
+			const zotero = (globalThis as any).Zotero;
+			const item = typeof itemOrId === 'number' ? await zotero?.Items?.getAsync?.(itemOrId) : itemOrId;
+			const [first] = await resolvePdfAttachments(item);
+			if (!first) return 'missing';
 			if (this.kernel.prefs.get('fusion.lookupJumpExistingTab')) {
-				const req = { itemID: Number(item.id || 0), attachmentID: first.id, preferExistingTab: true, assignToActiveGroup: true };
-				const wsPort = this.kernel.ports.get('workspace');
-				if (wsPort) void Promise.resolve(wsPort.focusOrOpenItem(req)).catch(() => {});
-				else this.kernel.bus.emit('workspace:open-item-request', req);
-				return true;
+				const port = this.kernel.ports.get('workspace');
+				if (port) {
+					try {
+						const result = await port.focusOrOpenItem({ itemID: item.id, attachmentID: first.id,
+							preferExistingTab: true, assignToActiveGroup: true }, win ?? undefined);
+						if (result === 'opened' || result === 'focused') return 'opened';
+					} catch { /* A reader may already have been created before grouping failed. */ }
+				}
+				for (const owner of new Set([win, ...(zotero?.getMainWindows?.() || [])])) {
+					const tab = getHostTabs(owner).find(t => t.type === 'reader' && t.data?.itemID === first.id);
+					if (tab && typeof owner?.Zotero_Tabs?.select === 'function') {
+						owner.Zotero_Tabs.select(tab.id);
+						owner.focus?.();
+						return 'opened';
+					}
+				}
 			}
-			const reader = (globalThis as any).Zotero?.Reader;
-			if (reader?.open) {
-				await reader.open(first.id);
-				return true;
-			}
-		} catch { /* ignore */ }
-		return false;
+			if (!zotero?.Reader?.open) return 'failed';
+			await zotero.Reader.open(first.id);
+			return 'opened';
+		} catch { return 'failed'; }
 	}
 }

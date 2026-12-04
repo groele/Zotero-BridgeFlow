@@ -12,6 +12,7 @@ export function mountCollectionHubFooterActions(opts: {
 	container: HTMLElement;
 	prefs: UnifiedPrefService;
 	bus?: TypedEventBus;
+	openItem: (id: number) => Promise<boolean>;
 	clipboard?: UnifiedClipboardService;
 	statusEl: HTMLElement;
 	zh: boolean;
@@ -44,7 +45,7 @@ export function mountCollectionHubFooterActions(opts: {
 		const ids = scope.items.map((it) => Number(it.id)).filter((id) => id > 0);
 		openAnnotationMatrixModal({
 			win, title: scope.scopeTitle, itemIDs: ids,
-			prefs, bus, clipboard, mountRoot: container,
+			prefs, bus, clipboard, openItem: opts.openItem, mountRoot: container,
 		});
 	});
 

@@ -1,3 +1,4 @@
+import { openLibraryItem } from '../../../services/open-library-item.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import type { RatingStorageLocation } from '../../../services/item-status-rating.ts';
 import type { GalleryCardModel, GalleryContentTab, GalleryGroupBy, GalleryMode, GallerySortField } from './gallery-board-helpers.ts';
@@ -65,7 +66,7 @@ export function createGalleryCardElementFactory(deps: GalleryCardFactoryDeps) {
 			},
 			onOpenReader: (picked, ev) => {
 				void openZoteroGalleryItem(deps.win, picked.item, ev, (itemID) => {
-					deps.kernel.bus.emit('workspace:open-item-request', { itemID, preferExistingTab: true });
+					void openLibraryItem(itemID, deps.win, deps.kernel.ports.get('workspace'));
 				});
 			},
 			onNavigateKey: (picked, key, ev) => {

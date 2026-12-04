@@ -1,3 +1,4 @@
+import { tLocale } from '../../../kernel/locale.ts';
 import type { CommandRegistry } from '../../../kernel/command-registry.ts';
 import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
 import type { Disposable, SpotlightItemResult, SpotlightProvider } from '../../../kernel/types.ts';
@@ -61,7 +62,7 @@ export class WorkspaceSpotlightEngine {
 					id: 'closed:' + rec.key,
 					category: 'tab',
 					title: stripItemTitleMarkup(rec.title) || rec.key,
-					badge: '已关闭',
+					badge: tLocale('已关闭', 'Closed', win.document),
 					action: () => { void this.tabs.openVirtualOrItem(win, rec.itemID, rec.groupId || undefined, false); },
 				});
 				if (results.length === limit) return results;
@@ -103,14 +104,14 @@ export class WorkspaceSpotlightEngine {
 					const vHay = `${vTitle} ${vm.shortTitle || ''} ${vm.creatorYear || ''} ${vm.collection || ''} ${remark}`.toLowerCase();
 					if (!vHay.includes(needle)) continue;
 					results.push({ id: 'vtab:' + key, category: 'tab', title: vTitle, subtitle: remark || vm.creatorYear || group.name,
-						badge: '虚拟保留', action: () => { void this.tabs.openVirtualOrItem(win, vm.itemID, group.id, false); } });
+						badge: tLocale('虚拟保留', 'Virtual', win.document), action: () => { void this.tabs.openVirtualOrItem(win, vm.itemID, group.id, false); } });
 					if (results.length === limit) return results;
 				}
 			}
 		}
 		for (const group of this.store.state.groups) {
 			if (!group.name.toLowerCase().includes(needle)) continue;
-			results.push({ id: 'group:' + group.id, category: 'collection', title: group.name, badge: '分组',
+			results.push({ id: 'group:' + group.id, category: 'collection', title: group.name, badge: tLocale('分组', 'Group', win.document),
 				action: () => {
 					this.store.setCollapsed(group.id, false);
 					const first = this.tabs.buildTrackedTabs(win).find(tab => !tab.virtual && tab.groupId === group.id);
@@ -121,7 +122,7 @@ export class WorkspaceSpotlightEngine {
 		if (this.prefs.get('workspace.enableSessions')) {
 			for (const session of this.store.state.sessions) {
 				if (session.isTemplate || !session.name.toLowerCase().includes(needle)) continue;
-				results.push({ id: 'session:' + session.id, category: 'collection', title: session.name, badge: '工作区',
+				results.push({ id: 'session:' + session.id, category: 'collection', title: session.name, badge: tLocale('工作区', 'Workspace', win.document),
 					action: () => { void this.tabs.restoreSession(win, session, true); } });
 				if (results.length === limit) return results;
 			}
@@ -166,17 +167,17 @@ export class WorkspaceSpotlightEngine {
 			{
 				id: 'cmd:auto-group',
 				category: 'command',
-				title: '> 按集合自动分组当前标签页',
-				subtitle: '为未分组的阅读标签页按所属 Zotero 集合归组',
-				badge: '命令',
+				title: tLocale('> 按集合自动分组当前标签页', '> Group tabs by collection', win.document),
+				subtitle: tLocale('为未分组的阅读标签页按所属 Zotero 集合归组', 'Group unassigned reading tabs by their Zotero collection', win.document),
+				badge: tLocale('命令', 'Command', win.document),
 				action: () => { this.tabs.autoGroupByCollection(win); },
 			},
 			{
 				id: 'cmd:pub-group',
 				category: 'command',
-				title: '> 按期刊 / 会议自动归组同期刊文献',
-				subtitle: '将同源期刊/会议（>=2篇）的未分组标签自动归组',
-				badge: '命令',
+				title: tLocale('> 按期刊 / 会议自动归组同期刊文献', '> Group tabs by publication', win.document),
+				subtitle: tLocale('将同源期刊/会议（>=2篇）的未分组标签自动归组', 'Group two or more tabs from the same journal or conference', win.document),
+				badge: tLocale('命令', 'Command', win.document),
 				action: () => {
 					for (const sug of this.tabs.getPublicationSuggestions(win)) {
 						const grp = this.store.state.groups.find((g) => g.name === sug.venue) ?? this.store.createGroup(sug.venue);
@@ -187,17 +188,17 @@ export class WorkspaceSpotlightEngine {
 			{
 				id: 'cmd:sleep-inactive',
 				category: 'command',
-				title: '> 休眠所有非活动标签页',
-				subtitle: '卸载后台未固定的阅读器以释放内存',
-				badge: '命令',
+				title: tLocale('> 休眠所有非活动标签页', '> Sleep inactive tabs', win.document),
+				subtitle: tLocale('卸载后台未固定的阅读器以释放内存', 'Unload unpinned background readers to release memory', win.document),
+				badge: tLocale('命令', 'Command', win.document),
 				action: () => { this.tabs.sleepInactiveTabs(win); },
 			},
 			{
 				id: 'cmd:toggle-sidebar',
 				category: 'command',
-				title: '> 切换左侧竖版工作区侧栏',
-				subtitle: '展开或收起 Zotero 左侧文献工作区面板',
-				badge: '命令',
+				title: tLocale('> 切换左侧竖版工作区侧栏', '> Toggle workspace sidebar', win.document),
+				subtitle: tLocale('展开或收起 Zotero 左侧文献工作区面板', 'Show or hide the vertical workspace sidebar', win.document),
+				badge: tLocale('命令', 'Command', win.document),
 				action: () => {
 					const cur = this.prefs.get('workspace.enableVerticalSidebar') && !this.prefs.get('workspace.verticalSidebarCollapsed');
 					if (!this.prefs.get('workspace.enableVerticalSidebar')) {
@@ -211,25 +212,25 @@ export class WorkspaceSpotlightEngine {
 			{
 				id: 'cmd:toggle-compact-topbar',
 				category: 'command',
-				title: '> 切换顶部横栏精简模式',
-				subtitle: '在完整横向分栏与精简标签栏间切换',
-				badge: '命令',
+				title: tLocale('> 切换顶部横栏精简模式', '> Toggle compact top bar', win.document),
+				subtitle: tLocale('在完整横向分栏与精简标签栏间切换', 'Switch between full and compact horizontal tabs', win.document),
+				badge: tLocale('命令', 'Command', win.document),
 				action: () => { this.prefs.set('workspace.compactTopBar', !this.prefs.get('workspace.compactTopBar')); },
 			},
 			{
 				id: 'cmd:save-snapshot',
 				category: 'command',
-				title: '> 保存当前工作区快照',
-				subtitle: '保存当前所有分组、固定标签与备注配置',
-				badge: '命令',
-				action: () => { this.store.saveSession(`快照 ${new Date().toLocaleTimeString()}`, { openKeys: this.tabs.openKeys(win) }); },
+				title: tLocale('> 保存当前工作区快照', '> Save workspace snapshot', win.document),
+				subtitle: tLocale('保存当前所有分组、固定标签与备注配置', 'Save groups, pinned tabs, and remarks', win.document),
+				badge: tLocale('命令', 'Command', win.document),
+				action: () => { this.store.saveSession(`${tLocale('快照', 'Snapshot', win.document)} ${new Date().toLocaleTimeString()}`, { openKeys: this.tabs.openKeys(win) }); },
 			},
 			{
 				id: 'cmd:copy-active-citation',
 				category: 'command',
-				title: '> 复制当前阅读文献的标准引文',
-				subtitle: '复制当前标签页文献的 CSL 引文并自动记入反查历史',
-				badge: '命令',
+				title: tLocale('> 复制当前阅读文献的标准引文', '> Copy current citation', win.document),
+				subtitle: tLocale('复制当前标签页文献的 CSL 引文并自动记入反查历史', 'Copy the current reader citation and record it in lookup history', win.document),
+				badge: tLocale('命令', 'Command', win.document),
 				action: () => {
 					const selID = String((win as any).Zotero_Tabs?.selectedID || '');
 					if (selID) void this.tabs.copyTabCitation(win, selID);
@@ -238,17 +239,17 @@ export class WorkspaceSpotlightEngine {
 			{
 				id: 'cmd:undo-close',
 				category: 'command',
-				title: '> 恢复最近关闭的标签页',
-				subtitle: '重新打开刚才关闭的文献阅读器',
-				badge: '命令',
+				title: tLocale('> 恢复最近关闭的标签页', '> Reopen last closed tab', win.document),
+				subtitle: tLocale('重新打开刚才关闭的文献阅读器', 'Reopen the most recently closed reader', win.document),
+				badge: tLocale('命令', 'Command', win.document),
 				action: () => { this.tabs.undoCloseTab(win); },
 			},
 			...(this.prefs.get('workspace.enableAnnotationMatrix') ? [{
 				id: 'cmd:open-annotation-matrix',
 				category: 'command' as const,
-				title: '> 生成已开文献对比矩阵',
-				subtitle: '按标注颜色维度汇总当前打开文献的批注，支持导出与插入 Word',
-				badge: '矩阵',
+				title: tLocale('> 生成已开文献对比矩阵', '> Compare open papers', win.document),
+				subtitle: tLocale('按标注颜色维度汇总当前打开文献的批注，支持导出与插入 Word', 'Compare annotations across open papers for export or Word', win.document),
+				badge: tLocale('矩阵', 'Matrix', win.document),
 				action: () => { this.tabs.openGroupAnnotationMatrix(win); },
 			}] : []),
 		];

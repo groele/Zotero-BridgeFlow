@@ -46,16 +46,25 @@ export function bindPreferenceActions(
 	const getApp = () => (globalThis as any).Zotero?.zoterobridgeflow;
 	const getMainWin = () => (globalThis as any).Zotero?.getMainWindow?.() || targetWin;
 
-	bindActionBtn(doc.getElementById('zbf-clear-cache'), () => {
-		getApp()?.kernel?.bus?.emit('inspector:clear-cache', { target: 'all' });
-		setStatusFeedback(doc, 'zbf-prefs-status-cache-cleared', '✓ Cleared all citation & lookup caches');
+	const showWriteError = (reason?: string) => {
+		const status = doc.getElementById('zbf-prefs-status');
+		status?.setAttribute('data-l10n-args', JSON.stringify({ reason: reason || '' }));
+		setStatusFeedback(doc, 'zbf-prefs-write-failed', 'Save failed. Retry the operation. ' + (reason || ''));
+	};
+	bindActionBtn(doc.getElementById('zbf-clear-cache'), async () => {
+		const services = getApp()?.services;
+		const result = await services?.confirmClearCitationHistory(targetWin);
+		if (result === 'cancelled') return;
+		if (result !== 'cleared') { showWriteError(services?.history?.lastError); return; }
+		setStatusFeedback(doc, 'zbf-prefs-status-cache-cleared', 'Cleared citation history and lookup caches');
 	});
 
-	const clearIgnoredReminders = () => {
+	const clearIgnoredReminders = async () => {
 		const app = getApp();
-		app?.services?.reminders?.clearAll?.(true);
+		const cache = app?.services?.reminders;
+		if (!await cache?.clearAll()) { showWriteError(cache?.lastError); return; }
 		app?.inspector?.wordCiteSection?.refreshAll?.();
-		setStatusFeedback(doc, 'zbf-prefs-status-reminders-restored', '✓ Restored all ignored metadata reminders');
+		setStatusFeedback(doc, 'zbf-prefs-status-reminders-restored', 'Restored all ignored metadata reminders');
 	};
 	bindActionBtn(doc.getElementById('zbf-btn-restore-reminders'), clearIgnoredReminders);
 	bindActionBtn(doc.getElementById('zbf-clear-ignored-reminders'), clearIgnoredReminders);
@@ -186,7 +195,7 @@ export function bindPreferenceActions(
 		);
 	});
 
-	bindActionBtn(doc.getElementById('zbf-clear-ratings-cache'), () => {
+	bindActionBtn(doc.getElementById('zbf-clear-ratings-cache'), async () => {
 		if (targetWin?.confirm && !targetWin.confirm(tLocale(
 			'确定要清空本地独立缓存 item-ratings.json 中的文献星级评价吗？（不影响工作区、简记及 Zotero 原生字段）',
 			'Clear all local star ratings in item-ratings.json? (Workspace, brief notes, and Zotero fields are untouched.)',
@@ -195,7 +204,8 @@ export function bindPreferenceActions(
 			return;
 		}
 		const app = getApp();
-		app?.services?.ratings?.clearAll?.(true);
+		const cache = app?.services?.ratings;
+		if (!await cache?.clearAll()) { showWriteError(cache?.lastError); return; }
 		app?.visualNotes?.refreshLibraryViews?.();
 		setStatusFeedback(doc, 'zbf-prefs-status-ratings-cleared', '✓ Cleared local item ratings cache file');
 	});

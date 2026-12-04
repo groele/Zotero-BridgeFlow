@@ -1,3 +1,4 @@
+import { monotonicNow as nowMs, yieldToHost } from '../../../services/cooperative-scheduling.ts';
 import type { CitationHistoryRecord, CitationHistoryStore } from '../../../services/citation-history-store.ts';
 import { isRegularValidItem, safeGetItemField } from '../../../services/item-resolution.ts';
 import {
@@ -20,7 +21,6 @@ export interface RichLookupOutcome {
 
 const YEAR_REGEX = /\b(1[89]\d{2}|20\d{2})\b/;
 const LOCAL_ITEMS_CACHE_TTL_MS = 15_000;
-const nowMs = (): number => (typeof globalThis.performance?.now === 'function' ? globalThis.performance.now() : Date.now());
 
 function containsStandaloneToken(haystackLower: string, tokenLower: string): boolean {
 	if (!tokenLower) return false;
@@ -107,9 +107,8 @@ export class CitationLookupEngine {
 		}
 
 		if (parsed && !options.libraryItems) {
-			const physical = await queryPhysicalCandidates(parsed, options.libraryID, signal);
+			const verified = await queryPhysicalCandidates(parsed, options.libraryID, signal);
 			if (signal?.aborted) return empty;
-			const verified = verifyAndFilterCandidates(physical, parsed);
 			if (verified.length) {
 				return {
 					parsed,
@@ -155,13 +154,20 @@ export class CitationLookupEngine {
 		const targetYear = extractYear(query);
 		const lowerQuery = query.toLowerCase();
 		const results: LookupCandidate[] = [];
+		const retain = (candidate: LookupCandidate) => {
+			if (results.length === 8 && results[7].score >= candidate.score) return;
+			const index = results.findIndex(previous => previous.score < candidate.score);
+			if (index < 0) results.push(candidate);
+			else results.splice(index, 0, candidate);
+			if (results.length > 8) results.pop();
+		};
 		const seen = new Set<number>();
 		let deadline = nowMs() + 6;
 
 		for (const item of candidates) {
 			if (signal?.aborted) return [];
 			if (nowMs() >= deadline) {
-				await new Promise<void>(resolve => setTimeout(resolve, 0));
+				await yieldToHost();
 				if (signal?.aborted) return [];
 				deadline = nowMs() + 6;
 			}
@@ -179,7 +185,6 @@ export class CitationLookupEngine {
 				const doi = extractDoi(safeGetItemField(item, 'DOI') || String(item.DOI || ''));
 				if (doi === targetDoi) {
 					results.push({ itemID: id, title, score: 98, source: 'doi', item });
-					continue;
 				}
 				continue;
 			}
@@ -196,12 +201,11 @@ export class CitationLookupEngine {
 			if (creator && creator.length >= 2 && lowerQuery.includes(creator)) score += 20;
 			if (title && title.length >= 8 && lowerQuery.includes(title.toLowerCase().slice(0, 24))) score += 45;
 
-			if (score >= 45) {
-				results.push({ itemID: id, title, score: Math.min(95, score), source: 'library-weighted', item });
+			if (score >= 45 && (results.length < 8 || Math.min(95, score) > results[7].score)) {
+				retain({ itemID: id, title, score: Math.min(95, score), source: 'library-weighted', item });
 			}
 		}
-		results.sort((a, b) => b.score - a.score);
-		return results.slice(0, 8);
+		return results;
 	}
 
 	private async fetchLocalLibraryItems(libraryID?: number): Promise<any[]> {
@@ -221,6 +225,11 @@ export class CitationLookupEngine {
 			if (this.localItemsCache.get(targetLibID) === entry) this.localItemsCache.delete(targetLibID);
 			return [];
 		});
+		this.localItemsCache.delete(targetLibID);
+		if (this.localItemsCache.size >= 4) {
+			const oldest = this.localItemsCache.keys().next().value;
+			if (oldest !== undefined) this.localItemsCache.delete(oldest);
+		}
 		this.localItemsCache.set(targetLibID, entry);
 		return entry.result;
 	}

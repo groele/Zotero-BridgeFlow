@@ -191,7 +191,7 @@ test('Stage C: WordCiteDomainModule registers WordCitePort and cmd:cite-selected
 	}
 });
 
-test('Stage C: InspectorDomainModule registers InspectorPort and cmd:clear-citation-cache on start() and unregisters cleanly on stop()', () => {
+test('Stage C: InspectorDomainModule registers InspectorPort and cmd:clear-citation-cache on start() and unregisters cleanly on stop()', async () => {
 	const prevZotero = globalThis.Zotero;
 	globalThis.Zotero = { locale: 'zh-CN' };
 
@@ -232,14 +232,19 @@ test('Stage C: InspectorDomainModule registers InspectorPort and cmd:clear-citat
 		assert.equal(services.history.count, 1);
 		assert.equal(busClearEvents, 0, 'InspectorPort.clearCache must not re-emit inspector:clear-cache');
 
-		// Target 'all' via Spotlight command clears both CSL cache and history
-		const mockWin = { document: { documentElement: null } };
-		const clearCmd = kernel.commands.query('> 清空', mockWin).find((c) => c.id === 'cmd:clear-citation-cache');
-		assert.ok(clearCmd, 'cmd:clear-citation-cache must be registered on CommandRegistry');
-		clearCmd.action();
+		await services.init();
+		const receipts = [];
+		const mockWin = { document: {}, confirm: () => false, alert: text => receipts.push(text) };
+		const clearCmd = kernel.commands.query('> 清空', mockWin).find(c => c.id === 'cmd:clear-citation-cache');
+		assert.ok(clearCmd);
+		await clearCmd.action();
+		assert.equal(services.history.count, 1);
+		mockWin.confirm = () => true;
+		await clearCmd.action();
 		assert.equal(cslClears, 2);
 		assert.equal(services.history.count, 0);
-		assert.equal(busClearEvents, 0);
+		assert.equal(busClearEvents, 1);
+		assert.equal(receipts.length, 1);
 
 		inspector.stop();
 		assert.equal(kernel.ports.has('inspector'), false, 'InspectorPort must unregister on stop()');
@@ -475,9 +480,10 @@ test('Stage C: WordCiteSectionController falls back gracefully to EventBus RPC w
 	}
 });
 
-test('Stage C: CitationLookupSectionController prefers WorkspacePort when registered and falls back to bus when absent', async () => {
+test('Stage C: CitationLookupSectionController opens PDFs using WorkspacePort or the native reader', async () => {
 	const prevZotero = globalThis.Zotero;
 	globalThis.Zotero = {
+		Reader: { open: async id => assert.equal(id, 9) },
 		Items: { get: () => null },
 		getMainWindow: () => null,
 	};
@@ -489,29 +495,16 @@ test('Stage C: CitationLookupSectionController prefers WorkspacePort when regist
 	const services = new ServiceContainer(kernel);
 	const lookup = new CitationLookupSectionController(kernel, services, new CitationLookupEngine(services.history));
 
-	const busOpens = [];
 	const portOpens = [];
-	kernel.bus.on('workspace:open-item-request', (req) => busOpens.push(req));
 
 	try {
-		// Without workspace port -> falls back to EventBus
-		await lookup.locateItem(777);
-		assert.equal(busOpens.length, 1);
-		assert.equal(busOpens[0].itemID, 777);
-
-		// With workspace port -> calls port directly without bus emission
+		const item = { id: 777, getBestAttachment: async () => ({ id: 9, isPDFAttachment: () => true }) };
+		assert.equal(await lookup.openItemPdf(item), 'opened');
 		const disposePort = kernel.ports.register('workspace', {
-			focusOrOpenItem: async (req) => { portOpens.push(req); return 'focused'; },
-			groupOpenTabsByItemIDs: () => null,
-			setCitationBadges: () => {},
-			getGroupSummaries: () => [],
-			getReaderNeighbors: () => null,
-			registerSpotlightProvider: () => () => {},
+			focusOrOpenItem: async req => { portOpens.push(req); return 'focused'; },
 		});
-		await lookup.locateItem(888);
-		assert.equal(busOpens.length, 1, 'no additional bus open-item emission when WorkspacePort is registered');
-		assert.equal(portOpens.length, 1);
-		assert.equal(portOpens[0].itemID, 888);
+		assert.equal(await lookup.openItemPdf(item), 'opened');
+		assert.equal(portOpens[0].attachmentID, 9);
 		disposePort();
 	} finally {
 		services.dispose();

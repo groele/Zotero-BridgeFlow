@@ -18,7 +18,7 @@ export interface AnnotationSummaryRecord {
 }
 
 export interface ReadingColumnCallbacks {
-	onOpenItem?: (itemID: number) => void;
+	onOpenItem?: (itemID: number, win: Window) => void;
 	onOpenMatrix?: (win: Window, title: string, itemIDs: readonly number[]) => void;
 	onOpenHub?: (win: Window) => void;
 }
@@ -121,7 +121,7 @@ export function buildReadTimeCell(opts: {
 			progress: prog,
 			zh,
 			heatColor,
-			onOpenItem: callbacks?.onOpenItem,
+			onOpenItem: id => callbacks?.onOpenItem?.(id, win),
 		});
 	});
 	fit.appendChild(chip);

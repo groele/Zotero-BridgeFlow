@@ -134,7 +134,11 @@ export class InspectorDomainModule implements DomainModule {
 					subtitle: tLocale('重置已记录的引文复制历史与反查索引', 'Reset copied citation lookup history and formatted preview cache', doc),
 					badge: tLocale('维护', 'Maint', doc),
 					keywords: 'clear cache 清空缓存 反查',
-					action: () => { this.clearCache('all'); },
+					action: async () => {
+						const result = await this.services.confirmClearCitationHistory(_win);
+						if (result === 'cleared') _win.alert(tLocale('已清空引文历史。', 'Citation history cleared.', doc));
+						if (result === 'failed') _win.alert(tLocale('保存失败，请重试。', 'Save failed. Please retry.', doc) + ' ' + this.services.history.lastError);
+					},
 				}],
 			}),
 		);
@@ -148,6 +152,7 @@ export class InspectorDomainModule implements DomainModule {
 					return;
 				}
 				if (event !== 'modify') return;
+				this.lookupEngine.clearCache();
 				void this.cslPreview.refreshModifiedItems(itemIDs);
 			}),
 		);

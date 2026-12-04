@@ -137,9 +137,11 @@ export class ItemRatingsDiskCache {
 		return `${JSON.stringify(payload, null, 2)}\n`;
 	}
 
-	clearAll(immediate = true): void {
+	clearAll(): Promise<boolean> {
+		if (this.flushTimer !== null) clearTimeout(this.flushTimer);
+		this.flushTimer = null;
 		this.ratings = {};
-		this.scheduleSave(immediate);
+		return this.file.write(() => this.exportJson(), 0, true);
 	}
 
 	scheduleSave(immediate = false): void {

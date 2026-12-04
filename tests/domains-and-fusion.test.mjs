@@ -228,14 +228,14 @@ test('Fusion Bridges 1-4: Tab copy -> Reverse lookup -> Jump open tab + Word bad
 	assert.equal(lookupHits[0]?.itemID, 201);
 	assert.equal(lookupHits[0]?.source, 'history-exact');
 
-	// Fusion 4: Reverse lookup emits open-item-request -> Workspace focuses existing tab & uncollapses its group
+	// Opening a lookup result focuses the existing tab and expands its group.
 	const grp = app.workspace.store.createGroup('Transformers');
 	app.workspace.store.assignToGroup('item:201', grp.id);
 	app.workspace.store.setCollapsed(grp.id, true);
 	win.Zotero_Tabs.select('tab-202');
 
-	app.kernel.bus.emit('workspace:open-item-request', { itemID: 201, preferExistingTab: true });
-	await new Promise((r) => setTimeout(r, 10));
+	const opened = await app.kernel.ports.get('workspace').focusOrOpenItem({ itemID: 201, preferExistingTab: true }, win);
+	assert.equal(opened, 'focused');
 	assert.equal(win._getSelected(), 'tab-201');
 	assert.equal(app.workspace.store.state.collapsed.includes(grp.id), false);
 
@@ -617,7 +617,7 @@ test('Preferences completeness: every user-facing PREF_SCHEMA key is exposed in 
 	for (const m of xhtml.matchAll(/preference="extensions\.zotero\.bridgeflow\.([^"]+)"/g)) exposed.add(m[1]);
 	for (const m of xhtml.matchAll(/data-zbf-pref="([^"]+)"/g)) exposed.add(m[1]);
 
-	const runtimeOnly = new Set(['workspace.document', 'workspace.verticalSidebarCollapsed', 'visualNotes.statusCustomColors']);
+	const runtimeOnly = new Set(['workspace.document', 'workspace.verticalSidebarCollapsed', 'visualNotes.statusCustomColors', 'visualNotes.statusOwnership']);
 	const missingFromUI = Object.keys(PREF_SCHEMA).filter((k) => !runtimeOnly.has(k) && !exposed.has(k));
 	const unknownInUI = [...exposed].filter((k) => !(k in PREF_SCHEMA) && !k.startsWith(PREF_PREFIX));
 

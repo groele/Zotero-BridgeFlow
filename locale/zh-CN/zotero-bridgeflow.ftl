@@ -583,3 +583,7 @@ zbf-desc-vn-minimap = 在 PDF 最右侧滚动条旁显示一条彩色细竖条�
 zbf-pref-vn-figure-pin =
     .label = 图表 / 公式画中画悬浮窗（右键批注钉选对照）
 zbf-desc-vn-figure-pin = 在 PDF 批注上右键选择「钉选为悬浮对照窗」，将图、表或公式固定在角落，边读后文边对照。
+
+zbf-lookup-open-failed = 无法打开此 PDF
+zbf-lookup-insert-word = 插入 Word
+zbf-prefs-write-failed = 保存失败，请重试此操作。{ $reason }

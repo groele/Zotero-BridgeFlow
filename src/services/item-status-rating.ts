@@ -3,7 +3,6 @@ import { isItemWritable } from './item-resolution.ts';
 import { clearStatusTagCache, resolveTargetRegularItem } from './status-tag-dots.ts';
 
 export {
-	clearNativeStatusTagDots,
 	DEFAULT_STATUS_PRESETS_EN,
 	DEFAULT_STATUS_PRESETS_ZH,
 	getItemStatus,

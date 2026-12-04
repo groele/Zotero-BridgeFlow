@@ -1,8 +1,8 @@
+import { clearOwnedColors, installStatusColor, isRegisteredStatus, registerStatus } from './status-ownership.ts';
 import { getActiveRatingsCache } from './item-ratings-cache.ts';
 import { isItemTrashedOrDeleted, isItemWritable, isRegularValidItem } from './item-resolution.ts';
 import {
 	getCustomStatusColor,
-	purgeZoteroStatusTagColors,
 	rememberCustomStatusColor,
 	restoreZoteroStatusTagColors,
 } from './status-tag-colors.ts';
@@ -72,6 +72,12 @@ export function isStatusTagName(tagName: string, excludedTag = '/Citations'): bo
 	return !(excludedTag && t.toLowerCase() === excludedTag.trim().toLowerCase());
 }
 
+const presetNames = new Set([...DEFAULT_STATUS_PRESETS_EN, ...DEFAULT_STATUS_PRESETS_ZH].map(p => p.tag.toLowerCase()));
+
+export function isManagedStatus(tag: string, libraryID: number, excludedTag: string): boolean {
+	return isStatusTagName(tag, excludedTag) && (presetNames.has(tag.toLowerCase()) || isRegisteredStatus(libraryID, tag));
+}
+
 export function normalizeHexColor(raw: string, fallback = '#2563eb'): string {
 	const hex = String(raw || '').trim();
 	if (/^#[\da-f]{6}$/i.test(hex)) return hex.toLowerCase();
@@ -118,7 +124,7 @@ export function getItemStatus(rawItem: any, excludedTag = '/Citations'): StatusO
 	let found: StatusOption | null = null;
 	for (const entry of item.getTags() || []) {
 		const t = String(entry?.tag || '').trim();
-		if (isStatusTagName(t, excludedTag)) {
+		if (isManagedStatus(t, item.libraryID, excludedTag)) {
 			found = { tag: t, label: t.replace(/^\/+/, ''), color: resolveStatusColor(item.libraryID, t) };
 			break;
 		}
@@ -127,7 +133,7 @@ export function getItemStatus(rawItem: any, excludedTag = '/Citations'): StatusO
 	return found;
 }
 
-export function listAvailableStatuses(items: readonly any[], zh = true, excludedTag = '/Citations'): StatusOption[] {
+export function listAvailableStatuses(items: readonly any[], zh = true, excludedTag = '/Citations', includeUnmanaged = false): StatusOption[] {
 	const presets = zh ? DEFAULT_STATUS_PRESETS_ZH : DEFAULT_STATUS_PRESETS_EN;
 	const byLower = new Map<string, StatusOption>();
 	for (const p of presets) byLower.set(p.tag.toLowerCase(), { ...p, color: resolveStatusColor(undefined, p.tag) });
@@ -136,7 +142,7 @@ export function listAvailableStatuses(items: readonly any[], zh = true, excluded
 		if (!item || typeof item.getTags !== 'function') continue;
 		for (const entry of item.getTags() || []) {
 			const t = String(entry?.tag || '').trim();
-			if (isStatusTagName(t, excludedTag) && !byLower.has(t.toLowerCase())) {
+			if ((includeUnmanaged ? isStatusTagName(t, excludedTag) : isManagedStatus(t, item.libraryID, excludedTag)) && !byLower.has(t.toLowerCase())) {
 				byLower.set(t.toLowerCase(), { tag: t, label: t.replace(/^\/+/, ''), color: resolveStatusColor(item.libraryID, t) });
 			}
 		}
@@ -157,7 +163,7 @@ export async function setItemStatus(
 	let changed = false;
 	for (const entry of item.getTags() || []) {
 		const t = String(entry?.tag || '').trim();
-		if (isStatusTagName(t, excluded) && t !== statusTag) {
+		if (isManagedStatus(t, item.libraryID, excluded) && t !== statusTag) {
 			item.removeTag?.(t);
 			changed = true;
 		}
@@ -175,7 +181,7 @@ export async function setItemStatus(
 				try {
 					const zTags = (globalThis as any).Zotero?.Tags;
 					if (item.libraryID && typeof zTags?.setColor === 'function' && !zTags?.getColor?.(item.libraryID, statusTag)) {
-						await zTags.setColor(item.libraryID, statusTag, cleanHex);
+						await installStatusColor(item.libraryID, statusTag, cleanHex);
 					}
 				} catch { /* ignore */ }
 			}
@@ -185,19 +191,21 @@ export async function setItemStatus(
 		clearStatusTagCache([Number(item?.id || 0), Number(rawItem?.id || 0)].filter((n) => n > 0));
 		await item.saveTx?.();
 	}
+	if (statusTag && !presetNames.has(statusTag.toLowerCase()) && !isRegisteredStatus(item.libraryID, statusTag)) {
+		registerStatus(item.libraryID, statusTag);
+		clearStatusTagCache();
+	}
 	return changed;
 }
 
-export function clearNativeStatusTagDots(excludedTag = '/Citations'): Promise<number> {
-	statusCache.clear();
-	return purgeZoteroStatusTagColors(isStatusTagName, excludedTag);
-}
+let syncGeneration = 0;
 
 export function syncNativeStatusTagDots(enable: boolean, excludedTag = '/Citations'): Promise<number> {
+	const generation = ++syncGeneration;
 	statusCache.clear();
 	return enable
-		? restoreZoteroStatusTagColors(isStatusTagName, resolveStatusColor, excludedTag)
-		: purgeZoteroStatusTagColors(isStatusTagName, excludedTag);
+		? restoreZoteroStatusTagColors(isManagedStatus, resolveStatusColor, excludedTag, () => generation === syncGeneration)
+		: clearOwnedColors(excludedTag);
 }
 
 export { getActiveRatingsCache };

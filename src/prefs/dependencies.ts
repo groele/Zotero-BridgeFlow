@@ -42,7 +42,9 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 	prefs.invalidate();
 	const wsOn = Boolean(prefs.get('modules.workspace.enable'));
 	const insOn = Boolean(prefs.get('modules.inspector.enable'));
-	const wcOn = Boolean(prefs.get('modules.wordCite.enable'));
+	const hostZotero = (doc.defaultView as any)?.Zotero || (globalThis as any).Zotero;
+	const wordSupported = hostZotero?.isMac === true || hostZotero?.isWin !== false;
+	const wcOn = wordSupported && Boolean(prefs.get('modules.wordCite.enable'));
 	const vnOn = Boolean(prefs.get('modules.visualNotes.enable'));
 	const vSideOn = wsOn && Boolean(prefs.get('workspace.enableVerticalSidebar'));
 
@@ -66,12 +68,10 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 	setSubtreeDisabled(doc.getElementById('zbf-sub-status-cfg'), !vnOn || !prefs.get('visualNotes.statusColumn.enable'));
 	setSubtreeDisabled(doc.getElementById('zbf-group-inspector'), !insOn);
 	setSubtreeDisabled(doc.getElementById('zbf-group-pdf'), !insOn);
-	const hostZotero = (doc.defaultView as any)?.Zotero || (globalThis as any).Zotero;
-	const wordSupported = hostZotero?.isMac === true || hostZotero?.isWin !== false;
 	const wordUnsupportedBanner = doc.getElementById('zbf-word-unsupported-banner') as HTMLElement | null;
 	if (wordUnsupportedBanner) wordUnsupportedBanner.hidden = wordSupported;
-	setSubtreeDisabled(doc.getElementById('zbf-group-wordcite'), !wcOn || !wordSupported);
-	setSubtreeDisabled(doc.getElementById('zbf-group-word-perf'), !wcOn || !wordSupported);
+	setSubtreeDisabled(doc.getElementById('zbf-group-wordcite'), !wcOn);
+	setSubtreeDisabled(doc.getElementById('zbf-group-word-perf'), !wcOn);
 
 	setSubtreeDisabled(doc.getElementById('zbf-sub-hcompact'), !wsOn || !prefs.get('workspace.enableHorizontalGroups'));
 	setSubtreeDisabled(

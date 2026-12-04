@@ -179,11 +179,13 @@ export class CitationHistoryStore {
 		return [];
 	}
 
-	clear(): void {
+	get lastError(): string { return this.disk.lastError; }
+
+	clear(): Promise<boolean> {
 		this.records.clear();
 		this.clearRevision++;
 		this.dirty = true;
-		this.scheduleSave();
+		return this.flushToDisk();
 	}
 
 	private async loadFromDisk(): Promise<void> {

@@ -22,6 +22,7 @@ interface HubOptions {
 	win: Window;
 	prefs: UnifiedPrefService;
 	bus?: TypedEventBus;
+	openItem: (id: number) => Promise<boolean>;
 	clipboard?: UnifiedClipboardService;
 	dataSource?: VisualNotesDataSource;
 	initialTab?: 'annotations' | 'notes';
@@ -248,7 +249,7 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 		const onStatus = (msg: string) => { statusEl.textContent = msg; };
 		const onOpenItem = (itemID: number) => {
 			options.win.focus?.();
-			options.bus?.emit('workspace:open-item-request', { itemID, preferExistingTab: true });
+			void options.openItem(itemID);
 		};
 		if (activeTab === 'annotations') {
 			const matchedCount = new Set(visibleAnnotations.map((ann) => ann.itemID)).size;
@@ -276,7 +277,7 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 	const foot = hubEl(doc, 'div');
 	foot.className = 'zbf-notebook-foot';
 	const actions = mountCollectionHubFooterActions({
-		doc, win: options.win, container, prefs: options.prefs, bus: options.bus,
+		doc, win: options.win, container, prefs: options.prefs, bus: options.bus, openItem: options.openItem,
 		clipboard: options.clipboard, statusEl, zh,
 		getPreferComment: () => preferComment,
 		computeCurrent,

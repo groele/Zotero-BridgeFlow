@@ -4,7 +4,7 @@
 
 # Zotero BridgeFlow（桥引）
 
-> 当前版本：**1.4.0** · 声明兼容范围：**Zotero `10.0` ~ `12.*`**（实测验证：`10.0.8`；`11`/`12` 待真机环境补测）· 协议：**AGPL-3.0-or-later**
+> 当前版本：**1.5.0** · 声明兼容范围：**Zotero `10.0` ~ `12.*`**（实测验证：`10.0.8`；`11`/`12` 待真机环境补测）· 协议：**AGPL-3.0-or-later**
 
 </div>
 
@@ -22,7 +22,7 @@
 - **三态标签生命周期与会话快照**：支持固定标签页、空闲自动/手动休眠标签释放内存、保留分组虚拟成员；支持手动快照、模板快照与自动滚动快照，并通过中心弹窗（Hub）执行期刊/会议智能归组与工作区 JSON 导出/导入。
 - **阅读器同条目多版本/附件切换器**：当条目包含多个附件（如主 PDF、补充材料、翻译 PDF、网页快照或 EPUB）时，在阅读器顶部工具栏自动显示 `共 N 个版本 ⌄` 按钮，一键切换兄弟附件并保留当前工作区分组归属。
 - **Spotlight 全局命令与快速查找 (`Ctrl+P` / `Cmd+P`)**：
-  - 打开即展示最近标签、Word 正在引用的文献、最近关闭标签、会话快照与分组；输入后按标题、作者、备注、分组检索，输入 `>` 进入命令模式（如直达分组、一键将 Word 正在引用的打开文献生成对比矩阵等）。
+  - 打开即展示最多 12 个已打开的阅读标签。输入关键词查找分组、快照和 Word 引用，输入 >recent 查看最近关闭的标签；输入后按标题、作者、备注、分组检索，输入 `>` 进入命令模式（如直达分组、一键将 Word 正在引用的打开文献生成对比矩阵等）。
   - 列表高度自适应当前窗口剩余可视空间，防按键清空白闪。
 - **高精度阅读计时与悬停预览卡片**：
   - 在主窗口聚焦、激活阅读器标签且未进入 3 分钟键鼠/滚轮/翻页无操作空闲时，每 15 秒及切页/关页瞬间结算停留秒数（单跳 `30s` 封顶防止系统休眠漂移），切页尾数精准归属至刚离开的旧标签与对应页码；
@@ -36,7 +36,7 @@
 
 - **题名阅读热力图与五大文库列（状态 · 评级 · 阅读时长 · 标注分布 · 简记）**：
   - 将论文全篇划分为最多 16 个分桶，根据逐页累计停留时长生成相对强度渐变色条叠加渲染在 Zotero 主列表题名后（悬停即显示时长、进度与峰值停留页），支持自定义热力图基色、最大不透明度与选中行高亮反白，不修改 Zotero 原生题名字段；
-  - 主文库支持按需开启 **「阅读状态」**（`/` 前缀彩色胶囊，支持不破坏多选的批量指派、键盘 `↑/↓/1–9` 快选与 6 色快捷色板自定义新建，默认不注册 Zotero 原生题名前彩色圆点标记并可在设置中按需开启同步，自动避开 Word 引用托管标签）、**「评级」**（`1–5 ⭐` 饱满原生星标连贯悬停预览、乐观即时点亮、不破坏多选批量打分，默认写入独立缓存 `item-ratings.json` 零污染文库，亦兼容读取或切换至 `Extra` 字段 `Rating: N` 或星标标签 `⭐`–`⭐⭐⭐⭐⭐`）、**「阅读时长」**（含微型进度条，点击展开页级停留热力柱并可一键直跳峰值页/上次页）、**「标注分布」**（按实际高亮色渲染比例堆叠条，点击展开色彩统计、批注预览直跳 PDF 与对比矩阵入口）与 **「简记」** 五大原生列（均内置 5,000 条级 LRU 缓存与防抖刷新）。
+  - 主文库支持按需开启 **「阅读状态」**（`/` 前缀彩色胶囊，支持不破坏多选的批量指派、键盘 `↑/↓/1–9` 快选与 6 色快捷色板自定义新建，默认不注册 Zotero 原生题名前彩色圆点标记并可在设置中按需开启同步，个人斜杠标签通过“用作阅读状态”按库纳入管理，关闭原生同步只撤销插件登记且颜色仍匹配的原生配色）、**「评级」**（`1–5 ⭐` 饱满原生星标连贯悬停预览、乐观即时点亮、不破坏多选批量打分，默认写入独立缓存 `item-ratings.json` 零污染文库，亦兼容读取或切换至 `Extra` 字段 `Rating: N` 或星标标签 `⭐`–`⭐⭐⭐⭐⭐`）、**「阅读时长」**（含微型进度条，点击展开页级停留热力柱并可一键直跳峰值页/上次页）、**「标注分布」**（按实际高亮色渲染比例堆叠条，点击展开色彩统计、批注预览直跳 PDF 与对比矩阵入口）与 **「简记」** 五大原生列（均内置 5,000 条级 LRU 缓存与防抖刷新）。
 - **画廊视图与多维度拖拽看板 (`Gallery & Kanban Board`)**：
   - 在主文献库顶部工具栏提供 **「▦ 画廊/看板」** 一键切换按钮（亦支持 `Ctrl+P` Spotlight 唤起），采用 **原生 DOM 注入接管 + `MutationObserver` 显隐互斥守卫 + `ZoteroPane` 状态适配器**，与原生的多选（`Click` / `Ctrl+Click` / `Shift+Click` / 键盘方向键）、右键 `#zotero-itemmenu` 上下文菜单及双击打开无缝双向桥接；
   - 内置 **Fenwick 树高度索引虚拟滚动 (`GalleryHeightIndex`)** 与 **滚动空闲检测 (`scrollIdle`)**，配合 **离屏复用 Zotero 内置 `<attachment-preview>` 渲染首页封面 + 视口距离优先级队列 + `AbortController` 移出取消 + 文件 `[lastModified, size]` 与 `SHA-256` 指纹磁盘缓存**（自动清理过期与旧版缓存），支持 **瀑布流画廊网格** 与 **6 大维度分组看板**（跨列批量拖拽修改状态/星级、列头拖拽重排）在数千篇文献规模下流畅滚动。
@@ -65,13 +65,14 @@
 
 ---
 
-## 五大跨领域事件联动 (`src/bridges/`)
+反查、简记与批注矩阵共用工作区打开接口，可以定位已有标签页，也可以在工作区关闭时调用原生阅读器。
+
+## 跨领域事件联动 (`src/bridges/`)
 
 | Bridge 模块 | 协同能力 |
 |---|---|
 | `CopyHistoryBridge` | 从标签页右键、CSL 预览面板或 Spotlight 复制引文后自动沉淀至本地反查历史库 |
 | `CiteBadgeBridge` | 将 Word 正在引用的条目标识与序数实时投射为垂直侧栏与悬停卡片的 `[N]` 徽标 |
-| `LookupWorkspaceBridge` | 点击反查命中条目时优先激活并展开其在工作区中已打开的标签页及分组 |
 | `SpotlightFusionBridge` | 通过 `Ctrl+P` > 命令一键归组当前 Word 正在引用的打开文献，或直接生成对比矩阵 |
 | `VisualNotesBridge` | 将独立简记、阅读热力进度变化与 `Extra` 同步桥接至主文库列及信息面板 |
 
@@ -108,7 +109,7 @@
 
 - **五层微内核与子域模块化结构**：`bootstrap.js` ➔ `src/kernel/` ➔ `src/services/` ➔ `src/domains/`（`workspace/{store,tabs,topbar,sidebar,reader,spotlight,styles}`、`visual-notes/{columns,gallery,hub,reader}`、`inspector/{csl-preview,lookup,pdf,word-panel}`、`word-cite/{ipc,orphan,governance}`，4 个独立子域禁止直接横向导入）➔ `src/bridges/`，设置页 `src/preferences.ts` + `src/prefs/` 仅依赖 `kernel` 与 `services`。
 - **技术栈**：TypeScript `6.0.3`（`strict: true` / `tsc --noEmit`）、esbuild `0.28.2`（`minifyIdentifiers: false` 保持符号与栈帧可读，内联 CSS 与无用空白/注释无损折叠）、Valibot `1.5.0`。
-- **架构与质量守卫**（`npm test` 强制前置执行）：包含单文件 `<= 360` 行上限、零 `@ts-ignore`/`@ts-nocheck`、五层依赖边界、Bridge 隔离与 `runtime.patch` 宿主围栏、EventBus 零僵尸事件、全链路 8 处版本号对齐、全库合法 CSS `font:` 简写校验、`en-US` ↔ `zh-CN` Fluent 键值完全对称与 `prefs.xhtml` 全量 `data-l10n-id` 存在性校验、`prefs.xhtml` 零硬编码中文、Zotero `10.0 ~ 12.*` API 合规等 **19 项静态守卫**、单元测试与真实本机 Zotero 宿主契约冒烟脚本（`npm run smoke:host`）。
+- **架构与质量守卫**（`npm test` 强制前置执行）：包含单文件 `<= 360` 行上限、零 `@ts-ignore`/`@ts-nocheck`、五层依赖边界、Bridge 隔离与 `runtime.patch` 宿主围栏、EventBus 零僵尸事件、全链路 8 处版本号对齐、全库合法 CSS `font:` 简写校验、`en-US` ↔ `zh-CN` Fluent 键值完全对称与 `prefs.xhtml` 全量 `data-l10n-id` 存在性校验、`prefs.xhtml` 零硬编码中文、Zotero `10.0 ~ 12.*` API 合规等 **21 项静态守卫**、单元测试与真实本机 Zotero 宿主契约冒烟脚本（`npm run smoke:host`）。
 
 环境要求：Node.js `>= 22.14`、PowerShell（用于打包 `.xpi`）。
 
@@ -129,17 +130,17 @@ npm run build:xpi
 | 维度 | 说明 |
 |---|---|
 | **声明兼容范围** | `manifest.json` / `update.json` 声明 `Zotero 10.0` ~ `12.*`（基于 Gecko 140+ / 153+ 标准 ESM 与 Web Components，禁止废弃 `Cu.import` / 单数 `ZoteroPane.getSelectedLibraryID`） |
-| **Zotero 10.0.8（Windows）** | **实测 PASS**：本机 `omni.ja` 宿主契约冒烟 (`npm run smoke:host`) 全项通过，安装、加载、设置页、工作区与阅读器热切换均在真机基线验证 |
+| **Zotero 10.0.8（Windows）** | **实测 PASS**：本机 `omni.ja` 宿主契约冒烟 (`npm run smoke:host`) 全项通过，当前候选版的界面与 Word 联动验证以本轮验收台账为准 |
 | **Zotero 11 / 12** | **待真机环境补测**：目前仅完成 API 前瞻静态守卫与兼容声明，尚无本地 Zotero 11 / 12 宿主二进制环境执行真机冒烟 |
-| **自动化测试能力边界** | `npm test` 覆盖 TypeScript 严格检查、19 项静态架构守卫（含静态与动态 `import()` 边界拦截）、全量 Node 单元测试（含热驻留 Reader Deck 停用恢复与 24 次多附件反复切换回归）及本机 `omni.ja` 符号契约校验；**`unit + host contract smoke` 不等同于完整 GUI E2E**（如 Word 真实 COM 拖拽插引、复杂渲染器交互仍需桌面端人工或 GUI 场景验证） |
+| **自动化测试能力边界** | `npm test` 覆盖 TypeScript 严格检查、21 项静态架构守卫（含静态与动态 `import()` 边界拦截）、全量 Node 单元测试（含热驻留 Reader Deck 停用恢复与 24 次多附件反复切换回归）及本机 `omni.ja` 符号契约校验；**`unit + host contract smoke` 不等同于完整 GUI E2E**（如 Word 真实 COM 拖拽插引、复杂渲染器交互仍需桌面端人工或 GUI 场景验证） |
 
 ---
 
-## 安装包完整性校验 (`v1.4.0`)
+## 安装包完整性校验 (`v1.5.0`)
 
-- 文件名：`Zotero-BridgeFlow-1.4.0.xpi`（`345,473` 字节，19 个条目，确定性构建）
-- SHA-256：`B003F5D4EE0675B0C5ED0FC2FD4CB01C258877411D8D0918D643B52ABFE6FA9D`
-- SHA-512：`E2DBF2737F578EC91834D2F4CF3D786BC4D419753AB05410BA379EF474D1617F1D38A04AEF7C050D4717A2FAA423CD69214594AE490B5CED62000A4273DBAABF`
+- 文件名：`Zotero-BridgeFlow-1.5.0.xpi`（`347,384` 字节，19 个条目，确定性构建）
+- SHA-256：`9C3BFADB63C54535C8EDE6CEA7818BC6EEA6B46F32B055ACADE9A74C61A97EDF`
+- SHA-512：`25E28829638D1A27CA2771E31254EBD370700E6B2D8A538E4B7AB1B6F57EA111F0D5AFEDA8E80D36D75695ACD6231397D0C02E5E847BE0A1BFA3AF39448E42BA`
 
 ---
 

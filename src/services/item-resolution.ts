@@ -136,7 +136,7 @@ export async function locateItemInZoteroLibrary(
 		const zotero = (globalThis as any).Zotero;
 		const win = ((options.win as any)?.ZoteroPane ? options.win : zotero?.getMainWindow?.()) as any;
 		const pane = win?.ZoteroPane;
-		if (!pane) return false;
+		if (typeof pane?.selectItem !== 'function') return false;
 		const rawItem = typeof itemOrID === 'number'
 			? (zotero?.Items?.get?.(itemOrID) || await zotero?.Items?.getAsync?.(itemOrID))
 			: itemOrID;

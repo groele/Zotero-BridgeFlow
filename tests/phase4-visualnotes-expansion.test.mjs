@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import { StatusRatingColumnsController } from '../src/domains/visual-notes/columns/status-rating-columns.ts';
 import {
 	captureBatchTargets,
-	clearNativeStatusTagDots,
 	clearStatusRatingCaches,
 	getItemRating,
 	getItemStatus,
@@ -174,7 +173,7 @@ test('Phase 4.1: Status & Rating service handles /Citations exclusion, batch tar
 	assert.equal(getItemRating(itemA, 'tag'), 0);
 	assert.ok(!itemA.getTags().some((t) => t.tag.includes('⭐')));
 
-	const available = listAvailableStatuses([itemB, createFakeRegularItem({ id: 103, tags: ['/待复现'] })], true, '/Citations');
+	const available = listAvailableStatuses([itemB, createFakeRegularItem({ id: 103, tags: ['/待复现'] })], true, '/Citations', true);
 	assert.ok(available.some((s) => s.tag === '/待复现'));
 });
 
@@ -491,7 +490,7 @@ test('Phase 4.7: Dedicated item-ratings.json disk cache stores ratings without m
 		// Export & Clear
 		const exported = JSON.parse(reloaded.exportJson());
 		assert.equal(exported.ratings['1:ABCD1234'], 4);
-		reloaded.clearAll(false);
+		await reloaded.clearAll();
 		await reloaded.flushNow();
 		assert.equal(reloaded.getCount(), 0);
 		assert.equal(getItemRating(cleanItem, 'cache'), 0);
@@ -637,18 +636,9 @@ test('Phase 4.9: PDF page jump navigation, annotation-only Hub Markdown synthesi
 		assert.match(md, /Exciton binding energy reaches 320 meV\./);
 		assert.match(md, /关键实验观测/);
 
-		// 3. Purging native status tag dots removes /unread & /待复现 from Zotero.Tags, backs up custom color, and preserves /Citations & Important
-		const purged = await clearNativeStatusTagDots('/Citations');
-		assert.equal(purged, 2);
-		assert.equal(tagColorMap.has('/unread'), false);
-		assert.equal(tagColorMap.has('/待复现'), false);
-		assert.equal(tagColorMap.has('/Citations'), true);
-		assert.equal(tagColorMap.has('Important'), true);
-		assert.ok(invalidated > 0);
-		assert.match(serializeCustomStatusColors(), /#7c3aed/);
-
-		const customItem = createFakeRegularItem({ id: 951, tags: ['/待复现'] });
-		assert.equal(getItemStatus(customItem, '/Citations')?.color, '#7c3aed');
+		// Existing native colors have no BridgeFlow ownership, including legacy status names.
+		assert.equal(await syncNativeStatusTagDots(false, '/Citations'), 0);
+		for (const name of ['/unread', '/待复现', '/Citations', 'Important']) assert.ok(tagColorMap.has(name));
 
 		// 4. Default setItemStatus does NOT register Zotero colored tag dot; opting in with syncZoteroTagColor=true does
 		const statusTarget = createFakeRegularItem({ id: 952, tags: [] });
@@ -657,12 +647,10 @@ test('Phase 4.9: PDF page jump navigation, annotation-only Hub Markdown synthesi
 		await setItemStatus(statusTarget, '/精读', { color: '#0d9488', excludedTag: '/Citations', syncZoteroTagColor: true });
 		assert.equal(tagColorMap.get('/精读')?.color, '#0d9488');
 
-		// 5. Restoring status tag dots when user enables switch re-applies color for visible status tags
-		await clearNativeStatusTagDots('/Citations');
-		assert.equal(tagColorMap.has('/待复现'), false);
-		const restored = await syncNativeStatusTagDots(true, '/Citations');
-		assert.equal(restored, 1);
+		assert.equal(await syncNativeStatusTagDots(false, '/Citations'), 1);
+		assert.equal(tagColorMap.has('/精读'), false);
 		assert.equal(tagColorMap.get('/待复现')?.color, '#7c3aed');
+		assert.equal(await syncNativeStatusTagDots(true, '/Citations'), 0);
 	} finally {
 		loadCustomStatusColors('');
 		clearStatusRatingCaches();

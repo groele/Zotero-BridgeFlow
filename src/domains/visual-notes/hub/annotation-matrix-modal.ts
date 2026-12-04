@@ -27,6 +27,7 @@ export function openAnnotationMatrixModal(options: {
 	itemIDs: readonly number[];
 	prefs: UnifiedPrefService;
 	bus?: TypedEventBus;
+	openItem: (id: number) => Promise<boolean>;
 	clipboard?: UnifiedClipboardService;
 	mountRoot?: HTMLElement | null;
 }): void {
@@ -255,7 +256,7 @@ export function openAnnotationMatrixModal(options: {
 			link.title = '打开并聚焦此文献阅读器';
 			link.addEventListener('click', () => {
 				close();
-				options.bus?.emit('workspace:open-item-request', { itemID: row.itemID, preferExistingTab: true });
+				void options.openItem(row.itemID);
 			});
 			tdTitle.append(cb, link);
 			if (row.creatorYear) {

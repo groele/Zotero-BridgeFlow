@@ -1,3 +1,4 @@
+import { monotonicNow, yieldToHost } from '../../../services/cooperative-scheduling.ts';
 import { extractIdentifier, MAX_CITATION_INPUT_LEN } from '../../../services/citation-identifier.ts';
 export { extractIdentifier } from '../../../services/citation-identifier.ts';
 import { isRegularValidItem, safeGetItemField } from '../../../services/item-resolution.ts';
@@ -164,6 +165,8 @@ export function parseCompactCitation(input: string): ParsedCitation | null {
 	return null;
 }
 
+const stopwords = new Set(['of', 'the', 'and', 'for', 'in', 'on', 'a', 'an']);
+
 export function isJournalMatch(queryJournal: string, pubTitle: string, abbr: string): boolean {
 	const qNorm = normalizeJournal(queryJournal);
 	const pubNorm = normalizeJournal(pubTitle);
@@ -171,7 +174,6 @@ export function isJournalMatch(queryJournal: string, pubTitle: string, abbr: str
 	if (pubNorm === qNorm || abbrNorm === qNorm) return true;
 	if (!qNorm) return false;
 
-	const stopwords = new Set(['of', 'the', 'and', 'for', 'in', 'on', 'a', 'an']);
 	const pubAcronym = pubNorm.split(' ').filter((w) => !stopwords.has(w)).map((w) => w[0]).join('');
 	if (pubAcronym && pubAcronym === qNorm) return true;
 	const abbrAcronym = abbrNorm.split(' ').filter((w) => !stopwords.has(w)).map((w) => w[0]).join('');
@@ -216,11 +218,24 @@ export async function queryPhysicalCandidates(parsed: ParsedCitation, libraryID?
 		ids = await fallbackSearch.search();
 	}
 	if (signal?.aborted || !ids?.length) return [];
-	const loaded = typeof host.Items.getAsync === 'function'
-		? await host.Items.getAsync(ids)
-		: ids.map(id => host.Items.get?.(id));
-	return (Array.isArray(loaded) ? loaded : [loaded]).filter(item => item
-		&& (scope == null || item.libraryID == null || item.libraryID === scope));
+	const matched: any[] = [];
+	const matches = candidateMatcher(parsed);
+	let sliceStarted = monotonicNow();
+	for (let offset = 0; offset < ids.length; offset += 128) {
+		if (offset && monotonicNow() - sliceStarted >= 6) {
+			await yieldToHost();
+			sliceStarted = monotonicNow();
+		}
+		if (signal?.aborted) return [];
+		const batch = ids.slice(offset, offset + 128);
+		const loaded = typeof host.Items.getAsync === 'function'
+			? await host.Items.getAsync(batch) : batch.map(id => host.Items.get?.(id));
+		if (signal?.aborted) return [];
+		const scoped = (Array.isArray(loaded) ? loaded : [loaded]).filter(item => item
+			&& (scope == null || item.libraryID == null || item.libraryID === scope));
+		for (const item of scoped) if (matches(item)) matched.push(item);
+	}
+	return preferAuthorMatches(matched, parsed);
 }
 
 function expandEndPage(first?: string, last?: string): string | undefined {
@@ -233,7 +248,13 @@ function expandEndPage(first?: string, last?: string): string | undefined {
 }
 
 export function verifyAndFilterCandidates(candidates: readonly any[], parsed: ParsedCitation): any[] {
-	const matched = candidates.filter((item) => {
+	return preferAuthorMatches(candidates.filter(candidateMatcher(parsed)), parsed);
+}
+
+function candidateMatcher(parsed: ParsedCitation): (item: any) => boolean {
+	const journals = new Map<string, boolean>();
+	const normParsedLast = expandEndPage(parsed.firstPage, parsed.lastPage)?.toLowerCase();
+	return item => {
 		if (!isRegularValidItem(item)) return false;
 		if (parsed.doi) {
 			const itemDoi = extractIdentifier(safeGetItemField(item, 'DOI')).doi;
@@ -260,16 +281,23 @@ export function verifyAndFilterCandidates(candidates: readonly any[], parsed: Pa
 		const rawPages = safeGetItemField(item, 'pages').replace(/[\u2010-\u2015\u2212]/g, '-').trim();
 		const [first, last] = rawPages.split('-').map(page => page.trim());
 		const normItemLast = expandEndPage(first, last);
-		const normParsedLast = expandEndPage(parsed.firstPage, parsed.lastPage);
 		if (parsed.firstPage && (first || '').toLowerCase() !== parsed.firstPage.toLowerCase()) return false;
-		if (normParsedLast && (normItemLast || '').toLowerCase() !== normParsedLast.toLowerCase()) return false;
+		if (normParsedLast && (normItemLast || '').toLowerCase() !== normParsedLast) return false;
 		if (parsed.volume && safeGetItemField(item, 'volume').trim() !== parsed.volume) return false;
 		if (parsed.issue && safeGetItemField(item, 'issue').trim() !== parsed.issue) return false;
 		const pubTitle = safeGetItemField(item, 'publicationTitle');
 		const abbr = safeGetItemField(item, 'journalAbbreviation');
-		return isJournalMatch(parsed.journalText, pubTitle, abbr);
-	});
+		const key = pubTitle + '\u0000' + abbr;
+		const known = journals.get(key);
+		if (known !== undefined) return known;
+		const result = isJournalMatch(parsed.journalText, pubTitle, abbr);
+		if (journals.size >= 256) journals.clear();
+		journals.set(key, result);
+		return result;
+	};
+}
 
+function preferAuthorMatches(matched: any[], parsed: ParsedCitation): any[] {
 	if (matched.length > 1 && parsed.authorPrefix) {
 		const surname = parsed.authorPrefix.replace(/\bet\s+al\.?/i, '').trim().split(/[,;，；\s]+/)[0]?.toLowerCase();
 		const isCjk = Boolean(surname && /[\u4e00-\u9fff]/.test(surname));

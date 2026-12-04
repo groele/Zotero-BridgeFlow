@@ -1,3 +1,4 @@
+import { openLibraryItem } from '../../../services/open-library-item.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import { collectHubAnnotations, collectHubNotes } from '../../../services/collection-notes.ts';
 import type { RatingStorageLocation } from '../../../services/item-status-rating.ts';
@@ -239,7 +240,7 @@ export function renderGalleryInlineFeed(opts: {
 			dataSource, terms, zh,
 			onRemarkMutated: opts.onMutated,
 			onStatus: opts.onStatus,
-			onOpenItem: (itemID) => kernel.bus.emit('workspace:open-item-request', { itemID, preferExistingTab: true }),
+			onOpenItem: (itemID) => void openLibraryItem(itemID, win, kernel.ports.get('workspace')),
 		});
 	} else {
 		const annData = collectHubAnnotations(rawItems, kernel.prefs.get('inspector.annotations.colorLabels'), {
@@ -251,7 +252,7 @@ export function renderGalleryInlineFeed(opts: {
 			annotations: annData.annotations, colorHexByLabel: annData.colorHexByLabel,
 			preferComment: Boolean(kernel.prefs.get('visualNotes.collectionHub.preferCommentOverQuote')),
 			terms, zh, onStatus: () => {},
-			onOpenItem: (itemID) => kernel.bus.emit('workspace:open-item-request', { itemID, preferExistingTab: true }),
+			onOpenItem: (itemID) => void openLibraryItem(itemID, win, kernel.ports.get('workspace')),
 		});
 	}
 	viewport.appendChild(feed);
