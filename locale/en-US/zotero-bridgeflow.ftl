@@ -587,3 +587,10 @@ zbf-desc-vn-figure-pin = Right-click any PDF annotation and choose "Pin as Float
 zbf-lookup-open-failed = Could not open this PDF
 zbf-lookup-insert-word = Insert in Word
 zbf-prefs-write-failed = Save failed. Retry the operation. { $reason }
+
+zbf-lookup-back-to-results = Back to results
+zbf-lookup-page-prev = Previous page
+zbf-lookup-page-next = Next page
+zbf-lookup-result-page = Page { $page } of { $pages }
+zbf-lookup-page-first = First page
+zbf-lookup-page-last = Last page

@@ -20,6 +20,7 @@ export function renderLookupItemCard(
 	fallbackState: string,
 	l10nId: string,
 	cb: LookupCardCallbacks,
+	onBack?: () => void,
 ): void {
 	const target = cb.resolveItem(candidate);
 	clearLookupResult(statusDiv);
@@ -105,8 +106,19 @@ export function renderLookupItemCard(
 		};
 		actRow.appendChild(citeBtn);
 	}
+	if (onBack) {
+		const back = doc.createElementNS('http://www.w3.org/1999/xhtml', 'button') as HTMLButtonElement;
+		back.type = 'button';
+		setLookupL10n(back, 'zbf-lookup-back-to-results', tLocale('返回结果', 'Back to results', doc));
+		back.onclick = () => { if (cb.isActive() && card.isConnected) onBack(); };
+		actRow.appendChild(back);
+	}
 	card.appendChild(actRow);
 	statusDiv.appendChild(card);
+	if (onBack) {
+		head.tabIndex = -1;
+		head.focus();
+	}
 }
 
 export function renderLookupCandidatesList(
@@ -115,27 +127,60 @@ export function renderLookupCandidatesList(
 	items: readonly LookupCandidate[],
 	cb: LookupCardCallbacks,
 ): void {
-	clearLookupResult(statusDiv);
-	const heading = doc.createElementNS('http://www.w3.org/1999/xhtml', 'div');
-	setLookupL10n(heading, 'zbf-lookup-candidates-heading', `找到 ${items.length} 篇可能匹配的文献，请点击选择：`, { count: items.length });
-	statusDiv.appendChild(heading);
-
-	const list = doc.createElementNS('http://www.w3.org/1999/xhtml', 'ul') as HTMLElement;
-	for (const c of items) {
-		const row = doc.createElementNS('http://www.w3.org/1999/xhtml', 'li');
-		const btn = doc.createElementNS('http://www.w3.org/1999/xhtml', 'button') as HTMLButtonElement;
-		btn.type = 'button';
-		const tObj = cb.resolveItem(c);
-		const j = safeGetItemField(tObj, 'journalAbbreviation') || safeGetItemField(tObj, 'publicationTitle') || '';
-		const y = (safeGetItemField(tObj, 'year') || safeGetItemField(tObj, 'date')).slice(0, 4);
-		const suffix = j || y ? ` (${[j, y].filter(Boolean).join(', ')})` : '';
-		renderLookupTitle(btn, safeGetItemField(tObj, 'title') || c.title || '');
-		if (suffix) btn.appendChild(doc.createTextNode(suffix));
-		btn.onclick = () => renderLookupItemCard(doc, statusDiv, c, '候选文献，请核对后定位', 'zbf-lookup-state-candidate', cb);
-		row.appendChild(btn);
-		list.appendChild(row);
-	}
-	statusDiv.appendChild(list);
+	const pageSize = 24;
+	const pageCount = Math.ceil(items.length / pageSize);
+	const renderPage = (page: number, focusIndex?: number) => {
+		if (!cb.isActive()) return;
+		clearLookupResult(statusDiv);
+		const heading = doc.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+		setLookupL10n(heading, 'zbf-lookup-candidates-heading', `Found ${items.length} matching references`, { count: items.length });
+		const list = doc.createElementNS('http://www.w3.org/1999/xhtml', 'ul');
+		let focusTarget: HTMLButtonElement | undefined;
+		const pageStart = page * pageSize;
+		items.slice(pageStart, pageStart + pageSize).forEach((candidate, index) => {
+			const row = doc.createElementNS('http://www.w3.org/1999/xhtml', 'li');
+			const btn = doc.createElementNS('http://www.w3.org/1999/xhtml', 'button') as HTMLButtonElement;
+			btn.type = 'button';
+			const item = cb.resolveItem(candidate);
+			const journal = safeGetItemField(item, 'journalAbbreviation') || safeGetItemField(item, 'publicationTitle');
+			const year = (safeGetItemField(item, 'year') || safeGetItemField(item, 'date')).slice(0, 4);
+			const source = [journal, year].filter(Boolean).join(', ');
+			renderLookupTitle(btn, safeGetItemField(item, 'title') || candidate.title || '');
+			if (source) btn.appendChild(doc.createTextNode(` (${source})`));
+			btn.onclick = () => {
+				if (!btn.isConnected || !cb.isActive()) return;
+				renderLookupItemCard(doc, statusDiv, candidate, tLocale('候选文献，请核对后定位', 'Verify this candidate before locating it', doc),
+					'zbf-lookup-state-candidate', cb, () => renderPage(page, index));
+			};
+			row.appendChild(btn);
+			list.appendChild(row);
+			if (index === focusIndex) focusTarget = btn;
+		});
+		statusDiv.append(heading, list);
+		if (pageCount > 1) {
+			const controls = doc.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+			controls.className = 'viewflow-lookup-actions';
+			const makePageButton = (label: string, fallback: string, delta: number) => {
+				const button = doc.createElementNS('http://www.w3.org/1999/xhtml', 'button') as HTMLButtonElement;
+				button.type = 'button';
+				button.disabled = delta === 0 || page + delta < 0 || page + delta >= pageCount;
+				setLookupL10n(button, label, fallback);
+				button.onclick = () => {
+					if (button.isConnected && !button.disabled) renderPage(page + delta, 0);
+				};
+				return button;
+			};
+			const progress = doc.createElementNS('http://www.w3.org/1999/xhtml', 'span');
+			setLookupL10n(progress, 'zbf-lookup-result-page', `${page + 1} / ${pageCount}`, { page: page + 1, pages: pageCount });
+			controls.append(makePageButton('zbf-lookup-page-first', tLocale('首页', 'First page', doc), -page),
+				makePageButton('zbf-lookup-page-prev', tLocale('上一页', 'Previous page', doc), -1), progress,
+				makePageButton('zbf-lookup-page-next', tLocale('下一页', 'Next page', doc), 1),
+				makePageButton('zbf-lookup-page-last', tLocale('末页', 'Last page', doc), pageCount - 1 - page));
+			statusDiv.appendChild(controls);
+		}
+		focusTarget?.focus();
+	};
+	renderPage(0);
 }
 
 export function readSystemClipboardText(): string {

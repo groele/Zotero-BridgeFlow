@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { setItemStatus, getItemStatus, syncNativeStatusTagDots } from '../src/services/status-tag-dots.ts';
+import { clearStatusTagCache, listAvailableStatuses, setItemStatus, getItemStatus, syncNativeStatusTagDots } from '../src/services/status-tag-dots.ts';
 import { loadStatusOwnership } from '../src/services/status-ownership.ts';
 import { ItemRatingsDiskCache } from '../src/services/item-ratings-cache.ts';
 import { MetadataRemindersDiskCache } from '../src/services/metadata-reminders-cache.ts';
@@ -152,4 +152,44 @@ test('turning off native dots during restoration cancels the remaining color wri
 	await Promise.all([enabling, disabling]);
 	assert.deepEqual(attempts, ['/Reading']);
 	assert.equal(colors.size, 0);
+});
+
+test('registered statuses are available outside the current collection and isolated by library', async t => {
+	t.after(() => { loadStatusOwnership('', () => {}); });
+	let saved = '';
+	loadStatusOwnership('', raw => { saved = raw; });
+	const tags = new Set();
+	const item = {
+		id: 1, libraryID: 8, getTags: () => [...tags].map(tag => ({ tag })),
+		addTag: tag => tags.add(tag), saveTx: async () => {},
+	};
+	await setItemStatus(item, '/Replicate');
+	loadStatusOwnership(saved, () => {});
+	assert.ok(listAvailableStatuses([], false, '/Citations', true, 8).some(status => status.tag === '/Replicate'));
+	assert.ok(!listAvailableStatuses([item], false, '/Citations', true, 9).some(status => status.tag === '/Replicate'));
+});
+
+test('status cache invalidates only the requested item and native color follows successful save', async t => {
+	const old = globalThis.Zotero;
+	t.after(() => { globalThis.Zotero = old; clearStatusTagCache(); loadStatusOwnership('', () => {}); });
+	const reads = new Map();
+	const writes = [];
+	let saved = '';
+	loadStatusOwnership('', value => { saved = value; });
+	globalThis.Zotero = { Tags: { getColor: () => false, setColor: async (...args) => writes.push(args) } };
+	const makeItem = id => ({
+		id, libraryID: 1, version: 1,
+		getTags: () => { reads.set(id, (reads.get(id) || 0) + 1); return [{ tag: '/Done' }]; },
+		addTag: () => {}, removeTag: () => {}, saveTx: async () => { throw Error('disk write failed'); },
+	});
+	const a = makeItem(41), b = makeItem(42);
+	getItemStatus(a);
+	getItemStatus(b);
+	clearStatusTagCache([41]);
+	assert.equal(getItemStatus(a)?.tag, '/Done');
+	assert.equal(getItemStatus(b)?.tag, '/Done');
+	assert.deepEqual([...reads], [[41, 2], [42, 1]]);
+	await assert.rejects(setItemStatus(a, '/Recheck', { color: '#169966', syncZoteroTagColor: true }), /disk write failed/);
+	assert.equal(saved, '');
+	assert.deepEqual(writes, []);
 });

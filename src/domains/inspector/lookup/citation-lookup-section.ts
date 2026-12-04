@@ -215,6 +215,7 @@ export class CitationLookupSectionController {
 					: undefined,
 				isActive,
 			};
+			clearLookupResult(statusDiv);
 			setLookupL10n(statusDiv, 'zbf-lookup-status-searching', '正在反查本地文献库...');
 			try {
 				const outcome = await this.engine.resolveRich(textToSearch, {

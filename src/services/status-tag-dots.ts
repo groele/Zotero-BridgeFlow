@@ -1,4 +1,4 @@
-import { clearOwnedColors, installStatusColor, isRegisteredStatus, registerStatus } from './status-ownership.ts';
+import { clearOwnedColors, getRegisteredStatusTags, installStatusColor, isRegisteredStatus, registerStatus } from './status-ownership.ts';
 import { getActiveRatingsCache } from './item-ratings-cache.ts';
 import { isItemTrashedOrDeleted, isItemWritable, isRegularValidItem } from './item-resolution.ts';
 import {
@@ -32,29 +32,11 @@ export const DEFAULT_STATUS_PRESETS_EN: readonly StatusOption[] = [
 ];
 
 const FALLBACK_PALETTE = ['#2563eb', '#0d9488', '#e11d48', '#d97706', '#7c3aed', '#16a34a', '#0284c7', '#64748b'];
-const statusCache = new Map<string, StatusOption | null>();
-
-function setLru<V>(map: Map<string, V>, key: string, value: V): void {
-	if (map.has(key)) map.delete(key);
-	else if (map.size >= CACHE_LIMIT) {
-		const oldest = map.keys().next().value;
-		if (oldest !== undefined) map.delete(oldest);
-	}
-	map.set(key, value);
-}
-
-function getLru<V>(map: Map<string, V>, key: string): V | undefined {
-	const hit = map.get(key);
-	if (hit !== undefined) { map.delete(key); map.set(key, hit); }
-	return hit;
-}
+const statusCache = new Map<number, { stamp: string; excludedTag: string; value: StatusOption | null }>();
 
 export function clearStatusTagCache(itemIDs?: Iterable<number>): void {
 	if (!itemIDs) { statusCache.clear(); return; }
-	const targets = new Set(itemIDs);
-	for (const k of statusCache.keys()) {
-		if (targets.has(Number(k.split(':', 1)[0]))) statusCache.delete(k);
-	}
+	for (const id of itemIDs) statusCache.delete(id);
 }
 
 export function resolveTargetRegularItem(item: any): any {
@@ -74,8 +56,8 @@ export function isStatusTagName(tagName: string, excludedTag = '/Citations'): bo
 
 const presetNames = new Set([...DEFAULT_STATUS_PRESETS_EN, ...DEFAULT_STATUS_PRESETS_ZH].map(p => p.tag.toLowerCase()));
 
-export function isManagedStatus(tag: string, libraryID: number, excludedTag: string): boolean {
-	return isStatusTagName(tag, excludedTag) && (presetNames.has(tag.toLowerCase()) || isRegisteredStatus(libraryID, tag));
+export function isManagedStatus(tag: string, libraryID: number | undefined, excludedTag: string): boolean {
+	return isStatusTagName(tag, excludedTag) && (presetNames.has(tag.toLowerCase()) || (libraryID !== undefined && isRegisteredStatus(libraryID, tag)));
 }
 
 export function normalizeHexColor(raw: string, fallback = '#2563eb'): string {
@@ -118,9 +100,13 @@ export function getItemStatus(rawItem: any, excludedTag = '/Citations'): StatusO
 	const item = resolveTargetRegularItem(rawItem);
 	if (!item || typeof item.getTags !== 'function') return null;
 	const id = Number(item.id || 0);
-	const stamp = String(item.version ?? item.dateModified ?? '');
-	const cacheKey = id > 0 && stamp ? `${id}:${stamp}:${excludedTag}` : '';
-	if (cacheKey && statusCache.has(cacheKey)) return getLru(statusCache, cacheKey) ?? null;
+	const stamp = String(item.dateModified || item.version || '');
+	const cached = statusCache.get(id);
+	if (cached && cached.stamp === stamp && cached.excludedTag === excludedTag) {
+		statusCache.delete(id);
+		statusCache.set(id, cached);
+		return cached.value;
+	}
 	let found: StatusOption | null = null;
 	for (const entry of item.getTags() || []) {
 		const t = String(entry?.tag || '').trim();
@@ -129,22 +115,34 @@ export function getItemStatus(rawItem: any, excludedTag = '/Citations'): StatusO
 			break;
 		}
 	}
-	if (cacheKey) setLru(statusCache, cacheKey, found);
+	if (id > 0 && stamp) {
+		statusCache.delete(id);
+		if (statusCache.size >= CACHE_LIMIT) {
+			const oldest = statusCache.keys().next().value;
+			if (oldest !== undefined) statusCache.delete(oldest);
+		}
+		statusCache.set(id, { stamp, excludedTag, value: found });
+	}
 	return found;
 }
 
-export function listAvailableStatuses(items: readonly any[], zh = true, excludedTag = '/Citations', includeUnmanaged = false): StatusOption[] {
+export function listAvailableStatuses(items: readonly any[], zh = true, excludedTag = '/Citations', includeUnmanaged = false, libraryID?: number): StatusOption[] {
 	const presets = zh ? DEFAULT_STATUS_PRESETS_ZH : DEFAULT_STATUS_PRESETS_EN;
 	const byLower = new Map<string, StatusOption>();
-	for (const p of presets) byLower.set(p.tag.toLowerCase(), { ...p, color: resolveStatusColor(undefined, p.tag) });
+	const add = (tag: string, sourceLibraryID?: number) => {
+		const name = tag.toLowerCase();
+		if (isStatusTagName(tag, excludedTag) && !byLower.has(name)) {
+			byLower.set(name, { tag, label: tag.replace(/^\/+/, ''), color: resolveStatusColor(sourceLibraryID, tag) });
+		}
+	};
+	for (const p of presets) add(p.tag, libraryID);
+	if (libraryID !== undefined) for (const tag of getRegisteredStatusTags(libraryID)) add(tag, libraryID);
 	for (const raw of items) {
 		const item = resolveTargetRegularItem(raw);
-		if (!item || typeof item.getTags !== 'function') continue;
+		if (!item || typeof item.getTags !== 'function' || (libraryID !== undefined && item.libraryID !== libraryID)) continue;
 		for (const entry of item.getTags() || []) {
 			const t = String(entry?.tag || '').trim();
-			if ((includeUnmanaged ? isStatusTagName(t, excludedTag) : isManagedStatus(t, item.libraryID, excludedTag)) && !byLower.has(t.toLowerCase())) {
-				byLower.set(t.toLowerCase(), { tag: t, label: t.replace(/^\/+/, ''), color: resolveStatusColor(item.libraryID, t) });
-			}
+			if (includeUnmanaged || isManagedStatus(t, item.libraryID, excludedTag)) add(t, item.libraryID);
 		}
 	}
 	return [...byLower.values()];
@@ -174,26 +172,24 @@ export async function setItemStatus(
 			item.addTag?.(statusTag);
 			changed = true;
 		}
-		if (options?.color) {
-			const cleanHex = normalizeHexColor(options.color);
-			rememberCustomStatusColor(statusTag, cleanHex);
-			if (options.syncZoteroTagColor) {
-				try {
-					const zTags = (globalThis as any).Zotero?.Tags;
-					if (item.libraryID && typeof zTags?.setColor === 'function' && !zTags?.getColor?.(item.libraryID, statusTag)) {
-						await installStatusColor(item.libraryID, statusTag, cleanHex);
-					}
-				} catch { /* ignore */ }
-			}
-		}
 	}
 	if (changed) {
 		clearStatusTagCache([Number(item?.id || 0), Number(rawItem?.id || 0)].filter((n) => n > 0));
-		await item.saveTx?.();
+		try { await item.saveTx?.(); }
+		finally { clearStatusTagCache([Number(item.id)]); }
 	}
 	if (statusTag && !presetNames.has(statusTag.toLowerCase()) && !isRegisteredStatus(item.libraryID, statusTag)) {
 		registerStatus(item.libraryID, statusTag);
 		clearStatusTagCache();
+	}
+	if (statusTag && options?.color) {
+		const color = normalizeHexColor(options.color);
+		rememberCustomStatusColor(statusTag, color);
+		clearStatusTagCache([Number(item.id)]);
+		if (options.syncZoteroTagColor && item.libraryID) {
+			try { await installStatusColor(item.libraryID, statusTag, color); }
+			catch { /* The reading status was already saved. */ }
+		}
 	}
 	return changed;
 }

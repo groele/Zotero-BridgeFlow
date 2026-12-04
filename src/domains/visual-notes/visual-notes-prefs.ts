@@ -1,5 +1,6 @@
 import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
 import type { PrefKey } from '../../kernel/pref-schema.ts';
+import { clearStatusTagCache } from '../../services/status-tag-dots.ts';
 import { loadCustomStatusColors } from '../../services/status-tag-colors.ts';
 import type { ReaderAnnotationTools } from './reader/annotation-tools.ts';
 import type { ReaderMarginController } from './reader/margin-controller.ts';
@@ -40,6 +41,7 @@ export function handleVisualNotesPrefChange(ctx: VisualNotesPrefContext, key: Pr
 	ctx.syncFeatureStates();
 	if (key === 'visualNotes.statusCustomColors') {
 		loadCustomStatusColors(ctx.kernel.prefs.get('visualNotes.statusCustomColors'));
+		clearStatusTagCache();
 		clearGalleryCardCache();
 		ctx.statusRatingColumns.refreshColumns();
 		ctx.galleryBoard.refreshWindows();

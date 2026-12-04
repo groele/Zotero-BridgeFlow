@@ -587,3 +587,10 @@ zbf-desc-vn-figure-pin = 在 PDF 批注上右键选择「钉选为悬浮对照�
 zbf-lookup-open-failed = 无法打开此 PDF
 zbf-lookup-insert-word = 插入 Word
 zbf-prefs-write-failed = 保存失败，请重试此操作。{ $reason }
+
+zbf-lookup-back-to-results = 返回结果
+zbf-lookup-page-prev = 上一页
+zbf-lookup-page-next = 下一页
+zbf-lookup-result-page = 第 { $page } / { $pages } 页
+zbf-lookup-page-first = 首页
+zbf-lookup-page-last = 末页

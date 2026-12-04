@@ -27,6 +27,7 @@ export class PluginKernel {
 	private readonly bridges: BridgeModule[] = [];
 	private readonly activeBridges = new Set<BridgeModule>();
 	private readonly openWindows = new Set<Window>();
+	private readonly startingDomains = new Set<DomainModule>();
 	private initialized = false;
 	private started = false;
 	private disposed = false;
@@ -144,17 +145,25 @@ export class PluginKernel {
 			const shouldEnable = Boolean(this.prefs.get(domain.enabledPref as PrefKey));
 			const currentlyActive = domain.isActive();
 			if (shouldEnable && !currentlyActive) {
+				this.startingDomains.add(domain);
 				try {
 					await domain.start();
-					if (this.disposed) {
+					if (this.disposed || !this.prefs.get(domain.enabledPref as PrefKey)) {
 						if (domain.isActive()) domain.stop();
-						return;
-					}
-					for (const win of this.openWindows) {
-						try { domain.onMainWindowLoad?.(win); } catch (err) { this.logger.error(`windowLoad:${domain.id}`, err); }
+						if (this.disposed) return;
+						continue;
 					}
 				} catch (err) {
 					this.logger.error(`domain:start:${domain.id}`, err);
+					try { if (domain.isActive()) domain.stop(); }
+					catch (stopError) { this.logger.error(`domain:stop:${domain.id}`, stopError); }
+					continue;
+				} finally {
+					this.startingDomains.delete(domain);
+				}
+				if (domain.isActive()) for (const win of this.openWindows) {
+					if (win.closed) continue;
+					try { domain.onMainWindowLoad?.(win); } catch (err) { this.logger.error(`windowLoad:${domain.id}`, err); }
 				}
 			} else if (!shouldEnable && currentlyActive) {
 				try {
@@ -171,10 +180,10 @@ export class PluginKernel {
 	}
 
 	onMainWindowLoad(win: Window): void {
-		if (this.disposed || !win || this.openWindows.has(win)) return;
+		if (this.disposed || !win || win.closed || this.openWindows.has(win)) return;
 		this.openWindows.add(win);
 		for (const domain of this.domains.values()) {
-			if (!domain.isActive()) continue;
+			if (this.startingDomains.has(domain) || !domain.isActive()) continue;
 			try {
 				domain.onMainWindowLoad?.(win);
 			} catch (err) {
@@ -187,7 +196,7 @@ export class PluginKernel {
 		if (!win || !this.openWindows.has(win)) return;
 		this.openWindows.delete(win);
 		for (const domain of this.domains.values()) {
-			if (!domain.isActive()) continue;
+			if (this.startingDomains.has(domain) || !domain.isActive()) continue;
 			try {
 				domain.onMainWindowUnload?.(win);
 			} catch (err) {

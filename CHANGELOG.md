@@ -1,3 +1,9 @@
+## v1.5.1 - 2026-12-05
+
+- Paginate citation lookup results and restore the focused candidate when returning to the list.
+- Attach main windows once after a domain completes startup and clean up partially started domains.
+- Keep registered reading statuses available across collections and invalidate status cache entries by item ID.
+
 ## v1.5.0 - 2026-12-04
 
 ### Added

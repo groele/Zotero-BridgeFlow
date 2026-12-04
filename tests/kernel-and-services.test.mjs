@@ -298,3 +298,55 @@ test('Lookup preserves DOI parentheses, rejects cross-library history and stops 
 		}] })).candidates, []);
 	} finally { globalThis.Zotero = prev; }
 });
+
+test('window notifications during async startup attach only live windows to ready domains', async t => {
+	const oldZotero = globalThis.Zotero;
+	t.after(() => { globalThis.Zotero = oldZotero; });
+	const opened = {};
+	const closed = {};
+	const attached = [];
+	const detached = [];
+	globalThis.Zotero = { getMainWindows: () => [opened, closed] };
+	const kernel = new PluginKernel({ prefAdapter: createMemoryPrefs().adapter });
+	t.after(() => kernel.shutdown());
+	const started = Promise.withResolvers();
+	const finish = Promise.withResolvers();
+	let active = false;
+	kernel.registerDomain({
+		id: 'workspace', enabledPref: 'modules.workspace.enable',
+		start: async () => { active = true; started.resolve(); await finish.promise; },
+		stop: () => { active = false; },
+		isActive: () => active,
+		onMainWindowLoad: win => attached.push(win),
+		onMainWindowUnload: win => detached.push(win),
+	});
+	const startup = kernel.start();
+	await started.promise;
+	kernel.onMainWindowLoad(opened);
+	kernel.onMainWindowLoad(closed);
+	closed.closed = true;
+	kernel.onMainWindowUnload(closed);
+	assert.deepEqual(attached, []);
+	assert.deepEqual(detached, []);
+	finish.resolve();
+	await startup;
+	assert.deepEqual(attached, [opened]);
+	kernel.onMainWindowUnload(opened);
+	assert.deepEqual(detached, [opened]);
+});
+
+test('kernel rolls back a domain that becomes active before startup throws', async t => {
+	const kernel = new PluginKernel({ prefAdapter: createMemoryPrefs().adapter });
+	t.after(() => kernel.shutdown());
+	let active = false;
+	let stopped = 0;
+	kernel.registerDomain({
+		id: 'workspace', enabledPref: 'modules.workspace.enable',
+		start: () => { active = true; throw Error('startup failed'); },
+		stop: () => { active = false; stopped++; },
+		isActive: () => active,
+	});
+	await kernel.start();
+	assert.equal(active, false);
+	assert.equal(stopped, 1);
+});

@@ -37,6 +37,12 @@ export function isRegisteredStatus(libraryID: number, tag: string): boolean {
 	return records.get(key(libraryID, tag))?.managed === true;
 }
 
+export function getRegisteredStatusTags(libraryID: number): string[] {
+	return [...records.values()]
+		.filter(record => record.libraryID === libraryID && record.managed)
+		.map(record => record.tag);
+}
+
 export function registerStatus(libraryID: number, tag: string): void {
 	if (!Number.isSafeInteger(libraryID) || libraryID <= 0 || isRegisteredStatus(libraryID, tag)) return;
 	update({ ...records.get(key(libraryID, tag)), libraryID, tag, managed: true });
@@ -71,7 +77,7 @@ export function clearOwnedColors(excludedTag: string): Promise<number> {
 					await tags.setColor(entry.libraryID, entry.tag, false);
 					removed++;
 				}
-				update({ ...entry, color: undefined });
+				update({ ...(records.get(key(entry.libraryID, entry.tag)) ?? entry), color: undefined });
 			} catch { /* Retain the record so a later attempt can finish. */ }
 		}
 		return removed;

@@ -1,4 +1,4 @@
-import { isManagedStatus } from '../../../services/status-tag-dots.ts';
+import { isManagedStatus, resolveTargetRegularItem } from '../../../services/status-tag-dots.ts';
 import {
 	captureBatchTargets,
 	listAvailableStatuses,
@@ -139,7 +139,8 @@ export function openStatusPickerPopover(options: {
 		if (ref) sampleItems.push(ref);
 	}
 	sampleItems.push(clickedItem);
-	const statuses = listAvailableStatuses(sampleItems, zh, excludedTag, true);
+	const libraryID = resolveTargetRegularItem(clickedItem)?.libraryID;
+	const statuses = listAvailableStatuses(sampleItems, zh, excludedTag, true, libraryID);
 	const selected = (win as any).ZoteroPane?.getSelectedItems?.() || [];
 	const targets = captureBatchTargets(selected, clickedItem);
 
@@ -207,7 +208,7 @@ export function openStatusPickerPopover(options: {
 		dot.style.background = opt.color;
 		const lbl = srHtmlEl(doc, 'span');
 		lbl.className = 'zbf-status-pop-lbl';
-		lbl.textContent = isManagedStatus(opt.tag, clickedItem.libraryID, excludedTag)
+		lbl.textContent = isManagedStatus(opt.tag, libraryID, excludedTag)
 			? opt.label : (zh ? '用作阅读状态 · ' : 'Use as reading status · ') + opt.label;
 		const meta = srHtmlEl(doc, 'span');
 		meta.className = 'zbf-status-pop-meta';
