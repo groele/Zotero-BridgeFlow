@@ -95,6 +95,16 @@ export async function revealItemAttachmentInFilesystem(
 		if (cacheKey && dedupMs > 0) {
 			const now = Date.now();
 			if (now - (recentRevealTimestamps.get(cacheKey) ?? 0) < dedupMs) return true;
+			if (recentRevealTimestamps.size >= 128) {
+				for (const [k, ts] of recentRevealTimestamps) {
+					if (now - ts >= Math.max(dedupMs, 60_000)) recentRevealTimestamps.delete(k);
+				}
+				while (recentRevealTimestamps.size >= 128) {
+					const oldest = recentRevealTimestamps.keys().next().value;
+					if (oldest === undefined) break;
+					recentRevealTimestamps.delete(oldest);
+				}
+			}
 			recentRevealTimestamps.set(cacheKey, now);
 		}
 		try {

@@ -169,16 +169,17 @@ export class ReadingColumnsController {
 				this.cachedReadRevision = rev;
 			} else if (id > 0) {
 				const hit = this.readProgressCache.get(id);
-				if (hit !== undefined) return hit ?? undefined;
+				if (hit !== undefined) {
+					this.readProgressCache.delete(id);
+					this.readProgressCache.set(id, hit);
+					return hit ?? undefined;
+				}
 			}
 		}
 		if (id > 0) {
 			const direct = this.dataSource.getReadingProgress(id);
 			if (direct) {
-				if (rev >= 0) {
-					if (this.readProgressCache.size >= 5000) this.readProgressCache.clear();
-					this.readProgressCache.set(id, direct);
-				}
+				if (rev >= 0) this.setReadProgressCache(id, direct);
 				return direct;
 			}
 		}
@@ -193,11 +194,17 @@ export class ReadingColumnsController {
 				best = prog;
 			}
 		}
-		if (id > 0 && rev >= 0) {
-			if (this.readProgressCache.size >= 5000) this.readProgressCache.clear();
-			this.readProgressCache.set(id, best ?? null);
-		}
+		if (id > 0 && rev >= 0) this.setReadProgressCache(id, best ?? null);
 		return best;
+	}
+
+	private setReadProgressCache(id: number, value: TabReadingProgress | null): void {
+		if (this.readProgressCache.has(id)) this.readProgressCache.delete(id);
+		else if (this.readProgressCache.size >= 5000) {
+			const oldest = this.readProgressCache.keys().next().value;
+			if (oldest !== undefined) this.readProgressCache.delete(oldest);
+		}
+		this.readProgressCache.set(id, value);
 	}
 
 	getReadTimeDisplay(item: any): string {

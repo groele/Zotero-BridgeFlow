@@ -142,13 +142,7 @@ export class WorkspaceTabController {
 	sleepInactiveTabs(win: Window): number {
 		if (!this.prefs.get('workspace.enableTabSleep')) return 0;
 		const selectedID = String((win as any).Zotero_Tabs?.selectedID || '');
-		let count = 0;
-		for (const tab of this.buildTrackedTabs(win)) {
-			if (!tab.virtual && !tab.pinned && !tab.sleeping && tab.tabID !== selectedID) {
-				if (this.sleepTab(win, tab.tabID)) count++;
-			}
-		}
-		return count;
+		return this.sleepMatchingTabs(win, (tab) => !tab.virtual && !tab.pinned && !tab.sleeping && tab.tabID !== selectedID);
 	}
 
 	sleepIdleTabs(win: Window, now = Date.now()): number {
@@ -156,14 +150,21 @@ export class WorkspaceTabController {
 		if (!this.prefs.get('workspace.enableTabSleep') || minutes <= 0) return 0;
 		const selectedID = String((win as any).Zotero_Tabs?.selectedID || '');
 		const cutoff = now - minutes * 60_000;
-		let count = 0;
+		return this.sleepMatchingTabs(win, (tab) => !tab.virtual && !tab.pinned && !tab.sleeping && tab.tabID !== selectedID && tab.lastViewedAt > 0 && tab.lastViewedAt < cutoff);
+	}
+
+	private sleepMatchingTabs(win: Window, predicate: (tab: TrackedTab) => boolean): number {
+		const tabsApi = (win as any).Zotero_Tabs;
+		if (typeof tabsApi?.unload !== 'function') return 0;
+		const selectedID = String(tabsApi.selectedID || '');
+		const sleptKeys: string[] = [];
 		for (const tab of this.buildTrackedTabs(win)) {
-			if (tab.virtual || tab.pinned || tab.sleeping || tab.tabID === selectedID) continue;
-			if (tab.lastViewedAt > 0 && tab.lastViewedAt < cutoff) {
-				if (this.sleepTab(win, tab.tabID)) count++;
-			}
+			if (!predicate(tab) || tab.tabID === selectedID) continue;
+			if (tabsApi.canUnload?.(tab.tabID) === false || isTabBusy(win, tab.tabID)) continue;
+			if (tabsApi.unload(tab.tabID) === false) continue;
+			sleptKeys.push(tab.key);
 		}
-		return count;
+		return this.store.setSleepingBatch(sleptKeys, true);
 	}
 
 	async reloadTab(win: Window, tabID: string): Promise<boolean> {
@@ -247,10 +248,7 @@ export class WorkspaceTabController {
 		const targetCols = this.buildTrackedTabs(win).filter((t) => (t.collection || '未分类') === collectionName);
 		if (!targetCols.length) return 0;
 		const group = this.store.state.groups.find((g) => g.name === collectionName) ?? this.store.createGroup(collectionName);
-		for (const tab of targetCols) {
-			this.store.assignToGroup(tab.key, group.id);
-		}
-		return targetCols.length;
+		return this.store.assignToGroupBatch(targetCols.map((tab) => tab.key), group.id);
 	}
 
 	getDisplayTitle(tab: { key?: string; title: string; shortTitle?: string; filename?: string; remark?: string }): string {
@@ -301,8 +299,8 @@ export class WorkspaceTabController {
 		);
 		if (!matching.length) return null;
 		const group = this.store.state.groups.find((g) => g.name === groupName) ?? this.store.createGroup(groupName);
-		for (const tab of matching) this.store.assignToGroup(tab.key, group.id);
-		return { groupId: group.id, count: matching.length };
+		const count = this.store.assignToGroupBatch(matching.map((tab) => tab.key), group.id);
+		return { groupId: group.id, count };
 	}
 
 	findStaleTabs(win: Window, now = Date.now(), precomputed?: readonly TrackedTab[]): TrackedTab[] {

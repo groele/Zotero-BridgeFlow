@@ -216,8 +216,18 @@ export class WorkspaceStateStore {
 	}
 
 	assignToGroup(key: string, groupId: string | null): void {
-		assignToGroupInState(this.state, key, groupId);
-		this.save();
+		this.assignToGroupBatch([key], groupId);
+	}
+
+	assignToGroupBatch(keys: readonly string[], groupId: string | null): number {
+		let count = 0;
+		for (const key of keys) {
+			if (!key) continue;
+			assignToGroupInState(this.state, key, groupId);
+			count++;
+		}
+		if (count > 0) this.save();
+		return count;
 	}
 
 	setPinned(key: string, pinned: boolean): void {
@@ -228,9 +238,18 @@ export class WorkspaceStateStore {
 	isPinned(key: string): boolean { return this.state.pinnedKeys.includes(key); }
 
 	setSleeping(key: string, sleeping: boolean): void {
-		if (sleeping && this.isPinned(key)) return;
-		setSleepingInState(this.state, key, sleeping);
-		this.save();
+		this.setSleepingBatch([key], sleeping);
+	}
+
+	setSleepingBatch(keys: readonly string[], sleeping: boolean): number {
+		let count = 0;
+		for (const key of keys) {
+			if (!key || (sleeping && this.isPinned(key))) continue;
+			setSleepingInState(this.state, key, sleeping);
+			count++;
+		}
+		if (count > 0) this.save();
+		return count;
 	}
 
 	isSleeping(key: string): boolean { return this.state.sleepingKeys.includes(key); }
