@@ -100,7 +100,7 @@ export function renderPublicationSuggestionsSection(
 		applyBtn.textContent = '一键归组';
 		applyBtn.addEventListener('click', () => {
 			const group = store.state.groups.find((g) => g.name === sug.venue) ?? store.createGroup(sug.venue);
-			for (const k of sug.keys) store.assignToGroup(k, group.id);
+			store.assignToGroupBatch(sug.keys, group.id);
 			onApplied();
 		});
 		topRow.append(info, applyBtn);

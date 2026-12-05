@@ -74,13 +74,16 @@ export class WorkspaceTabContextMenu {
 
 			menu.addSeparator();
 
+			const currentGroup = tab.groupId ? this.store.state.groups.find((g) => g.id === tab.groupId) : undefined;
 			menu.addSubmenu('加入分组', 'folder', (sub) => {
 				for (const group of this.store.state.groups) {
 					const inThis = tab.groupId === group.id;
 					sub.addItem(group.name, () => {
-						this.store.assignToGroup(tab.key, group.id);
-						this.onRefresh();
-					}, { checked: inThis });
+						if (!inThis) {
+							this.store.assignToGroup(tab.key, group.id);
+							this.onRefresh();
+						}
+					}, { checked: inThis, dotColor: group.color });
 				}
 				sub.addItem('新建分组并加入…', () => {
 					openTextPromptModal(this.win, '新建分组', '输入分组名称...', '新分组', (name) => {
@@ -91,12 +94,13 @@ export class WorkspaceTabContextMenu {
 					}, anchor);
 				}, { icon: 'plus' });
 				if (tab.groupId) {
+					sub.addSeparator();
 					sub.addItem('移出当前分组', () => {
 						this.store.assignToGroup(tab.key, null);
 						this.onRefresh();
 					}, { icon: 'close' });
 				}
-			});
+			}, currentGroup?.color);
 
 			menu.addSeparator();
 
@@ -202,27 +206,28 @@ export class WorkspaceTabContextMenu {
 
 			menu.addSeparator();
 
-			if (this.prefs.get('workspace.enableSessions')) {
-				menu.addItem('保存到工作区并关闭…', () => {
-					void this.tabs.archiveAndCloseGroup(this.win, group.id).then(() => this.onRefresh());
-				}, { icon: 'archive' });
-				menu.addItem('保存分组快照（保留标签）', () => {
-					this.tabs.saveGroupSnapshot(this.win, group.id);
-					this.onRefresh();
-				}, { icon: 'save' });
-			}
+			const tracked = this.tabs.buildTrackedTabs(this.win);
+
 			if (this.prefs.get('workspace.enableAnnotationMatrix')) {
 				menu.addItem('生成本组文献对比矩阵…', () => {
 					this.tabs.openGroupAnnotationMatrix(this.win, group.id);
 				}, { icon: 'layers' });
 			}
 
-			menu.addItem('折叠其他分组', () => {
-				this.store.collapseOtherGroups(group.id);
+			const isCollapsed = this.store.state.collapsed.includes(group.id);
+			menu.addItem(isCollapsed ? '展开此分组' : '折叠此分组', () => {
+				this.store.setCollapsed(group.id, !isCollapsed);
 				this.onRefresh();
-			}, { icon: 'collapse', disabled: this.store.state.groups.length <= 1 });
+			}, { icon: 'collapse' });
 
-			const virtualCount = this.tabs.buildTrackedTabs(this.win).filter((t) => t.virtual && t.groupId === group.id).length;
+			if (this.store.state.groups.length > 1) {
+				menu.addItem('折叠其他分组', () => {
+					this.store.collapseOtherGroups(group.id);
+					this.onRefresh();
+				}, { icon: 'collapse' });
+			}
+
+			const virtualCount = tracked.filter((t) => t.virtual && t.groupId === group.id).length;
 			if (virtualCount > 0) {
 				menu.addItem('打开组内全部虚拟文献', () => {
 					void this.tabs.openGroupVirtuals(this.win, group.id).then(() => this.onRefresh());
@@ -231,7 +236,7 @@ export class WorkspaceTabContextMenu {
 
 			if (this.prefs.get('modules.wordCite.enable') && this.prefs.get('wordCite.tabContextMenu.enable')) {
 				const groupItemIDs = [...new Set(
-					this.tabs.buildTrackedTabs(this.win)
+					tracked
 						.filter((t) => t.groupId === group.id && (t.parentItemID > 0 || t.itemID > 0))
 						.map((t) => t.parentItemID || t.itemID),
 				)];
@@ -244,15 +249,16 @@ export class WorkspaceTabContextMenu {
 
 			menu.addSeparator();
 
+			const otherOpenTabs = tracked.filter((t) => !t.virtual && t.groupId !== group.id);
 			menu.addItem('仅打开本组（关闭其他标签）', () => {
-				const ids = this.tabs.buildTrackedTabs(this.win).filter((t) => !t.virtual && t.groupId !== group.id).map((t) => t.tabID);
+				const ids = otherOpenTabs.map((t) => t.tabID);
 				void this.tabs.closeTabs(this.win, ids, { preserveVirtual: true, protectPinned: true }).then(() => this.onRefresh());
-			}, { icon: 'layers' });
+			}, { icon: 'layers', disabled: otherOpenTabs.length === 0, badge: otherOpenTabs.length > 0 ? String(otherOpenTabs.length) : undefined });
 
-			menu.addItem('关闭组内所有已开标签', () => {
-				const ids = this.tabs.buildTrackedTabs(this.win).filter((t) => !t.virtual && t.groupId === group.id).map((t) => t.tabID);
-				void this.tabs.closeTabs(this.win, ids, { preserveVirtual: true, protectPinned: true }).then(() => this.onRefresh());
-			}, { icon: 'close' });
+			const groupOpenCount = tracked.filter((t) => !t.virtual && t.groupId === group.id).length;
+			menu.addItem('关闭组', () => {
+				void this.tabs.closeGroup(this.win, group.id).then(() => this.onRefresh());
+			}, { icon: 'close', badge: groupOpenCount > 0 ? String(groupOpenCount) : undefined });
 
 			menu.addItem('解散此分组', () => {
 				this.store.removeGroup(group.id);

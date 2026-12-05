@@ -1,3 +1,4 @@
+import { tLocale } from '../../../kernel/locale.ts';
 import {
 	addPopupButton,
 	addPopupSeparator,
@@ -8,12 +9,34 @@ import { createWorkspaceElement } from '../workspace-elements.ts';
 import type { WorkspaceIconName } from '../workspace-icons.ts';
 import { GROUP_PALETTE } from '../types.ts';
 
+const GROUP_COLOR_NAMES: Record<string, readonly [string, string]> = {
+	'#2563EB': ['蓝色', 'Blue'],
+	'#0D9488': ['青绿', 'Teal'],
+	'#D97706': ['琥珀', 'Amber'],
+	'#DC2626': ['红色', 'Red'],
+	'#7C3AED': ['紫色', 'Purple'],
+	'#DB2777': ['玫红', 'Rose'],
+	'#059669': ['翠绿', 'Emerald'],
+	'#4F46E5': ['靛蓝', 'Indigo'],
+};
+
+function buildColorDotDataUri(hex: string): string {
+	const safe = /^#[0-9a-fA-F]{3,8}$/.test(hex.trim()) ? hex.trim() : '#2563EB';
+	return `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" fill="${encodeURIComponent(safe)}"/></svg>`;
+}
+
+function getColorLabel(hex: string, doc: Document): string {
+	const pair = GROUP_COLOR_NAMES[hex.toUpperCase()];
+	return pair ? tLocale(pair[0], pair[1], doc) : hex;
+}
+
 export interface MenuItemOptions {
 	icon?: WorkspaceIconName;
 	danger?: boolean;
 	disabled?: boolean;
 	badge?: string;
 	checked?: boolean;
+	dotColor?: string;
 }
 
 export interface MenuBuilder {
@@ -52,9 +75,15 @@ function buildXulMenuSection(win: Window, doc: Document, popup: any): MenuBuilde
 	return {
 		addItem(label, onClick, options = {}) {
 			const mi = createXulElement(doc, 'menuitem');
-			const prefix = options.checked ? '✓ ' : '';
 			const suffix = options.badge ? ` (${options.badge})` : '';
-			mi.setAttribute('label', `${prefix}${label}${suffix}`);
+			if (options.dotColor) {
+				mi.className = 'menuitem-iconic';
+				mi.setAttribute('image', buildColorDotDataUri(options.dotColor));
+				mi.setAttribute('label', `${label}${suffix}${options.checked ? ' ✓' : ''}`);
+			} else {
+				const prefix = options.checked ? '✓ ' : '';
+				mi.setAttribute('label', `${prefix}${label}${suffix}`);
+			}
 			if (options.disabled) mi.setAttribute('disabled', 'true');
 			mi.addEventListener('command', () => defer(onClick));
 			popup.append(mi);
@@ -62,23 +91,43 @@ function buildXulMenuSection(win: Window, doc: Document, popup: any): MenuBuilde
 		addSeparator() {
 			popup.append(createXulElement(doc, 'menuseparator'));
 		},
-		addSubmenu(label, _icon, build) {
+		addSubmenu(label, _icon, build, dotColor) {
 			const menu = createXulElement(doc, 'menu');
 			menu.setAttribute('label', label);
+			if (dotColor) {
+				menu.className = 'menu-iconic';
+				menu.setAttribute('image', buildColorDotDataUri(dotColor));
+			}
 			const subPopup = createXulElement(doc, 'menupopup');
 			menu.append(subPopup);
 			popup.append(menu);
 			build(buildXulMenuSection(win, doc, subPopup));
 		},
 		addColorPicker(currentColor, onPick, onCustom) {
+			const normCurrent = currentColor.trim().toUpperCase();
+			let matchedPreset = false;
 			for (const hex of GROUP_PALETTE) {
 				const mi = createXulElement(doc, 'menuitem');
-				mi.setAttribute('label', `${hex === currentColor ? '✓ ' : '   '}${hex}`);
+				const active = hex.toUpperCase() === normCurrent;
+				if (active) matchedPreset = true;
+				const label = getColorLabel(hex, doc);
+				mi.className = 'menuitem-iconic';
+				mi.setAttribute('image', buildColorDotDataUri(hex));
+				mi.setAttribute('label', active ? `${label} ✓` : label);
 				mi.addEventListener('command', () => defer(() => onPick(hex)));
 				popup.append(mi);
 			}
+			if (!matchedPreset && /^#[0-9A-F]{3,8}$/.test(normCurrent)) {
+				const cur = createXulElement(doc, 'menuitem');
+				cur.className = 'menuitem-iconic';
+				cur.setAttribute('image', buildColorDotDataUri(normCurrent));
+				cur.setAttribute('label', `${tLocale('自定义', 'Custom', doc)} (${normCurrent}) ✓`);
+				cur.addEventListener('command', () => defer(() => onPick(currentColor)));
+				popup.append(cur);
+			}
+			popup.append(createXulElement(doc, 'menuseparator'));
 			const custom = createXulElement(doc, 'menuitem');
-			custom.setAttribute('label', '自定义 Hex 颜色…');
+			custom.setAttribute('label', tLocale('自定义颜色…', 'Custom Color…', doc));
 			custom.addEventListener('command', () => defer(onCustom));
 			popup.append(custom);
 		},
@@ -162,14 +211,15 @@ export function openContextMenu(
 			}, dotColor);
 		},
 		addColorPicker(currentColor, onPick, onCustom) {
+			const normCurrent = currentColor.trim().toUpperCase();
 			const swatchRow = createWorkspaceElement(doc, 'div');
 			swatchRow.className = 'zbf-color-row';
 			for (const color of GROUP_PALETTE) {
 				const swatch = createWorkspaceElement(doc, 'button');
 				swatch.type = 'button';
-				swatch.className = `zbf-color-swatch${color === currentColor ? ' active' : ''}`;
+				swatch.className = `zbf-color-swatch${color.toUpperCase() === normCurrent ? ' active' : ''}`;
 				swatch.style.backgroundColor = color;
-				swatch.title = color;
+				swatch.title = `${getColorLabel(color, doc)} (${color})`;
 				swatch.addEventListener('click', () => {
 					cleanup();
 					onPick(color);
@@ -177,7 +227,7 @@ export function openContextMenu(
 				swatchRow.appendChild(swatch);
 			}
 			container.appendChild(swatchRow);
-			addPopupButton(doc, container, '自定义 Hex 颜色…', onCustom, cleanup, { icon: 'palette' });
+			addPopupButton(doc, container, tLocale('自定义颜色…', 'Custom Color…', doc), onCustom, cleanup, { icon: 'palette' });
 		},
 	});
 

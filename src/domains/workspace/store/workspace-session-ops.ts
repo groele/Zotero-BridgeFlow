@@ -157,12 +157,16 @@ export function saveWorkspaceSessionRecord(
 		id: prior?.id || `ses-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
 		name: cleanName,
 		createdAt: Date.now(),
-		scopedGroupId: options.groupId ?? prior?.scopedGroupId,
 		isTemplate: Boolean(options.isTemplate),
-		openKeys: openKeyList,
+		scopedGroupId: options.groupId ?? prior?.scopedGroupId,
 		kind: options.kind ?? (options.isTemplate ? 'template' : options.rolling ? 'rolling' : 'manual'),
-		...captured,
+		groups: captured.groups,
+		pinnedKeys: captured.pinnedKeys,
+		openKeys: openKeyList,
+		remarks: captured.remarks,
+		collapsed: captured.collapsed,
 		virtualMembers: options.isTemplate ? {} : { ...(prior?.virtualMembers || {}), ...captured.virtualMembers },
+		remarkModes: captured.remarkModes,
 	};
 	if (options.rolling) {
 		const priorPreReplace = session.kind !== 'pre-replace'
@@ -303,4 +307,17 @@ export function saveVirtualMembersToState(state: WorkspaceState, metas: readonly
 		}
 	}
 	return changed;
+}
+
+export function syncGroupBackupsInState(
+	state: WorkspaceState,
+	groupIds: readonly (string | null | undefined)[],
+	enabled: boolean,
+): void {
+	if (!enabled) return;
+	for (const gid of new Set(groupIds)) {
+		if (!gid) continue;
+		const group = state.groups.find((g) => g.id === gid);
+		if (group) saveWorkspaceSessionRecord(state, group.name, { groupId: group.id });
+	}
 }

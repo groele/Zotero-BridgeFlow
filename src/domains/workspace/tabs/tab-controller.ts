@@ -145,6 +145,12 @@ export class WorkspaceTabController {
 		return this.sleepMatchingTabs(win, (tab) => !tab.virtual && !tab.pinned && !tab.sleeping && tab.tabID !== selectedID);
 	}
 
+	sleepTabs(win: Window, tabIDs: readonly string[]): number {
+		if (!this.prefs.get('workspace.enableTabSleep') || !tabIDs.length) return 0;
+		const targets = new Set(tabIDs);
+		return this.sleepMatchingTabs(win, (tab) => !tab.virtual && !tab.pinned && !tab.sleeping && targets.has(tab.tabID));
+	}
+
 	sleepIdleTabs(win: Window, now = Date.now()): number {
 		const minutes = this.prefs.get('workspace.autoSleepMinutes');
 		if (!this.prefs.get('workspace.enableTabSleep') || minutes <= 0) return 0;
@@ -222,12 +228,18 @@ export class WorkspaceTabController {
 		return selectItemInLibrary(win, itemID, switchCollection);
 	}
 
+	async closeGroup(win: Window, groupId: string): Promise<number> {
+		return this.archiveAndCloseGroup(win, groupId);
+	}
+
 	async archiveAndCloseGroup(win: Window, groupId: string): Promise<number> {
 		const group = this.store.state.groups.find((g) => g.id === groupId);
 		if (!group) return 0;
-		this.saveGroupSnapshot(win, groupId);
+		if (this.prefs.get('workspace.enableSessions')) {
+			this.saveGroupSnapshot(win, groupId);
+		}
 		const ids = this.buildTrackedTabs(win).filter((t) => !t.virtual && t.groupId === groupId && t.tabID).map((t) => t.tabID);
-		const closed = await this.closeTabs(win, ids, { preserveVirtual: false, protectPinned: true });
+		const closed = await this.closeTabs(win, ids, { preserveVirtual: false, protectPinned: true, skipBackupSync: true });
 		const remainingLive = this.buildTrackedTabs(win).some((t) => !t.virtual && t.groupId === groupId);
 		if (!remainingLive) {
 			this.store.removeGroup(groupId);

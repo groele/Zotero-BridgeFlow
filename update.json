@@ -3,8 +3,8 @@
     "bridgeflow@groele": {
       "updates": [
         {
-          "version": "1.5.2",
-          "update_link": "https://github.com/groele/Zotero-BridgeFlow/releases/download/v1.5.2/Zotero-BridgeFlow-1.5.2.xpi",
+          "version": "1.5.4",
+          "update_link": "https://github.com/groele/Zotero-BridgeFlow/releases/download/v1.5.4/Zotero-BridgeFlow-1.5.4.xpi",
           "applications": {
             "zotero": {
               "strict_min_version": "10.0",

@@ -7,7 +7,7 @@ import { BriefNotesDiskCache } from './brief-notes-cache.ts';
 import {
 	applySessionLayoutToState, getNormalizedItemRemark, groupOfStateKey,
 	hydrateWorkspaceDiskCaches, saveVirtualMembersToState,
-	saveWorkspaceSessionRecord, setNormalizedItemRemark,
+	saveWorkspaceSessionRecord, setNormalizedItemRemark, syncGroupBackupsInState,
 } from './workspace-session-ops.ts';
 import {
 	createEmptyWorkspaceState, deleteSessionInState, formatBriefNotesBackupJson, formatReadingProgressBackupJson,
@@ -106,10 +106,7 @@ export class WorkspaceStateStore {
 	}
 
 	clearWorkspaceLayout(): boolean {
-		if (this.readOnlyGuard) {
-			this.persistenceStatus = 'read-only';
-			return false;
-		}
+		if (this.readOnlyGuard) { this.persistenceStatus = 'read-only'; return false; }
 		const notes = pickReadingNotesState(this.state);
 		this.state = { ...createEmptyWorkspaceState(), ...notes };
 		this.save(true);
@@ -117,14 +114,12 @@ export class WorkspaceStateStore {
 		void this.diskCache.flushNow(pickWorkspaceLayoutState(this.state), undefined, true);
 		return true;
 	}
-
 	clearReadingProgress(): void {
 		this.state.lastViewedAt = {};
 		this.state.readingProgress = {};
 		void this.readingCache.flushNow(this.state, true);
 		this.emitChange('reading');
 	}
-
 	clearBriefNotes(): Promise<boolean> {
 		if (this.legacyMigrationPending) return Promise.resolve(false);
 		this.state.remarks = {};
@@ -134,15 +129,21 @@ export class WorkspaceStateStore {
 		return saved;
 	}
 
+	private saveWithGroupBackups(groupIds: readonly (string | null | undefined)[]): void {
+		syncGroupBackupsInState(this.state, groupIds, this.prefs.get('workspace.enableSessions'));
+		this.save();
+	}
+
 	createGroup(name: string, color?: string): TabGroup {
 		const group = createGroupInState(this.state, name, color);
-		this.save();
+		this.saveWithGroupBackups([group.id]);
 		return group;
 	}
 
 	assignKeyRelative(key: string, groupId: string | null, anchorKey: string, after: boolean): void {
+		const prevGroupId = groupOfStateKey(this.state, key);
 		assignKeyRelativeInState(this.state, key, groupId, anchorKey, after);
-		this.save();
+		this.saveWithGroupBackups([prevGroupId, groupId]);
 	}
 
 	deleteSession(sessionId: string): boolean {
@@ -150,16 +151,14 @@ export class WorkspaceStateStore {
 		this.save();
 		return true;
 	}
-
 	renameGroup(groupId: string, name: string): boolean {
 		if (!renameGroupInState(this.state, groupId, name)) return false;
-		this.save();
+		this.saveWithGroupBackups([groupId]);
 		return true;
 	}
-
 	setGroupColor(groupId: string, color: string): boolean {
 		if (!setGroupColorInState(this.state, groupId, color)) return false;
-		this.save();
+		this.saveWithGroupBackups([groupId]);
 		return true;
 	}
 
@@ -215,18 +214,24 @@ export class WorkspaceStateStore {
 		return true;
 	}
 
-	assignToGroup(key: string, groupId: string | null): void {
-		this.assignToGroupBatch([key], groupId);
+	assignToGroup(key: string, groupId: string | null, skipBackupSync = false): void {
+		this.assignToGroupBatch([key], groupId, skipBackupSync);
 	}
 
-	assignToGroupBatch(keys: readonly string[], groupId: string | null): number {
+	assignToGroupBatch(keys: readonly string[], groupId: string | null, skipBackupSync = false): number {
 		let count = 0;
+		const affected = new Set<string | null>([groupId]);
 		for (const key of keys) {
 			if (!key) continue;
+			const prev = groupOfStateKey(this.state, key);
+			if (prev) affected.add(prev);
 			assignToGroupInState(this.state, key, groupId);
 			count++;
 		}
-		if (count > 0) this.save();
+		if (count > 0) {
+			if (skipBackupSync) this.save();
+			else this.saveWithGroupBackups([...affected]);
+		}
 		return count;
 	}
 
@@ -333,10 +338,7 @@ export class WorkspaceStateStore {
 	}
 
 	importAnyJson(jsonText: string): 'workspace' | 'reading' | 'notes' | null {
-		if (this.importJson(jsonText)) return 'workspace';
-		if (this.importReadingJson(jsonText)) return 'reading';
-		if (this.importBriefNotesJson(jsonText)) return 'notes';
-		return null;
+		return this.importJson(jsonText) ? 'workspace' : this.importReadingJson(jsonText) ? 'reading' : this.importBriefNotesJson(jsonText) ? 'notes' : null;
 	}
 
 	importReadingJson(jsonText: string): boolean {

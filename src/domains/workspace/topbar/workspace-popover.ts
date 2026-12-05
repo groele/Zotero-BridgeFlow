@@ -290,7 +290,7 @@ export class WorkspacePopover {
 			sleepAll.className = 'zbf-mini-btn';
 			sleepAll.textContent = '全部休眠';
 			sleepAll.addEventListener('click', () => {
-				for (const t of stale) this.tabs.sleepTab(this.win, t.tabID);
+				this.tabs.sleepTabs(this.win, stale.map((t) => t.tabID));
 				this.close();
 				this.onRefresh();
 			});

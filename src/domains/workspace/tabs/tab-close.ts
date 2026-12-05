@@ -39,7 +39,7 @@ export async function closeWorkspaceTabs(
 		}
 		if (options.preserveVirtual === false && t.groupId) {
 			store.removeVirtualMember(t.key);
-			store.assignToGroup(t.key, null);
+			store.assignToGroup(t.key, null, options.skipBackupSync);
 		}
 		if (t.pinned) store.setPinned(t.key, false);
 		if (t.sleeping) store.setSleeping(t.key, false);

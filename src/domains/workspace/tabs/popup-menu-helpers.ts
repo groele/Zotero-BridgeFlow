@@ -37,7 +37,7 @@ export function addPopupButton(
 	label: string,
 	onClick: () => void,
 	closePopup: () => void,
-	options: { danger?: boolean; disabled?: boolean; icon?: WorkspaceIconName; badge?: string } = {},
+	options: { danger?: boolean; disabled?: boolean; icon?: WorkspaceIconName; badge?: string; dotColor?: string } = {},
 ): HTMLButtonElement {
 	const btn = createWorkspaceElement(doc, 'button');
 	btn.type = 'button';
@@ -46,7 +46,12 @@ export function addPopupButton(
 
 	const left = createWorkspaceElement(doc, 'span');
 	left.className = 'zbf-popup-item-main';
-	if (options.icon) {
+	if (options.dotColor) {
+		const dot = createWorkspaceElement(doc, 'span');
+		dot.className = 'zbf-popup-color-dot';
+		dot.style.backgroundColor = options.dotColor;
+		left.appendChild(dot);
+	} else if (options.icon) {
 		left.appendChild(createWorkspaceIcon(doc, options.icon, 14));
 	}
 	const textSpan = createWorkspaceElement(doc, 'span');

@@ -25,6 +25,7 @@ export interface TabCloseOptions {
 	protectPinned?: boolean;
 	protectSelected?: boolean;
 	protectMedia?: boolean;
+	skipBackupSync?: boolean;
 }
 
 export const GROUP_PALETTE = [
