@@ -38,6 +38,7 @@ export class WordCiteSectionController {
 	private requestSeq = 0;
 	private pendingRequest: string | undefined;
 	private pendingTimer: ReturnType<typeof setTimeout> | null = null;
+	private notifierRenderTimer: ReturnType<typeof setTimeout> | null = null;
 
 	constructor(kernel: PluginKernel, services: ServiceContainer) {
 		this.kernel = kernel;
@@ -58,7 +59,7 @@ export class WordCiteSectionController {
 			clearReminderFieldsCache(numIDs.length ? numIDs : undefined);
 			const relevant = !numIDs.length || numIDs.some((id) =>
 				this.snapshot?.byItemID.has(id) || [...this.states.values()].some((st) => st.lastItemIDs.includes(id) || Number(st.activeItem?.id || 0) === id));
-			if (relevant) this.renderAllBodies();
+			if (relevant) this.scheduleNotifierRender();
 		}));
 		this.disposables.add(this.kernel.bus.on('word:insert-result', (res) => this.finishRequest(res.requestId, formatInsertReceipt(res, isChineseLocale()))));
 		this.disposables.add(this.kernel.bus.on('word:refresh-result', (res) => this.finishRequest(res.requestId, formatRefreshReceipt(res, isChineseLocale()))));
@@ -154,7 +155,11 @@ export class WordCiteSectionController {
 		return true;
 	}
 
-	private clearPendingTimer(): void { if (this.pendingTimer !== null) { clearTimeout(this.pendingTimer); this.pendingTimer = null; } }
+	private clearPendingTimer(): void {
+		if (this.pendingTimer !== null) { clearTimeout(this.pendingTimer); this.pendingTimer = null; }
+		if (this.notifierRenderTimer !== null) { clearTimeout(this.notifierRenderTimer); this.notifierRenderTimer = null; }
+	}
+	private scheduleNotifierRender(): void { if (this.notifierRenderTimer === null) this.notifierRenderTimer = setTimeout(() => { this.notifierRenderTimer = null; if (this.unregisterFn) this.renderAllBodies(); }, 32); }
 
 	private finishRequest(requestId: string | undefined, nextReceipt: ReceiptState): void {
 		if (!this.pendingRequest || requestId !== this.pendingRequest) return;
@@ -175,23 +180,17 @@ export class WordCiteSectionController {
 			this.pendingTimer = null;
 			const zh = isChineseLocale();
 			if (kind === 'insert') {
-				this.receipt = { tone: 'warn', text: zh
-					? '⌛ Word 尚未确认写入，请检查 Word 是否有等待处理的对话框'
-					: '⌛ Word has yet to confirm the insertion. Check for a Word dialog.' };
+				this.receipt = { tone: 'warn', text: zh ? '⌛ Word 尚未确认写入，请检查 Word 是否有等待处理的对话框' : '⌛ Word has yet to confirm the insertion. Check for a Word dialog.' };
 				this.pendingTimer = setTimeout(() => {
 					if (this.pendingRequest !== requestId) return;
 					this.pendingTimer = null;
 					this.pendingRequest = undefined;
-					this.receipt = { tone: 'warn', text: zh
-						? '⌛ Word 插入超时已解锁，请核对文档光标处引文后重试'
-						: '⌛ Word insertion timed out and unlocked; check the document before retrying' };
+					this.receipt = { tone: 'warn', text: zh ? '⌛ Word 插入超时已解锁，请核对文档光标处引文后重试' : '⌛ Word insertion timed out and unlocked; check the document before retrying' };
 					this.renderAllBodies();
 				}, 30_000);
 			} else {
 				this.pendingRequest = undefined;
-				this.receipt = { tone: 'warn', text: zh
-					? '⌛ 未收到 Word 响应，请检查 Word 后重试'
-					: '⌛ Word request timed out; retry when ready' };
+				this.receipt = { tone: 'warn', text: zh ? '⌛ 未收到 Word 响应，请检查 Word 后重试' : '⌛ Word request timed out; retry when ready' };
 			}
 			this.renderAllBodies();
 		}, kind === 'insert' ? 12_000 : 25_000);

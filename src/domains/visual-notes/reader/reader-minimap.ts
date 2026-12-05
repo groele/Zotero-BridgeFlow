@@ -40,6 +40,9 @@ export class ReaderMinimapController {
 	private disposeLifecycle: (() => void) | null = null;
 	private refreshTimer: ReturnType<typeof setTimeout> | null = null;
 	private lifecycleDoc: Document | null = null;
+	private dirtyWhileHidden = false;
+	private cachedColorLabelsRaw: string | null = null;
+	private cachedColorSemantics: ReturnType<typeof parseColorSemantics> | null = null;
 
 	constructor(kernel: PluginKernel, reader: any, getReadingProgress?: ReadingProgressProvider) {
 		this.kernel = kernel;
@@ -47,13 +50,12 @@ export class ReaderMinimapController {
 		this.getReadingProgress = getReadingProgress;
 	}
 
-	mount(): void {
-		if (this.disposed) return;
-		this.refreshFromReader();
-	}
+	mount(): void { if (!this.disposed) this.refreshFromReader(); }
 
 	refreshFromReader(): void {
 		if (this.disposed) return;
+		if (!this.visible) { this.dirtyWhileHidden = true; return; }
+		this.dirtyWhileHidden = false;
 		const surface = getReaderPdfSurface(this.reader);
 		if (!surface) return;
 		const items = this.collectAllAnnotations(surface);
@@ -61,10 +63,19 @@ export class ReaderMinimapController {
 		this.update(items, pagesCount);
 	}
 
+	private getColorSemantics(): ReturnType<typeof parseColorSemantics> {
+		const raw = String(this.kernel.prefs.get('inspector.annotations.colorLabels') || '');
+		if (raw !== this.cachedColorLabelsRaw || !this.cachedColorSemantics) {
+			this.cachedColorLabelsRaw = raw;
+			this.cachedColorSemantics = parseColorSemantics(raw);
+		}
+		return this.cachedColorSemantics;
+	}
+
 	private collectAllAnnotations(surface: ReaderPdfSurface): MarginAnnotationItem[] {
 		const att = (globalThis as any).Zotero?.Items?.get?.(surface.attachmentID);
 		if (!att || typeof att.getAnnotations !== 'function') return [];
-		const semantics = parseColorSemantics(String(this.kernel.prefs.get('inspector.annotations.colorLabels') || ''));
+		const semantics = this.getColorSemantics();
 		const liveKeys = getLiveReaderAnnotationKeys(surface.reader);
 		const out: MarginAnnotationItem[] = [];
 		for (const ann of att.getAnnotations() || []) {
@@ -107,11 +118,13 @@ export class ReaderMinimapController {
 	setVisible(visible: boolean): void {
 		this.visible = Boolean(visible);
 		if (!this.visible) {
+			if (this.refreshTimer !== null) { clearTimeout(this.refreshTimer); this.refreshTimer = null; }
 			this.hideTooltip();
 			if (this.railEl) this.railEl.hidden = true;
 			return;
 		}
 		if (this.disposed) return;
+		if (this.dirtyWhileHidden) { this.refreshFromReader(); return; }
 		const surface = getReaderPdfSurface(this.reader);
 		if (!surface) return;
 		this.ensureMounted(surface);
@@ -121,6 +134,9 @@ export class ReaderMinimapController {
 
 	dispose(): void {
 		this.disposed = true;
+		this.dirtyWhileHidden = false;
+		this.cachedColorLabelsRaw = null;
+		this.cachedColorSemantics = null;
 		this.unbindLifecycle();
 		this.hideTooltip();
 		this.tooltipEl?.remove?.();
@@ -134,9 +150,7 @@ export class ReaderMinimapController {
 		this.lastSignature = '';
 	}
 
-	getKernelId(): string {
-		return this.kernel.info.id;
-	}
+	getKernelId(): string { return this.kernel.info.id; }
 
 	private bindLifecycle(surface: ReaderPdfSurface): void {
 		if (this.lifecycleDoc === surface.primaryDoc && this.disposeLifecycle) return;
@@ -144,6 +158,7 @@ export class ReaderMinimapController {
 		this.lifecycleDoc = surface.primaryDoc;
 		this.disposeLifecycle = subscribeReaderPdfLifecycle(surface, () => {
 			if (this.disposed) return;
+			if (!this.visible) { this.dirtyWhileHidden = true; return; }
 			if (this.refreshTimer !== null) clearTimeout(this.refreshTimer);
 			this.refreshTimer = setTimeout(() => {
 				this.refreshTimer = null;
@@ -153,10 +168,7 @@ export class ReaderMinimapController {
 	}
 
 	private unbindLifecycle(): void {
-		if (this.refreshTimer !== null) {
-			clearTimeout(this.refreshTimer);
-			this.refreshTimer = null;
-		}
+		if (this.refreshTimer !== null) { clearTimeout(this.refreshTimer); this.refreshTimer = null; }
 		this.disposeLifecycle?.();
 		this.disposeLifecycle = null;
 		this.lifecycleDoc = null;

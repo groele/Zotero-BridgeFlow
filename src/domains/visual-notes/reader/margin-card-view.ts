@@ -46,7 +46,7 @@ export interface MarginCardViewContext {
 	readonly surface: ReaderPdfSurface;
 	readonly layer: HTMLElement;
 	readonly allItems: readonly MarginAnnotationItem[];
-	readonly linkCandidates: readonly MarginLinkCandidate[];
+	readonly getLinkCandidates: () => readonly MarginLinkCandidate[];
 	readonly editingKey: string | null;
 	readonly setEditingKey: (key: string | null) => void;
 	readonly scheduleRender: () => void;
@@ -282,7 +282,7 @@ function buildInlineEditor(ctx: MarginCardViewContext, item: MarginAnnotationIte
 				surface: ctx.surface,
 				ta,
 				source: item,
-				candidates: ctx.linkCandidates,
+				candidates: ctx.getLinkCandidates(),
 				setEditingKey: ctx.setEditingKey,
 				scheduleRender: ctx.scheduleRender,
 			});
@@ -303,11 +303,15 @@ function buildInlineEditor(ctx: MarginCardViewContext, item: MarginAnnotationIte
 	});
 	ta.addEventListener('blur', () => {
 		setTimeout(() => {
-			if (cancelled || closed || doc.getElementById(SLASH_PICKER_ID)) return;
+			if (cancelled || closed || !ta.isConnected || doc.getElementById(SLASH_PICKER_ID)) return;
 			commit(true);
 		}, 150);
 	});
-	setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 0);
+	setTimeout(() => {
+		if (!ta.isConnected) return;
+		ta.focus();
+		ta.setSelectionRange(ta.value.length, ta.value.length);
+	}, 0);
 	return ta;
 }
 

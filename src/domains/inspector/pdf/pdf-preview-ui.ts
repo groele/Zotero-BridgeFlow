@@ -291,6 +291,7 @@ export function openPageJumpInput(
 		if (commit && Number.isFinite(target) && target >= 1) onCommit(Math.round(target));
 	};
 	input.addEventListener('keydown', (e: KeyboardEvent) => {
+		if (e.isComposing) return;
 		if (e.key === 'Enter') { e.preventDefault?.(); finish(true); }
 		else if (e.key === 'Escape') { e.preventDefault?.(); finish(false); }
 	});

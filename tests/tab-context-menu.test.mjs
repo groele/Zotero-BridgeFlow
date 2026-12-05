@@ -182,9 +182,12 @@ test('WorkspaceTabContextMenu uses native XUL menupopup via mainPopupSet and cle
 	const popup = popupSet.children[0];
 	assert.equal(popup.tagName, 'MENUPOPUP');
 	assert.deepEqual(popup.openAtCalls, [{ x: 320, y: 140, isContext: true }]);
-	assert.ok(popup.children.some((c) => c.tagName === 'MENUITEM' && c.getAttribute('label') === '固定标签（防误关）'));
+	assert.ok(popup.children.some((c) => c.tagName === 'MENUITEM' && c.getAttribute('label') === '固定标签'));
 	assert.ok(popup.children.some((c) => c.tagName === 'MENU' && c.getAttribute('label') === '加入分组'));
-	assert.ok(popup.children.some((c) => c.tagName === 'MENUITEM' && c.getAttribute('label') === '插入引文到 Word 光标处'));
+	assert.ok(popup.children.some((c) => c.tagName === 'MENUITEM' && c.getAttribute('label') === '插入引文到 Word'));
+	assert.ok(!popup.children.some((c) => c.getAttribute('label') === '在集合树中定位所属集合'));
+	assert.ok(!popup.children.some((c) => c.getAttribute('label') === '重新加载标签页'));
+	assert.ok(!popup.children.some((c) => c.getAttribute('label') === '恢复最近关闭的标签页'));
 
 	popup.dispatchEvent({ type: 'popuphidden', target: popup });
 	assert.equal(popupSet.children.length, 0);

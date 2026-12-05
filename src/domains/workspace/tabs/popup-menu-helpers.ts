@@ -139,6 +139,7 @@ export function openTextPromptModal(
 	const doc = win.document;
 	const host = doc.documentElement || doc.body;
 	if (!host) return;
+	doc.querySelectorAll?.('.zbf-prompt-backdrop').forEach((node) => node.remove());
 
 	const backdrop = createWorkspaceElement(doc, 'div');
 	backdrop.className = 'zbf-prompt-backdrop';
@@ -212,8 +213,12 @@ export function openTextPromptModal(
 		if (ke.key === 'Enter') {
 			ke.preventDefault();
 			submit();
-		} else if (ke.key === 'Escape') {
-			ke.preventDefault();
+		}
+	});
+	modal.addEventListener('keydown', (e) => {
+		if ((e as KeyboardEvent).key === 'Escape') {
+			e.preventDefault();
+			e.stopPropagation();
 			cleanup();
 		}
 	});

@@ -17,7 +17,10 @@ export function expandAffectedAttachmentIDs(ids: ReadonlySet<number>): Set<numbe
 export function warmAttachmentItemReadOnly(warmedAttachmentIDs: Set<number>, itemID: number): void {
 	if (!itemID || warmedAttachmentIDs.has(itemID)) return;
 	warmedAttachmentIDs.add(itemID);
-	if (warmedAttachmentIDs.size > 200) warmedAttachmentIDs.clear();
+	if (warmedAttachmentIDs.size > 200) {
+		const oldest = warmedAttachmentIDs.values().next().value;
+		if (oldest !== undefined) warmedAttachmentIDs.delete(oldest);
+	}
 	const zotero = (globalThis as any).Zotero;
 	const item = zotero?.Items?.get?.(itemID);
 	if (!item) return;

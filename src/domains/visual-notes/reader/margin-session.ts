@@ -37,6 +37,8 @@ export class ReaderMarginSession {
 	private scrollListener: (() => void) | null = null;
 	private disposeLifecycle: (() => void) | null = null;
 	private mutationObs: MutationObserver | null = null;
+	private cachedColorRaw = '';
+	private cachedSemantics: Readonly<Record<string, string>> = parseColorSemantics('');
 
 	constructor(kernel: PluginKernel, reader: any, hooks: MarginSessionHooks = {}) {
 		this.kernel = kernel;
@@ -128,9 +130,15 @@ export class ReaderMarginSession {
 		this.attachSurface(surface);
 		ensureMarginStyles(surface.primaryDoc);
 
-		const semantics = parseColorSemantics(String(this.kernel.prefs.get('inspector.annotations.colorLabels') || ''));
+		const rawColors = String(this.kernel.prefs.get('inspector.annotations.colorLabels') || '');
+		if (rawColors !== this.cachedColorRaw) {
+			this.cachedColorRaw = rawColors;
+			this.cachedSemantics = parseColorSemantics(rawColors);
+		}
+		const semantics = this.cachedSemantics;
 		const allItems = this.collectMarginItems(surface, semantics);
-		const linkCandidates = collectThreeTierLinkCandidates(surface, allItems, semantics);
+		let cachedLinkCandidates: readonly MarginLinkCandidate[] | null = null;
+		const getLinkCandidates = () => (cachedLinkCandidates ??= collectThreeTierLinkCandidates(surface, allItems, semantics));
 		const byPage = new Map<number, MarginAnnotationItem[]>();
 		for (const item of allItems) {
 			const list = byPage.get(item.pageIndex) || [];
@@ -154,7 +162,7 @@ export class ReaderMarginSession {
 				if (!items.length || !inBand) this.removePageLayer(pageEl);
 				return;
 			}
-			this.renderPageLayer(surface, pageEl, items, allItems, linkCandidates, avoidRight, rect, viewRect);
+			this.renderPageLayer(surface, pageEl, items, allItems, getLinkCandidates, avoidRight, rect, viewRect);
 		});
 		this.hooks.onRendered?.(allItems, pages.length);
 	}
@@ -234,14 +242,9 @@ export class ReaderMarginSession {
 	}
 
 	private renderPageLayer(
-		surface: ReaderPdfSurface,
-		pageEl: HTMLElement,
-		pageItems: readonly MarginAnnotationItem[],
-		allItems: readonly MarginAnnotationItem[],
-		linkCandidates: readonly MarginLinkCandidate[],
-		avoidRight: boolean,
-		pageRect: DOMRect,
-		viewRect?: DOMRect,
+		surface: ReaderPdfSurface, pageEl: HTMLElement, pageItems: readonly MarginAnnotationItem[],
+		allItems: readonly MarginAnnotationItem[], getLinkCandidates: () => readonly MarginLinkCandidate[],
+		avoidRight: boolean, pageRect: DOMRect, viewRect?: DOMRect,
 	): void {
 		const doc = surface.primaryDoc;
 		const pageW = pageEl.clientWidth;
@@ -306,17 +309,10 @@ export class ReaderMarginSession {
 			}
 			for (const positioned of col.cards) {
 				rail.appendChild(buildMarginCardElement({
-					kernel: this.kernel,
-					reader: this.reader,
-					surface,
-					layer,
-					allItems,
-					linkCandidates,
-					editingKey: this.editingKey,
-					setEditingKey: (k) => { this.editingKey = k; },
+					kernel: this.kernel, reader: this.reader, surface, layer, allItems, getLinkCandidates,
+					editingKey: this.editingKey, setEditingKey: (k) => { this.editingKey = k; },
 					scheduleRender: () => this.scheduleRender(true),
-					onPinAnnotation: this.hooks.onPinAnnotation,
-					onCopyAnnotationLink: this.hooks.onCopyAnnotationLink,
+					onPinAnnotation: this.hooks.onPinAnnotation, onCopyAnnotationLink: this.hooks.onCopyAnnotationLink,
 				}, positioned));
 			}
 			layer.appendChild(rail);

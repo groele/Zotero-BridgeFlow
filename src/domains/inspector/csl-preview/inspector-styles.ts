@@ -185,11 +185,14 @@ collapsible-section:has(> .zotero-viewflow-lookup-body) {
 	align-items: center;
 }
 .viewflow-lookup-input {
+	appearance: none;
+	-moz-appearance: none;
 	display: block;
 	box-sizing: border-box;
 	width: 100%;
 	min-width: 0;
 	height: 28px;
+	margin: 0;
 	padding: 3px 26px 3px 7px;
 	border: 1px solid var(--material-border, light-dark(#d1d1d1, #555));
 	border-radius: 3px;

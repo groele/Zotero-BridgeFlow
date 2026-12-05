@@ -59,7 +59,11 @@ export async function loadAttachmentPreviewDoc(
 		try {
 			const CustomEv = (state.win as any)?.CustomEvent || CustomEvent;
 			state.doc.dispatchEvent?.(new CustomEv('zbf:pdf-attachment-selected', {
-				detail: { ownerID: state.ownerID, attachmentID: nextAttID },
+				detail: {
+					ownerID: state.ownerID,
+					attachmentID: nextAttID,
+					owner: state.body.closest?.('item-details') || null,
+				},
 			}));
 		} catch { /* ignore */ }
 	}

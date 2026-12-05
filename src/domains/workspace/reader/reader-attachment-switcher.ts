@@ -76,6 +76,7 @@ export class ReaderAttachmentSwitcher {
 		this.unregisterToolbar?.();
 		this.unregisterToolbar = null;
 		this.unmountAll();
+		this.warmedAttachmentIDs.clear();
 		clearWarmReaderDecks();
 	}
 
@@ -83,6 +84,7 @@ export class ReaderAttachmentSwitcher {
 		if (!this.active) return;
 		if (!this.isEnabled()) {
 			this.unmountAll();
+			this.warmedAttachmentIDs.clear();
 			clearWarmReaderDecks();
 			return;
 		}
@@ -178,6 +180,8 @@ export class ReaderAttachmentSwitcher {
 			if (this.active && this.isEnabled()) {
 				this.pruneClosedSlots();
 				const affected = expandAffectedAttachmentIDs(this.changedIDs);
+				if (this.refreshAll) this.warmedAttachmentIDs.clear();
+				else for (const id of affected) this.warmedAttachmentIDs.delete(id);
 				if (this.refreshAll || affected.size) for (const slot of this.slots.values()) {
 					if (this.refreshAll || affected.has(slot.parentID) || affected.has(Number(slot.reader?.itemID))
 						|| slot.items.some(item => affected.has(item.id))) {

@@ -25,13 +25,13 @@ export const SIDEBAR_CSS = `
 .zbf-sb-actions > button[aria-pressed="true"] { background: var(--zbf-accent-soft); color: var(--zbf-accent); }
 .zbf-sb-search-wrap { padding: 8px 8px 4px; }
 .zbf-sb-search {
-  width: 100%; box-sizing: border-box; height: 26px; padding: 0 8px; border-radius: 5px;
+  appearance: none; -moz-appearance: none; margin: 0; width: 100%; box-sizing: border-box; height: 26px; padding: 0 8px; border-radius: 5px;
   border: 1px solid var(--zbf-border); background: var(--zbf-card); color: var(--zbf-text); font: 12px system-ui, sans-serif; outline: none;
 }
 .zbf-sb-search:focus { border-color: var(--zbf-accent); }
 .zbf-sb-views { display: flex; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--zbf-border); }
 .zbf-sb-view-btn {
-  flex: 1; border: 0; border-bottom: 2px solid transparent; background: transparent;
+  appearance: none; -moz-appearance: none; margin: 0; flex: 1; border: 0; border-bottom: 2px solid transparent; background: transparent;
   color: var(--zbf-muted); padding: 6px 2px; font: 500 11px system-ui, sans-serif; cursor: pointer;
 }
 .zbf-sb-view-btn.active { color: var(--zbf-accent); border-bottom-color: var(--zbf-accent); font-weight: 600; }
@@ -42,7 +42,7 @@ export const SIDEBAR_CSS = `
 }
 .zbf-batch-controls[hidden] { display: none !important; }
 .zbf-batch-controls button, .zbf-batch-controls select {
-  box-sizing: border-box; min-height: 22px; min-width: 0; max-width: 100%; padding-inline: 5px;
+  appearance: none; -moz-appearance: none; margin: 0; box-sizing: border-box; min-height: 22px; min-width: 0; max-width: 100%; padding-inline: 5px;
   border: 1px solid var(--zbf-border); border-radius: 4px; color: var(--zbf-text); background: var(--zbf-card);
   font: 11px system-ui, sans-serif; cursor: pointer;
 }
@@ -61,7 +61,7 @@ export const SIDEBAR_CSS = `
 div.zbf-sb-group-head { cursor: default; }
 button.zbf-sb-group-head:hover { background: var(--zbf-hover); color: var(--zbf-text); }
 .zbf-sb-group-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
-.zbf-sb-col-group-btn { border: 0; background: transparent; color: var(--zbf-muted); cursor: pointer; padding: 2px 5px; border-radius: 4px; font-size: 12px; flex: none; }
+.zbf-sb-col-group-btn { appearance: none; -moz-appearance: none; margin: 0; border: 0; background: transparent; color: var(--zbf-muted); cursor: pointer; padding: 2px 5px; border-radius: 4px; font-size: 12px; flex: none; }
 .zbf-sb-col-group-btn:hover { background: var(--zbf-hover); color: var(--zbf-accent); }
 
 .zbf-vtab-row {
@@ -93,12 +93,12 @@ button.zbf-sb-group-head:hover { background: var(--zbf-hover); color: var(--zbf-
   display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
 }
 .zbf-sb-budget-warn {
-  border: 1px solid color-mix(in srgb, #dc2626 40%, transparent); background: color-mix(in srgb, #dc2626 10%, transparent);
+  appearance: none; -moz-appearance: none; margin: 0; border: 1px solid color-mix(in srgb, #dc2626 40%, transparent); background: color-mix(in srgb, #dc2626 10%, transparent);
   color: light-dark(#b91c1c, #fca5a5); border-radius: 4px; padding: 2px 6px; font: 11px system-ui, sans-serif; cursor: pointer;
 }
 .zbf-sb-empty { padding: 24px 12px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--zbf-muted); font-size: 12px; }
 .zbf-sb-empty-btn {
-  border: 1px solid var(--zbf-border); background: var(--zbf-card); color: var(--zbf-text);
+  appearance: none; -moz-appearance: none; margin: 0; border: 1px solid var(--zbf-border); background: var(--zbf-card); color: var(--zbf-text);
   border-radius: 6px; padding: 5px 12px; font: 12px system-ui, sans-serif; cursor: pointer;
 }
 .zbf-sb-empty-btn:hover { background: var(--zbf-hover); }

@@ -224,7 +224,7 @@ const BridgeFlowPreferences = {
 				});
 			}
 			input.addEventListener('change', commitInput);
-			input.addEventListener('keydown', (ev: KeyboardEvent) => { if (ev.key === 'Enter') commitInput(); });
+			input.addEventListener('keydown', (ev: KeyboardEvent) => { if (!ev.isComposing && ev.key === 'Enter') commitInput(); });
 		}
 
 		const heatOpacityRange = doc.getElementById('zbf-range-heatmap-opacity') as HTMLInputElement | null;

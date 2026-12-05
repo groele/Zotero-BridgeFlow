@@ -123,7 +123,7 @@ export class ItemPanePositionCoordinator {
 				this.running.delete(owner);
 				if (this.dirty.has(owner)) {
 					this.dirty.delete(owner);
-					this.queue(owner);
+					if (this.isActiveOwner(owner)) this.queue(owner);
 				}
 			});
 		}, 20);
@@ -140,7 +140,12 @@ export class ItemPanePositionCoordinator {
 		this.dirty.clear();
 	}
 
+	private isActiveOwner(owner: PositionOwner): boolean {
+		return this.targets.size > 0 && (owner as { isConnected?: boolean }).isConnected !== false;
+	}
+
 	private async applyAll(owner: PositionOwner): Promise<void> {
+		if (!this.isActiveOwner(owner)) return;
 		// Reordering restores Zotero's previous scroll position. Defer it while the
 		// user is viewing a full-height PDF, including queued work from item render.
 		if (owner.skipRender || owner.querySelector?.('[data-ztf-pdf-full-section]')) return;
@@ -175,6 +180,7 @@ export class ItemPanePositionCoordinator {
 
 		// Work backward so the next pane in the desired order is already placed.
 		for (let index = desired.length - 1; index >= 0; index--) {
+			if (!this.isActiveOwner(owner)) return;
 			const id = desired[index];
 			if (!managed.has(id)) continue;
 			const next = desired[index + 1];
@@ -183,7 +189,9 @@ export class ItemPanePositionCoordinator {
 			const targetIndex = next === undefined ? current.length : current.indexOf(next);
 			if (currentIndex < 0 || targetIndex < 0 || currentIndex + 1 === targetIndex) continue;
 			await this.reorderPane(owner, id, next, targetIndex);
+			if (!this.isActiveOwner(owner)) return;
 		}
+		if (!this.isActiveOwner(owner)) return;
 		this.lastAppliedSig.set(owner, this.computeOwnerSig(owner));
 	}
 

@@ -40,13 +40,13 @@ export class WorkspaceTabContextMenu {
 		this.close();
 		this.activeMenu = openContextMenu(this.win, anchor, event, 232, (menu) => {
 			if (this.prefs.get('workspace.enablePinnedTabs')) {
-				menu.addItem(tab.pinned ? '取消固定标签' : '固定标签（防误关）', () => {
+				menu.addItem(tab.pinned ? '取消固定' : '固定标签', () => {
 					this.store.setPinned(tab.key, !tab.pinned);
 					this.onRefresh();
 				}, { icon: 'pin' });
 			}
 			if (this.prefs.get('workspace.enableTabRemarks')) {
-				menu.addItem(tab.remark ? '编辑标签备注…' : '设置标签备注…', () => {
+				menu.addItem(tab.remark ? '编辑备注…' : '标签备注…', () => {
 					openTextPromptModal(this.win, '设置标签备注', '输入备注（≤300 字，留空清除）：', tab.remark || '', (val) => {
 						this.store.setRemark(tab.key, val);
 						this.onRefresh();
@@ -65,7 +65,7 @@ export class WorkspaceTabContextMenu {
 				}
 			}
 			if (this.prefs.get('workspace.enableTabSleep') && !tab.pinned) {
-				menu.addItem(tab.sleeping ? '唤醒标签页' : '休眠标签（释放内存）', () => {
+				menu.addItem(tab.sleeping ? '唤醒标签' : '休眠标签', () => {
 					if (tab.sleeping) void this.tabs.reloadTab(this.win, tab.tabID);
 					else this.tabs.sleepTab(this.win, tab.tabID);
 					this.onRefresh();
@@ -108,29 +108,21 @@ export class WorkspaceTabContextMenu {
 				menu.addItem('在文献库中定位', () => {
 					void this.tabs.showInLibrary(this.win, tab.itemID, false);
 				}, { icon: 'locate' });
-				menu.addItem('在集合树中定位所属集合', () => {
-					void this.tabs.showInLibrary(this.win, tab.itemID, true);
-				}, { icon: 'layers' });
 			}
 			if (this.prefs.get('workspace.enableCopyReference')) {
-				menu.addItem('复制引用到剪贴板', () => {
+				menu.addItem('复制引文', () => {
 					void this.tabs.copyTabCitation(this.win, tab.tabID);
 				}, { icon: 'copy' });
 			}
 			if (tab.itemID > 0 && this.prefs.get('modules.wordCite.enable') && this.prefs.get('wordCite.tabContextMenu.enable')) {
-				menu.addItem('插入引文到 Word 光标处', () => {
+				menu.addItem('插入引文到 Word', () => {
 					this.tabs.citeItemsInWord(this.win, [tab.parentItemID || tab.itemID]);
 				}, { icon: 'word' });
 			}
 			if (tab.itemID > 0 && this.prefs.get('workspace.enableShowInFilesystem')) {
-				menu.addItem('在文件管理器中显示', () => {
+				menu.addItem('打开文件所在位置', () => {
 					void this.tabs.revealTabAttachment(this.win, tab.itemID);
 				}, { icon: 'folder' });
-			}
-			if (this.prefs.get('workspace.enableReloadTab')) {
-				menu.addItem('重新加载标签页', () => {
-					void this.tabs.reloadTab(this.win, tab.tabID).then(() => this.onRefresh());
-				}, { icon: 'refresh' });
 			}
 
 			menu.addSeparator();
@@ -140,13 +132,16 @@ export class WorkspaceTabContextMenu {
 					void this.tabs.closeTabs(this.win, [tab.tabID], { preserveVirtual: true });
 				}, { icon: 'virtual' });
 			}
-			menu.addItem('彻底关闭标签页', () => {
+			menu.addItem('关闭标签页', () => {
 				void this.tabs.closeTabs(this.win, [tab.tabID], { preserveVirtual: false });
 			}, { icon: 'close', danger: true });
-			menu.addItem('恢复最近关闭的标签页', () => {
-				this.tabs.undoCloseTab(this.win);
-				this.onRefresh();
-			}, { icon: 'undo' });
+			const recentClosed = this.tabs.getRecentlyClosed?.(this.win) || [];
+			if (recentClosed.length > 0) {
+				menu.addItem('恢复最近关闭的标签页', () => {
+					this.tabs.undoCloseTab(this.win);
+					this.onRefresh();
+				}, { icon: 'undo', badge: String(recentClosed.length) });
+			}
 		});
 	}
 

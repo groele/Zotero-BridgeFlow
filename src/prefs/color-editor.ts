@@ -224,7 +224,7 @@ export function initAnnotationColorEditor(
 			try { input.setSelectionRange?.(0, 0); } catch { /* ignore */ }
 			input.scrollLeft = 0;
 		});
-		input.addEventListener('keydown', (ev: KeyboardEvent) => { if (ev.key === 'Enter') { commit(true); input.blur?.(); } });
+		input.addEventListener('keydown', (ev: KeyboardEvent) => { if (!ev.isComposing && ev.key === 'Enter') { commit(true); input.blur?.(); } });
 		toggle.addEventListener('click', (ev: Event) => ev.stopPropagation());
 		toggle.addEventListener('change', () => {
 			if (!commitEnabledFromGrid()) {

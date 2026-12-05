@@ -32,6 +32,7 @@ export class FigurePinManager {
 
 	pin(doc: Document, opts: FigurePinOptions): PinnedCardState | null {
 		if (!doc) return null;
+		this.pruneDisconnected();
 		const id = opts.id || `zbf-pin-${this.nextSeq++}`;
 		if (this.pins.has(id)) this.close(id);
 
@@ -114,7 +115,7 @@ export class FigurePinManager {
 	pruneDisconnected(): void {
 		for (const [id, entry] of [...this.pins.entries()]) {
 			const win = entry.doc?.defaultView as any;
-			if (!win || win.closed || (entry.el && !entry.el.isConnected)) {
+			if (win === null || win?.closed === true || entry.el?.isConnected === false) {
 				this.close(id);
 			}
 		}
@@ -210,6 +211,7 @@ export class FigurePinManager {
 			dragging = false;
 			win?.removeEventListener?.('mousemove', onMove);
 			win?.removeEventListener?.('mouseup', onUp);
+			win?.removeEventListener?.('blur', onUp);
 		};
 		const onDown = (ev: MouseEvent) => {
 			if (ev.button !== 0 || (ev.target as HTMLElement | null)?.closest?.('button')) return;
@@ -221,6 +223,7 @@ export class FigurePinManager {
 			bringToFront();
 			win?.addEventListener?.('mousemove', onMove);
 			win?.addEventListener?.('mouseup', onUp);
+			win?.addEventListener?.('blur', onUp);
 		};
 		card.addEventListener('mousedown', bringToFront);
 		handle.addEventListener('mousedown', onDown);
@@ -229,6 +232,7 @@ export class FigurePinManager {
 			handle.removeEventListener('mousedown', onDown);
 			win?.removeEventListener?.('mousemove', onMove);
 			win?.removeEventListener?.('mouseup', onUp);
+			win?.removeEventListener?.('blur', onUp);
 		};
 	}
 }

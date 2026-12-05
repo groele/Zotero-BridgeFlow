@@ -16,6 +16,8 @@ export class HorizontalPinnedStrip {
 	private readonly hover: WorkspaceHoverCard;
 	private activeMorePopup: HTMLElement | null = null;
 	private outsideHandler: ((e: Event) => void) | null = null;
+	private keydownHandler: ((e: Event) => void) | null = null;
+	private outsideTimer: number | null = null;
 
 	constructor(
 		win: Window,
@@ -94,20 +96,38 @@ export class HorizontalPinnedStrip {
 			}, close);
 		}
 		this.activeMorePopup = pop;
-		this.outsideHandler = (e: Event) => {
+		const outside = (e: Event) => {
 			if (!pop.contains(e.target as Node)) this.closePopup();
 		};
-		this.win.setTimeout(() => {
-			if (this.outsideHandler) this.doc.addEventListener('mousedown', this.outsideHandler, true);
+		const onKey = (e: Event) => {
+			if ((e as KeyboardEvent).key === 'Escape') {
+				e.preventDefault();
+				this.closePopup();
+			}
+		};
+		this.outsideHandler = outside;
+		this.keydownHandler = onKey;
+		this.outsideTimer = this.win.setTimeout(() => {
+			this.outsideTimer = null;
+			if (this.outsideHandler === outside) this.doc.addEventListener('mousedown', outside, true);
+			if (this.keydownHandler === onKey) this.doc.addEventListener('keydown', onKey, true);
 		}, 15);
 	}
 
 	private closePopup(): void {
+		if (this.outsideTimer !== null) {
+			this.win.clearTimeout(this.outsideTimer);
+			this.outsideTimer = null;
+		}
 		this.activeMorePopup?.remove();
 		this.activeMorePopup = null;
 		if (this.outsideHandler) {
 			this.doc.removeEventListener('mousedown', this.outsideHandler, true);
 			this.outsideHandler = null;
+		}
+		if (this.keydownHandler) {
+			this.doc.removeEventListener('keydown', this.keydownHandler, true);
+			this.keydownHandler = null;
 		}
 	}
 }

@@ -20,6 +20,8 @@ export class WorkspacePopover {
 	private activeBackdrop: HTMLElement | null = null;
 	private activePopup: HTMLElement | null = null;
 	private boundOutside: ((e: Event) => void) | null = null;
+	private boundKeydown: ((e: Event) => void) | null = null;
+	private outsideTimer: number | null = null;
 
 	constructor(
 		win: Window,
@@ -310,15 +312,29 @@ export class WorkspacePopover {
 		}
 
 		this.activePopup = pop;
-		this.boundOutside = (e: Event) => {
+		const outside = (e: Event) => {
 			if (!pop.contains(e.target as Node)) this.close();
 		};
-		this.win.setTimeout(() => {
-			if (this.boundOutside) this.doc.addEventListener('mousedown', this.boundOutside, true);
+		const onKey = (e: Event) => {
+			if ((e as KeyboardEvent).key === 'Escape') {
+				e.preventDefault();
+				this.close();
+			}
+		};
+		this.boundOutside = outside;
+		this.boundKeydown = onKey;
+		this.outsideTimer = this.win.setTimeout(() => {
+			this.outsideTimer = null;
+			if (this.boundOutside === outside) this.doc.addEventListener('mousedown', outside, true);
+			if (this.boundKeydown === onKey) this.doc.addEventListener('keydown', onKey, true);
 		}, 15);
 	}
 
 	close(): void {
+		if (this.outsideTimer !== null) {
+			this.win.clearTimeout(this.outsideTimer);
+			this.outsideTimer = null;
+		}
 		this.activeBackdrop?.remove();
 		this.activeBackdrop = null;
 		this.activePopup?.remove();
@@ -326,6 +342,10 @@ export class WorkspacePopover {
 		if (this.boundOutside) {
 			this.doc.removeEventListener('mousedown', this.boundOutside, true);
 			this.boundOutside = null;
+		}
+		if (this.boundKeydown) {
+			this.doc.removeEventListener('keydown', this.boundKeydown, true);
+			this.boundKeydown = null;
 		}
 	}
 
