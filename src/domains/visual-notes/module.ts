@@ -7,6 +7,7 @@ import { DisposableStack } from '../../kernel/disposable.ts';
 import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
 import type { DomainModule } from '../../kernel/types.ts';
 import { syncNativeStatusTagDots } from '../../services/item-status-rating.ts';
+import { reconcileRemarkFromExtra } from '../../services/item-remark-sync.ts';
 import { invalidatePdfCover } from '../../services/pdf-cover-service.ts';
 import type { ServiceContainer } from '../../services/service-container.ts';
 import { bindCustomStatusColorPersistence, loadCustomStatusColors } from '../../services/status-tag-colors.ts';
@@ -52,7 +53,11 @@ export class VisualNotesDomainModule implements DomainModule {
 	constructor(kernel: PluginKernel, services: ServiceContainer) {
 		this.kernel = kernel;
 		this.services = services;
-		this.remarkColumn = new RemarkColumnController(kernel);
+		this.remarkColumn = new RemarkColumnController(kernel, undefined, (itemID, live) => {
+			clearGalleryCardCache([itemID]);
+			this.galleryBoard.refreshWindows();
+			if (!live) this.infoBriefNote.refresh([itemID]);
+		});
 		this.readingColumns = new ReadingColumnsController(kernel, undefined, {
 			onOpenItem: (itemID, win) => { void openLibraryItem(itemID, win, this.kernel.ports.get('workspace')); },
 			onOpenMatrix: (win, title, itemIDs) => this.openMatrixModal(win, title, itemIDs),
@@ -62,9 +67,11 @@ export class VisualNotesDomainModule implements DomainModule {
 			clearGalleryCardCache(ids);
 			this.galleryBoard.refreshWindows();
 		});
-		this.infoBriefNote = new InfoBriefNoteController(kernel, () => {
-			this.remarkColumn.refresh();
+		this.infoBriefNote = new InfoBriefNoteController(kernel, (ids, liveTyping) => {
+			clearGalleryCardCache(ids);
+			this.remarkColumn.refresh(ids);
 			this.galleryBoard.refreshWindows();
+			if (!liveTyping) this.infoBriefNote.refresh(ids);
 		});
 		this.titleHeatmap = new TitleHeatmapController(kernel, (item) => this.readingColumns.getReadProgressForItem(item));
 		this.galleryBoard = new GalleryBoardController({
@@ -74,16 +81,18 @@ export class VisualNotesDomainModule implements DomainModule {
 			onMutated: (ids) => { clearGalleryCardCache(ids); this.statusRatingColumns.refreshColumns(ids); this.remarkColumn.refresh(); },
 		});
 		this.annotationTools = new ReaderAnnotationTools(kernel);
-		this.marginController = new ReaderMarginController(kernel, services.clipboard, services.csl);
+		this.marginController = new ReaderMarginController(kernel, services?.clipboard, services?.csl);
+		this.setDataSource(undefined);
 	}
 
 	setDataSource(source?: VisualNotesDataSource): void {
-		this.dataSource = source;
-		this.infoBriefNote.setDataSource(source);
-		this.remarkColumn.setDataSource(source);
-		this.readingColumns.setDataSource(source);
-		this.galleryBoard.setDataSource(source);
-		this.marginController.setDataSource(source);
+		const effective = source ?? this.services?.getFallbackReadingDataSource?.();
+		this.dataSource = effective;
+		this.infoBriefNote.setDataSource(effective);
+		this.remarkColumn.setDataSource(effective);
+		this.readingColumns.setDataSource(effective);
+		this.galleryBoard.setDataSource(effective);
+		this.marginController.setDataSource(effective);
 	}
 
 	isActive(): boolean {
@@ -162,6 +171,13 @@ export class VisualNotesDomainModule implements DomainModule {
 				if (event === 'modify' || event === 'trash' || event === 'delete') {
 					for (const raw of ids) { const n = Number(raw); if (n > 0) invalidatePdfCover(n); }
 				}
+				if (event === 'modify' && this.dataSource && this.kernel.prefs.get('workspace.syncRemarkToExtra')) {
+					const hostItems = (globalThis as { Zotero?: { Items?: { get?: (id: number) => unknown } } }).Zotero?.Items;
+					for (const raw of ids) {
+						const item = hostItems?.get?.(Number(raw)) as { id?: number; deleted?: boolean; isRegularItem?: () => boolean; getField?: (f: string) => unknown } | undefined;
+						reconcileRemarkFromExtra(item, (id) => this.dataSource?.getRemark(id) || '', (id, val) => this.dataSource?.setRemark(id, val, true));
+					}
+				}
 				if (event === 'modify' || event === 'add' || event === 'trash' || event === 'restore' || event === 'delete') {
 					this.scheduleLibraryRefresh(50, event === 'delete' ? undefined : resolveAffectedVisualItemIDs(ids));
 				}
@@ -176,6 +192,7 @@ export class VisualNotesDomainModule implements DomainModule {
 	onMainWindowLoad(win: Window): void {
 		if (!this.active || !win || this.windows.has(win)) return;
 		this.windows.add(win);
+		this.infoBriefNote.attachWindow(win);
 		this.titleHeatmap.attachWindow(win);
 		this.galleryBoard.attachWindow(win);
 	}
@@ -185,6 +202,7 @@ export class VisualNotesDomainModule implements DomainModule {
 		closeStatusPickerPopover(win?.document);
 		closeVisualColumnPopover(win?.document);
 		this.windows.delete(win);
+		this.infoBriefNote.detachWindow(win);
 		this.titleHeatmap.detachWindow(win);
 		this.galleryBoard.detachWindow(win);
 	}
@@ -237,7 +255,8 @@ export class VisualNotesDomainModule implements DomainModule {
 		this.statusRatingColumns.clearCache(affectedIDs);
 		clearGalleryCardCache(affectedIDs);
 		clearExtraRemarkCache(affectedIDs);
-		this.infoBriefNote.refresh();
+		this.remarkColumn.refresh(affectedIDs);
+		this.infoBriefNote.refresh(affectedIDs);
 		this.titleHeatmap.refreshWindows();
 		this.galleryBoard.refreshWindows();
 	}

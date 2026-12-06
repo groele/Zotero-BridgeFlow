@@ -1,5 +1,11 @@
 import { tLocale } from '../../kernel/locale.ts';
 import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
+import {
+	backfillLocalRemarksToExtra,
+	harvestAndCleanExtraRemarks,
+	type ExtraMigrationResult,
+} from '../../services/brief-note-migration.ts';
+import { isRegularValidItem } from '../../services/item-resolution.ts';
 import type { WorkspaceStateStore } from './store/state-store.ts';
 import type { WorkspaceTabController } from './tabs/tab-controller.ts';
 
@@ -101,4 +107,49 @@ export function runWorkspaceMaintenance(ctx: {
 	}
 	if (changed) ctx.refreshAllWindows();
 	return { readingDirty, lastRollingAt };
+}
+
+async function loadAllCandidateLibraryItems(): Promise<unknown[]> {
+	const zotero = (globalThis as unknown as {
+		Zotero?: {
+			Libraries?: { userLibraryID?: number; getAll?: () => Array<{ libraryID?: number }> };
+			Items?: { getAll?: (libID: number, onlyTopLevel?: boolean) => Promise<unknown[]> };
+		};
+	}).Zotero;
+	if (!zotero?.Items?.getAll) return [];
+	const libs = [Number(zotero.Libraries?.userLibraryID || 1)];
+	for (const lib of zotero.Libraries?.getAll?.() || []) {
+		const lid = Number(lib?.libraryID || 0);
+		if (lid > 0 && !libs.includes(lid)) libs.push(lid);
+	}
+	const out: unknown[] = [];
+	for (const lid of libs) {
+		try {
+			for (const it of await zotero.Items.getAll(lid, true) || []) {
+				if (isRegularValidItem(it)) out.push(it);
+			}
+		} catch { /* skip inaccessible library */ }
+	}
+	return out;
+}
+
+export async function importBriefNotesWithLibraryMatch(store: WorkspaceStateStore, jsonText: string): Promise<boolean> {
+	const candidates = await loadAllCandidateLibraryItems();
+	return store.importBriefNotesJson(jsonText, candidates);
+}
+
+export async function runHarvestAndCleanExtraRemarks(
+	store: WorkspaceStateStore,
+	kernel: PluginKernel,
+): Promise<ExtraMigrationResult> {
+	const res = await harvestAndCleanExtraRemarks(store);
+	kernel.prefs.set('workspace.syncRemarkToExtra', false);
+	store.notifyNotesChanged();
+	return res;
+}
+
+export async function runBackfillRemarksToExtra(
+	store: WorkspaceStateStore,
+): Promise<{ total: number; synced: number }> {
+	return backfillLocalRemarksToExtra(store.getAllRemarkItemEntries());
 }

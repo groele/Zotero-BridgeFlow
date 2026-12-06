@@ -11,7 +11,14 @@ import { WorkspaceStateStore } from './store/state-store.ts';
 import { WorkspaceTabController } from './tabs/tab-controller.ts';
 import { invalidateTabProjectionCache } from './tabs/tab-projection.ts';
 import { buildWorkspaceGroupSummaries } from './workspace-group-emitter.ts';
-import { flushWorkspaceReadingProgress, runWorkspaceMaintenance, type ReaderSnapshot } from './workspace-maintenance.ts';
+import {
+	flushWorkspaceReadingProgress,
+	importBriefNotesWithLibraryMatch,
+	runBackfillRemarksToExtra,
+	runHarvestAndCleanExtraRemarks,
+	runWorkspaceMaintenance,
+	type ReaderSnapshot,
+} from './workspace-maintenance.ts';
 import { WorkspaceWindowUI } from './workspace-ui.ts';
 
 const WATCHED_WORKSPACE_PREFS = [
@@ -66,6 +73,12 @@ export class WorkspaceDomainModule implements DomainModule {
 		this.neighbors = new ReaderNeighborPublisher(kernel.bus);
 		this.attachmentSwitcher = new ReaderAttachmentSwitcher(kernel, this.store);
 		this.readingNotesFacade = createWorkspaceReadingNotesFacade(this.store, () => this.refreshAllWindows());
+		services?.setFallbackReadingDataSource?.({
+			getReadingProgress: (itemID) => this.readingNotesFacade.getReadingProgress(itemID),
+			getRemark: (itemID) => this.readingNotesFacade.getRemark(itemID),
+			persistRemarks: () => this.readingNotesFacade.persistRemarks(),
+			setRemark: (itemID, remark, skipExtraObserver) => this.readingNotesFacade.setRemark(itemID, remark, skipExtraObserver),
+		});
 	}
 
 	async start(): Promise<void> {
@@ -323,6 +336,10 @@ export class WorkspaceDomainModule implements DomainModule {
 		this.readingDirty = res.readingDirty;
 		this.lastRollingAt = res.lastRollingAt;
 	}
+
+	importBriefNotesBackup(jsonText: string): Promise<boolean> { return importBriefNotesWithLibraryMatch(this.store, jsonText); }
+	harvestAndCleanExtraRemarks() { return runHarvestAndCleanExtraRemarks(this.store, this.kernel); }
+	backfillRemarksToExtra() { return runBackfillRemarksToExtra(this.store); }
 
 	private getTargetWindow(): Window | null {
 		const hostWin = (globalThis as any).Zotero?.getMainWindow?.();

@@ -16,7 +16,7 @@ import { openItemPdfAtPage } from '../columns/column-popover-styles.ts';
 import { readItemRemarkWithFallback, writeItemRemarkWithSync, type VisualNotesDataSource } from '../data-source.ts';
 import type { CitationBadgeInfo } from '../../../kernel/types.ts';
 import type { CslFormattingEngine } from '../../../services/csl-engine.ts';
-import { COLLECTION_HUB_CSS, mountHubAnnotationExtraButtons } from './collection-notes-inline.ts';
+import { bindLiveBriefNoteInput, COLLECTION_HUB_CSS, mountHubAnnotationExtraButtons, renderHubBriefQuickTags } from './collection-notes-inline.ts';
 import { appendMatrixWordBadge } from './annotation-matrix-cells.ts';
 import { createGallerySvgIcon, renderRichTitleNodes, resolvePastelTagStyle } from '../gallery/gallery-icons.ts';
 
@@ -285,31 +285,30 @@ export function renderHubNotesList(opts: {
 
 		const briefRow = hubEl(doc, 'div');
 		briefRow.className = 'zbf-notebook-brief-row';
+		const briefTop = hubEl(doc, 'div');
+		briefTop.className = 'zbf-notebook-brief-top';
 		const briefLbl = hubEl(doc, 'span');
 		briefLbl.className = 'zbf-notebook-brief-lbl';
 		briefLbl.textContent = zh ? '简记' : 'Brief';
-		const briefInput = hubEl(doc, 'input');
-		briefInput.type = 'text';
+		briefTop.appendChild(briefLbl);
+		const briefInput = hubEl(doc, 'textarea');
+		briefInput.rows = Math.min(4, Math.max(1, (entry.briefNote.match(/\n/g)?.length || 0) + 1));
 		briefInput.className = 'zbf-notebook-brief-input';
 		briefInput.value = entry.briefNote;
-		briefInput.placeholder = zh ? '添加简记…' : 'Add a brief note…';
+		briefInput.placeholder = zh ? '添加多行简记（Enter 换行，Ctrl+Enter 保存，Esc 取消）…' : 'Add multiline brief note (Enter newline, Ctrl+Enter save)…';
 		briefInput.setAttribute('aria-label', briefLbl.textContent);
-		const commitBrief = async () => {
-			const nextVal = briefInput.value.trim();
-			if (nextVal === readItemRemarkWithFallback(entry.item, dataSource)) return;
-			writeItemRemarkWithSync(entry.item, nextVal, syncExtra, dataSource);
-			opts.onRemarkMutated?.();
-			const saved = await dataSource?.persistRemarks?.().catch(() => false);
-			opts.onStatus(saved
-				? (zh ? '✓ 简记已保存至 brief-notes.json' : '✓ Brief note saved')
-				: (zh ? '简记未能确认写入磁盘。' : 'Brief note could not be confirmed on disk.'));
-		};
-		briefInput.addEventListener('blur', commitBrief);
-		briefInput.addEventListener('keydown', (e) => {
-			if (e.isComposing) return;
-			if (e.key === 'Enter') { e.preventDefault(); briefInput.blur(); }
+		renderHubBriefQuickTags(doc, briefTop, briefInput, zh);
+		bindLiveBriefNoteInput({
+			input: briefInput,
+			initialValue: entry.briefNote,
+			readCurrent: () => readItemRemarkWithFallback(entry.item, dataSource),
+			writeLive: (val) => { writeItemRemarkWithSync(entry.item, val, false, dataSource); opts.onRemarkMutated?.(); },
+			writeFinal: (val) => { writeItemRemarkWithSync(entry.item, val, syncExtra, dataSource); opts.onRemarkMutated?.(); },
+			persistDisk: dataSource?.persistRemarks ? () => dataSource.persistRemarks!() : undefined,
+			onStatus: opts.onStatus,
+			zh,
 		});
-		briefRow.append(briefLbl, briefInput);
+		briefRow.append(briefTop, briefInput);
 		card.append(head, briefRow);
 
 		for (const cn of entry.childNotes) {

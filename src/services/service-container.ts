@@ -9,7 +9,9 @@ import { MetadataRemindersDiskCache } from './metadata-reminders-cache.ts';
 import { ItemPanePositionCoordinator } from './pane-positioner.ts';
 import { ItemPaneRegistryService } from './item-pane-registry.ts';
 import { resetSharedAnnotationLinkIndex } from './annotations/annotation-link-index.ts';
+import { BriefNoteUndoBuffer, getSharedBriefNoteUndoBuffer } from './brief-note-migration.ts';
 import { clearPdfCoverCache, configurePdfCoverCacheDirectory, disposePdfCoverService } from './pdf-cover-service.ts';
+import type { VisualNotesDataSource } from './shared-reading-notes.ts';
 import { Win32BridgeService } from './win32-bridge.ts';
 
 export class ServiceContainer {
@@ -21,9 +23,11 @@ export class ServiceContainer {
 	public readonly itemPanes: ItemPaneRegistryService;
 	public readonly panePositions: ItemPanePositionCoordinator;
 	public readonly win32: Win32BridgeService;
+	public readonly briefNoteUndo: BriefNoteUndoBuffer;
 
 	private readonly kernel: PluginKernel;
 	private cacheRootApplied = false;
+	private fallbackDataSource?: VisualNotesDataSource;
 
 	constructor(kernel: PluginKernel) {
 		this.kernel = kernel;
@@ -36,6 +40,15 @@ export class ServiceContainer {
 		this.itemPanes = new ItemPaneRegistryService();
 		this.panePositions = new ItemPanePositionCoordinator();
 		this.win32 = new Win32BridgeService();
+		this.briefNoteUndo = getSharedBriefNoteUndoBuffer();
+	}
+
+	setFallbackReadingDataSource(source?: VisualNotesDataSource): void {
+		this.fallbackDataSource = source;
+	}
+
+	getFallbackReadingDataSource(): VisualNotesDataSource | undefined {
+		return this.fallbackDataSource;
 	}
 
 	async init(): Promise<void> {
@@ -100,6 +113,8 @@ export class ServiceContainer {
 		this.win32.dispose();
 		disposePdfCoverService();
 		resetSharedAnnotationLinkIndex();
+		this.briefNoteUndo.clear();
+		this.fallbackDataSource = undefined;
 	}
 
 	clearPdfCoverCache(): Promise<boolean> {

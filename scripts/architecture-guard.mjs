@@ -351,6 +351,9 @@ check('Zero direct DOM CJK assignments in hardened UI modules', () => {
 		'domains/workspace/sidebar/vertical-sidebar.ts',
 		'domains/visual-notes/hub/annotation-matrix-modal.ts',
 		'domains/visual-notes/hub/annotation-matrix-actions.ts',
+		'domains/visual-notes/hub/collection-notes-actions.ts',
+		'domains/visual-notes/columns/remark-column-popover.ts',
+		'prefs/brief-note-tools.ts',
 	];
 	const hits = [];
 	for (const f of srcFiles) {

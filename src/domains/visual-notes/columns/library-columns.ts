@@ -2,8 +2,11 @@ import { isChineseLocale } from '../../../kernel/locale.ts';
 import { isRegularValidItem } from '../../../services/item-resolution.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import { parseColorSemantics, summarizeItemAnnotationColors } from '../../../services/annotation-utils.ts';
+import { formatBriefNoteInlineSummary } from '../../../services/brief-note-codec.ts';
+import { refreshItemTreeRows } from '../../../services/host/index.ts';
 import { formatReadingProgress, type TabReadingProgress } from '../../../services/reading-stats.ts';
 import { closeVisualColumnPopover } from './column-popover-styles.ts';
+import { buildRemarkCell } from './remark-column-popover.ts';
 import { readItemRemarkWithFallback, type VisualNotesDataSource } from '../data-source.ts';
 import {
 	buildAnnotationCell,
@@ -27,9 +30,15 @@ export class RemarkColumnController {
 	private active = false;
 	private readonly kernel: PluginKernel;
 	private dataSource?: VisualNotesDataSource;
+	private readonly onMutated?: (itemID: number, liveTyping: boolean) => void;
 
-	constructor(kernel: PluginKernel, storeOrSource?: StoreLike | VisualNotesDataSource) {
+	constructor(
+		kernel: PluginKernel,
+		storeOrSource?: StoreLike | VisualNotesDataSource,
+		onMutated?: (itemID: number, liveTyping: boolean) => void,
+	) {
 		this.kernel = kernel;
+		this.onMutated = onMutated;
 		this.dataSource = storeOrSource && 'getRemark' in storeOrSource
 			? storeOrSource
 			: makeSourceFromStore(storeOrSource);
@@ -39,9 +48,14 @@ export class RemarkColumnController {
 		this.dataSource = source;
 	}
 
-	getDisplayForItem(item: any): string {
+	getRawForItem(item: any): string {
 		if (!item || item.deleted || (typeof item.isRegularItem === 'function' && !item.isRegularItem())) return '';
 		return readItemRemarkWithFallback(item, this.dataSource);
+	}
+
+	getDisplayForItem(item: any): string {
+		const raw = this.getRawForItem(item);
+		return raw ? formatBriefNoteInlineSummary(raw).summary : '';
 	}
 
 	register(): void {
@@ -57,6 +71,24 @@ export class RemarkColumnController {
 			zoteroPersist: ['width', 'hidden', 'sortDirection'],
 			pluginID: this.kernel.info.id,
 			dataProvider: (item: any) => this.getDisplayForItem(item),
+			renderCell: (index: number, _data: string, column: { className?: string }, _first: boolean, treeDoc?: Document) => {
+				const { win, doc, item } = resolveTreeRowContext(index, treeDoc);
+				if (!doc) return {} as HTMLElement;
+				return buildRemarkCell({
+					win,
+					doc,
+					item,
+					rawRemark: item ? this.getRawForItem(item) : '',
+					className: column?.className,
+					zh: isChineseLocale(doc),
+					kernel: this.kernel,
+					dataSource: this.dataSource,
+					onMutated: (itemID, live) => {
+						this.refresh([itemID]);
+						this.onMutated?.(itemID, live);
+					},
+				});
+			},
 		}, () => this.active);
 	}
 
@@ -65,8 +97,9 @@ export class RemarkColumnController {
 		flushUnregisterColumns(this.registeredKeys);
 	}
 
-	refresh(): void {
+	refresh(itemIDs?: Iterable<number>): void {
 		if (!this.active || !this.registeredKeys.size) return;
+		if (refreshItemTreeRows(itemIDs)) return;
 		try {
 			(globalThis as any).Zotero?.ItemTreeManager?.refreshColumns?.();
 		} catch { /* ignore */ }

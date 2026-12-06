@@ -1,11 +1,7 @@
+import { formatBriefNoteInlineSummary, parseBriefNoteSegments } from '../../../services/brief-note-codec.ts';
 import { setItemRating, type RatingStorageLocation } from '../../../services/item-status-rating.ts';
-import type {
-	GalleryCardModel,
-	GalleryContentTab,
-	GalleryGroupBy,
-	GalleryMode,
-	GallerySortField,
-} from './gallery-board-helpers.ts';
+import { appendBriefNoteSegments } from '../columns/remark-column-popover.ts';
+import type { GalleryCardModel, GalleryContentTab, GalleryGroupBy, GalleryMode, GallerySortField } from './gallery-board-helpers.ts';
 import { createGallerySvgIcon, renderRichTitleNodes, resolvePastelTagStyle } from './gallery-icons.ts';
 import { galEl } from './gallery-styles.ts';
 
@@ -295,7 +291,9 @@ export function renderGalleryCardElement(opts: {
 	if (opts.showBrief && card.briefNote) {
 		const brief = galEl(doc, 'div');
 		brief.className = 'zbf-gal-brief';
-		brief.textContent = card.briefNote;
+		brief.title = card.briefNote;
+		const { summary } = formatBriefNoteInlineSummary(card.briefNote);
+		appendBriefNoteSegments(doc, brief, parseBriefNoteSegments(summary), 'zbf-gal-brief-pill', 'zbf-gal-brief-txt');
 		el.appendChild(brief);
 	}
 

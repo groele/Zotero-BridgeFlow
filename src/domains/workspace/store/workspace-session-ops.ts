@@ -1,4 +1,4 @@
-import { isRegularValidItem } from '../../../services/item-resolution.ts';
+import { getPortableItemRemark, mergePortableBriefNotes, setPortableItemRemark } from './brief-note-entries.ts';
 import {
 	hasLegacyReadingNotes,
 	pickReadingNotesState,
@@ -185,29 +185,8 @@ export function saveWorkspaceSessionRecord(
 	return session;
 }
 
-function childAttachmentIDs(item: any): number[] {
-	return isRegularValidItem(item) ? item.getAttachments?.() || [] : [];
-}
-
 export function getNormalizedItemRemark(state: WorkspaceState, itemID: number): string {
-	if (!Number.isInteger(itemID) || itemID <= 0) return '';
-	const direct = state.remarks[`item:${itemID}`];
-	if (direct) return direct;
-	const hostItems = (globalThis as any).Zotero?.Items;
-	const item = hostItems?.get?.(itemID);
-	if (item && (item.isAttachment?.() || item.isNote?.()) && item.parentItemID) {
-		const parentRemark = state.remarks[`item:${item.parentItemID}`];
-		if (parentRemark) return parentRemark;
-	}
-	const attIDs: number[] = childAttachmentIDs(item);
-	for (const attID of attIDs) {
-		const childRemark = state.remarks[`item:${attID}`];
-		if (childRemark) return childRemark;
-	}
-	for (const [k, vm] of Object.entries(state.virtualMembers)) {
-		if (vm.parentItemID === itemID && state.remarks[k]) return state.remarks[k];
-	}
-	return '';
+	return getPortableItemRemark(state, itemID);
 }
 
 export function setNormalizedItemRemark(
@@ -216,41 +195,7 @@ export function setNormalizedItemRemark(
 	remark: string,
 	maxLen = MAX_REMARK_LENGTH,
 ): boolean {
-	if (!Number.isInteger(itemID) || itemID <= 0) return false;
-	const clean = remark.trim().slice(0, maxLen);
-	const hostItems = (globalThis as any).Zotero?.Items;
-	const item = hostItems?.get?.(itemID);
-	const canonicalID = item && (item.isAttachment?.() || item.isNote?.()) && Number(item.parentItemID) > 0
-		? Number(item.parentItemID)
-		: itemID;
-	const canonicalKey = `item:${canonicalID}`;
-	const relatedKeys = new Set<string>();
-	if (canonicalID !== itemID) relatedKeys.add(`item:${itemID}`);
-	const parentObj = canonicalID === itemID ? item : hostItems?.get?.(canonicalID);
-	const attIDs: number[] = childAttachmentIDs(parentObj);
-	for (const attID of attIDs) {
-		if (Number(attID) > 0 && Number(attID) !== canonicalID) relatedKeys.add(`item:${attID}`);
-	}
-	for (const [k, vm] of Object.entries(state.virtualMembers)) {
-		if (vm.parentItemID === canonicalID && k !== canonicalKey) relatedKeys.add(k);
-	}
-	let changed = false;
-	if (clean) {
-		if (state.remarks[canonicalKey] !== clean) {
-			state.remarks[canonicalKey] = clean;
-			changed = true;
-		}
-	} else if (canonicalKey in state.remarks) {
-		delete state.remarks[canonicalKey];
-		changed = true;
-	}
-	for (const rk of relatedKeys) {
-		if (rk in state.remarks) {
-			delete state.remarks[rk];
-			changed = true;
-		}
-	}
-	return changed;
+	return setPortableItemRemark(state, itemID, remark, maxLen);
 }
 
 export function mergeImportedWorkspaceState(
@@ -258,7 +203,11 @@ export function mergeImportedWorkspaceState(
 	imported: WorkspaceState,
 ): { state: WorkspaceState; hasReading: boolean; hasNotes: boolean } {
 	const hasReading = Boolean(Object.keys(imported.readingProgress).length || Object.keys(imported.lastViewedAt).length);
-	const hasNotes = Boolean(Object.keys(imported.remarks).length || Object.keys(imported.remarkModes).length);
+	const hasNotes = Boolean(
+		Object.keys(imported.remarks).length
+		|| Object.keys(imported.remarkModes).length
+		|| Object.keys(imported.briefNoteEntries || {}).length,
+	);
 	const mergedLastViewed: Record<string, number> = { ...current.lastViewedAt };
 	for (const [k, ts] of Object.entries(imported.lastViewedAt)) {
 		mergedLastViewed[k] = Math.max(mergedLastViewed[k] || 0, Number(ts) || 0);
@@ -289,9 +238,15 @@ export function mergeImportedWorkspaceState(
 		...imported,
 		lastViewedAt: mergedLastViewed,
 		readingProgress: mergedReading,
-		remarks: { ...current.remarks, ...imported.remarks },
-		remarkModes: { ...current.remarkModes, ...imported.remarkModes },
+		remarks: { ...current.remarks },
+		remarkModes: { ...current.remarkModes },
+		...(current.briefNoteEntries ? { briefNoteEntries: { ...current.briefNoteEntries } } : {}),
 	};
+	mergePortableBriefNotes(state, {
+		remarks: imported.remarks,
+		remarkModes: imported.remarkModes,
+		entries: imported.briefNoteEntries,
+	}, { overwriteNewer: true });
 	return { state, hasReading, hasNotes };
 }
 

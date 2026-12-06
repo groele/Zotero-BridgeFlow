@@ -1,3 +1,13 @@
+## v1.6.2 - 2026-12-06
+
+### Added & Improved
+- **Portable Multi-Anchor Brief-Note Ledger (`brief-notes.json`)**: Brief notes now carry canonical cross-device anchors (`u:<itemKey>` / `g<groupID>:<itemKey>`, normalized `DOI`, `Title+Year`, and `updatedAt` timestamps), preventing SQLite `itemID` cross-contamination across machines, supporting Last-Write-Wins merges, and automatically inheriting predecessor notes across Zotero `dc:replaces` duplicate merges.
+- **Lossless Multiline Fidelity & `Extra` Codec**: Expanded brief-note capacity to 1,000 characters with preserved `\n` line breaks across Info Pane, Notes Hub, and Quick Popover; added a single-line lossless `⏎` codec for Zotero `Extra` that preserves LaTeX (`\nabla`, `\nu`), Windows paths, and neighboring `Extra` lines.
+- **Academic Semantic Micro-Tags & Inline Column Quick-Popover**: Added plain-text semantic `[标签]` micro-pills (`[创新]`/`[方法]`/`[数据]`/`[局限]`/`[对比]`/`[待办]` + custom tags), upgraded the main item-tree `简记` column with rich cell rendering, multi-line `+N` badge, and an inline Quick-Edit Popover (`✎` / double-click) with 6 one-click tag chips, 30-entry session undo, and storage mode indicator.
+- **Real-Time Typing Sync & Focus Safety**: Added IME-safe 80 ms live `input` sync and targeted row-level `refreshItemTreeRows` redraw, deferring SQLite `saveTx()` until blur/switch/shutdown (avoiding `info-box._forceRenderAll()` focus theft) with full `Escape` rollback, 60 s `.bak.json` rotation throttling, and standalone `VisualNotes` access even when `Workspace` is disabled.
+- **Storage Maintenance Migration Tools**: Added Brief-Notes JSON Import plus one-click "Extract & Clean Extra" (switch to 100% zero-pollution local cache) and "Sync All to Extra" actions in Settings.
+- **Streamlined Notes & Annotations Hub Layout**: Removed redundant bottom synthesis/note-export buttons and promoted the primary "⊞ Matrix View" entry directly into the top scope header bar, maximizing vertical reading viewport space.
+
 ## v1.6.0 - 2026-12-06
 
 ### Added

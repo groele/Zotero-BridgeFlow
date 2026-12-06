@@ -1,6 +1,7 @@
 import { tLocale } from '../kernel/locale.ts';
 import type { UnifiedPrefService } from '../kernel/pref-service.ts';
 import { initAnnotationColorEditor, syncAnnotationColorInputs } from './color-editor.ts';
+import { bindBriefNoteMaintenanceTools } from './brief-note-tools.ts';
 import {
 	setStatusFeedback,
 	setSubtreeDisabled,
@@ -156,6 +157,7 @@ export function bindPreferenceActions(
 		setStatusFeedback(doc, 'zbf-prefs-status-reading-cleared', '✓ Cleared reading progress & heatmap cache');
 	});
 
+	bindBriefNoteMaintenanceTools({ doc, targetWin, bindActionBtn, getApp, syncAll });
 	bindActionBtn(doc.getElementById('zbf-btn-export-brief-notes'), () => {
 		void exportJsonBackup(
 			tLocale('导出条目简记 (Note) 备份 (JSON)', 'Export Brief Notes Backup (JSON)', doc),

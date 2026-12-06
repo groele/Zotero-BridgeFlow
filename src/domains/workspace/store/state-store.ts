@@ -1,3 +1,4 @@
+import { normalizeBriefNoteText } from '../../../services/brief-note-codec.ts';
 import { pickReadingNotesState, pickWorkspaceLayoutState } from './workspace-schema.ts';
 import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
 import { tLocale } from '../../../kernel/locale.ts';
@@ -86,29 +87,16 @@ export class WorkspaceStateStore {
 		return this.diskCache.flushNow(pickWorkspaceLayoutState(this.state));
 	}
 
-	saveReadingProgress(immediateDisk = false): void {
-		this.readingCache.scheduleSave(this.state, immediateDisk);
-		this.emitChange('reading');
-	}
-
-	saveBriefNotes(immediateDisk = false): void {
-		this.notesCache.scheduleSave(this.state, immediateDisk);
-		this.emitChange('notes');
-	}
-
-	private emitChange(change: StoreChange = 'layout'): void {
-		for (const fn of this.listeners) { try { fn(change); } catch { /* ignore */ } }
-	}
-
-	onChange(listener: (change: StoreChange) => void): () => void {
-		this.listeners.add(listener);
-		return () => this.listeners.delete(listener);
-	}
+	saveReadingProgress(immediateDisk = false): void { this.readingCache.scheduleSave(this.state, immediateDisk); this.emitChange('reading'); }
+	saveBriefNotes(immediateDisk = false): void { this.notesCache.scheduleSave(this.state, immediateDisk); this.emitChange('notes'); }
+	private emitChange(change: StoreChange = 'layout'): void { for (const fn of this.listeners) { try { fn(change); } catch { /* ignore */ } } }
+	onChange(listener: (change: StoreChange) => void): () => void { this.listeners.add(listener); return () => this.listeners.delete(listener); }
 
 	clearWorkspaceLayout(): boolean {
 		if (this.readOnlyGuard) { this.persistenceStatus = 'read-only'; return false; }
 		const notes = pickReadingNotesState(this.state);
-		this.state = { ...createEmptyWorkspaceState(), ...notes };
+		const entries = this.state.briefNoteEntries ? { briefNoteEntries: { ...this.state.briefNoteEntries } } : {};
+		this.state = { ...createEmptyWorkspaceState(), ...notes, ...entries };
 		this.save(true);
 		if (this.persistenceStatus !== 'ok') return false;
 		void this.diskCache.flushNow(pickWorkspaceLayoutState(this.state), undefined, true);
@@ -124,6 +112,7 @@ export class WorkspaceStateStore {
 		if (this.legacyMigrationPending) return Promise.resolve(false);
 		this.state.remarks = {};
 		this.state.remarkModes = {};
+		delete this.state.briefNoteEntries;
 		const saved = this.notesCache.flushNow(this.state, true);
 		this.emitChange('notes-local-clear');
 		return saved;
@@ -146,21 +135,9 @@ export class WorkspaceStateStore {
 		this.saveWithGroupBackups([prevGroupId, groupId]);
 	}
 
-	deleteSession(sessionId: string): boolean {
-		if (!deleteSessionInState(this.state, sessionId)) return false;
-		this.save();
-		return true;
-	}
-	renameGroup(groupId: string, name: string): boolean {
-		if (!renameGroupInState(this.state, groupId, name)) return false;
-		this.saveWithGroupBackups([groupId]);
-		return true;
-	}
-	setGroupColor(groupId: string, color: string): boolean {
-		if (!setGroupColorInState(this.state, groupId, color)) return false;
-		this.saveWithGroupBackups([groupId]);
-		return true;
-	}
+	deleteSession(sessionId: string): boolean { if (!deleteSessionInState(this.state, sessionId)) return false; this.save(); return true; }
+	renameGroup(groupId: string, name: string): boolean { if (!renameGroupInState(this.state, groupId, name)) return false; this.saveWithGroupBackups([groupId]); return true; }
+	setGroupColor(groupId: string, color: string): boolean { if (!setGroupColorInState(this.state, groupId, color)) return false; this.saveWithGroupBackups([groupId]); return true; }
 
 	restoreSessionLayout(session: WorkspaceSession, merge = false, openKeys: string[] = []): void {
 		if (!merge && (openKeys.length || this.state.groups.length || this.state.pinnedKeys.length)) {
@@ -185,16 +162,8 @@ export class WorkspaceStateStore {
 
 	groupOfKey(key: string): string { return groupOfStateKey(this.state, key); }
 
-	setCollapsed(groupId: string, collapsed: boolean): void {
-		setCollapsedInState(this.state, groupId, collapsed);
-		this.save();
-	}
-
-	updateSession(sessionId: string, openKeys?: string[]): boolean {
-		if (!updateSessionInState(this.state, sessionId, openKeys)) return false;
-		this.save();
-		return true;
-	}
+	setCollapsed(groupId: string, collapsed: boolean): void { setCollapsedInState(this.state, groupId, collapsed); this.save(); }
+	updateSession(sessionId: string, openKeys?: string[]): boolean { if (!updateSessionInState(this.state, sessionId, openKeys)) return false; this.save(); return true; }
 
 	renameSession(sessionId: string, name: string): boolean {
 		if (!renameSessionInState(this.state, sessionId, name)) return false;
@@ -289,7 +258,7 @@ export class WorkspaceStateStore {
 	setRemark(key: string, remark: string): void {
 		const match = /^item:(\d+)$/.exec(key);
 		if (match) { this.setItemRemark(Number(match[1]), remark); return; }
-		const clean = remark.trim().slice(0, MAX_REMARK_LENGTH);
+		const clean = normalizeBriefNoteText(remark, MAX_REMARK_LENGTH);
 		if (clean) this.state.remarks[key] = clean;
 		else delete this.state.remarks[key];
 		this.saveBriefNotes();
@@ -349,11 +318,23 @@ export class WorkspaceStateStore {
 		return true;
 	}
 
-	importBriefNotesJson(jsonText: string): boolean {
+	importBriefNotesJson(jsonText: string, candidateItems?: readonly any[]): boolean {
 		const parsed = parseBriefNotesBackup(jsonText);
 		if (!parsed) return false;
-		this.notesCache.mergeDurableState(this.state, parsed);
+		this.notesCache.mergeDurableState(this.state, parsed, { overwriteNewer: true, candidateItems });
 		this.saveBriefNotes(true);
 		return true;
+	}
+
+	getAllRemarkItemEntries(): Array<{ itemID: number; remark: string }> {
+		const out = new Map<number, string>();
+		for (const [k, rem] of Object.entries(this.state.remarks)) {
+			const id = this.resolveRemarkTargetItemID(k);
+			if (id > 0 && rem) out.set(id, rem);
+		}
+		for (const entry of Object.values(this.state.briefNoteEntries || {})) {
+			if (entry.itemID && entry.itemID > 0 && entry.text) out.set(entry.itemID, entry.text);
+		}
+		return [...out.entries()].map(([itemID, remark]) => ({ itemID, remark }));
 	}
 }

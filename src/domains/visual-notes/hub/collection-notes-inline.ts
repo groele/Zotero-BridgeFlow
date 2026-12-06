@@ -1,5 +1,6 @@
 import type { AnnotationLinkRelation } from '../../../services/annotations/annotation-link-parser.ts';
 import type { CollectedAnnotation } from '../../../services/annotation-utils.ts';
+import { BRIEF_NOTE_QUICK_TAGS, normalizeBriefNoteText } from '../../../services/brief-note-codec.ts';
 import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
 import type { CslFormattingEngine } from '../../../services/csl-engine.ts';
 import type { AnnotationEvidenceSummary } from '../../../services/annotations/evidence-chain-summary.ts';
@@ -36,12 +37,17 @@ export const COLLECTION_HUB_CSS = `
 .zbf-notebook-ann-row:hover { background: light-dark(#eff6ff, rgba(96,165,250,0.12)); }
 .zbf-notebook-ann-tags { display: inline-flex; gap: 5px; flex-wrap: wrap; }
 .zbf-notebook-ann-tag { padding: 1px 6px; border-radius: 4px; font-size: 10.8px; font-weight: 500; }
-.zbf-notebook-brief-row { display: flex; align-items: center; gap: 8px; }
+.zbf-notebook-brief-row { display: flex; flex-direction: column; gap: 5px; }
+.zbf-notebook-brief-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .zbf-notebook-brief-lbl { padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 600; background: light-dark(#dcfce7, rgba(34,197,94,0.18)); color: light-dark(#166534, #86efac); flex: none; }
-.zbf-notebook-brief-input { appearance: none; -moz-appearance: none; margin: 0; flex: 1 1 auto; height: 28px; padding: 0 9px; border-radius: 7px; border: 1px solid light-dark(rgba(15,23,42,0.08), rgba(148,163,184,0.18)); background: light-dark(#f8fafc, #0f172a); color: inherit; font-family: inherit; font-size: 12.2px; line-height: 1.2; transition: border-color 0.14s, background-color 0.14s; }
+.zbf-notebook-brief-qchip { appearance: none; -moz-appearance: none; margin: 0; padding: 1.5px 6px; border-radius: 999px; border: 1px solid light-dark(rgba(15,23,42,0.08), rgba(148,163,184,0.18)); background: transparent; color: light-dark(#475569, #cbd5e1); font: 500 10.8px/1.3 system-ui, "Microsoft YaHei UI", sans-serif; cursor: pointer; }
+.zbf-notebook-brief-qchip:hover { border-color: #10b981; color: light-dark(#047857, #6ee7b7); }
+.zbf-notebook-brief-input { appearance: none; -moz-appearance: none; box-sizing: border-box; margin: 0; width: 100%; min-height: 30px; max-height: 124px; resize: vertical; padding: 5px 9px; border-radius: 7px; border: 1px solid light-dark(rgba(15,23,42,0.08), rgba(148,163,184,0.18)); background: light-dark(#f8fafc, #0f172a); color: inherit; font-family: inherit; font-size: 12.2px; line-height: 1.45; transition: border-color 0.14s, background-color 0.14s; }
 .zbf-notebook-brief-input:focus { outline: none; background: light-dark(#ffffff, #0f172a); border-color: #10b981; box-shadow: 0 0 0 3px rgba(16,185,129,0.12); }
 .zbf-notebook-note-box { padding: 8px 10px; border-radius: 8px; background: light-dark(#f8fafc, rgba(255,255,255,0.035)); border: 1px solid light-dark(rgba(15,23,42,0.06), rgba(148,163,184,0.12)); font-size: 12.2px; line-height: 1.52; color: light-dark(#334155, #cbd5e1); }
-.zbf-notebook-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-top: 2px; flex: none; }
+.zbf-notebook-matrix-trigger { height: 28px; padding: 0 11px; border-radius: 8px; font-size: 12px; font-weight: 600; flex: none; }
+.zbf-notebook-matrix-trigger:disabled { opacity: 0.45; cursor: not-allowed; }
+.zbf-notebook-foot { display: flex; align-items: center; justify-content: flex-start; min-height: 18px; padding-top: 1px; flex: none; font-size: 11.5px; }
 `;
 
 export type HubRelationFilter = '' | AnnotationLinkRelation;
@@ -198,4 +204,131 @@ function openInlineAnnotationCommentEditor(opts: {
 	box.append(ta, bar);
 	row.appendChild(box);
 	ta.focus?.();
+}
+
+export function renderHubBriefQuickTags(
+	doc: Document,
+	topBar: HTMLElement,
+	input: HTMLInputElement | HTMLTextAreaElement,
+	zh: boolean,
+): void {
+	for (const preset of BRIEF_NOTE_QUICK_TAGS) {
+		const label = zh ? preset.zhLabel : preset.enLabel;
+		const token = `[${label}]`;
+		const btn = el(doc, 'button');
+		btn.type = 'button';
+		btn.className = 'zbf-notebook-brief-qchip';
+		btn.textContent = `${preset.icon} ${label}`;
+		btn.addEventListener('click', () => {
+			input.value = input.value.includes(token)
+				? input.value.replace(new RegExp(`\\s*\\[${label}\\]\\s*`, 'g'), ' ').replace(/^[ \t]+/gm, '')
+				: `${token} ${input.value}`.trimEnd();
+			const EvCtor = doc.defaultView?.Event;
+			if (EvCtor) input.dispatchEvent(new EvCtor('input'));
+			input.focus?.();
+		});
+		topBar.appendChild(btn);
+	}
+}
+
+export function bindLiveBriefNoteInput(opts: {
+	readonly input: HTMLInputElement | HTMLTextAreaElement;
+	readonly initialValue: string;
+	readonly readCurrent: () => string;
+	readonly writeLive: (val: string) => void;
+	readonly writeFinal: (val: string) => void;
+	readonly persistDisk?: () => Promise<boolean>;
+	readonly onStatus: (msg: string) => void;
+	readonly zh: boolean;
+}): void {
+	const { input, readCurrent, writeLive, writeFinal, persistDisk, onStatus, zh } = opts;
+	let composing = false;
+	let cancelled = false;
+	let liveWritten = false;
+	let liveTimer: ReturnType<typeof setTimeout> | null = null;
+	let sessionOriginal = normalizeBriefNoteText(opts.initialValue);
+	let lastSynced = sessionOriginal;
+	const isMultiline = String((input as { tagName?: string }).tagName || '').toUpperCase() === 'TEXTAREA';
+
+	const autoGrow = () => {
+		if (!isMultiline || !input.style) return;
+		input.style.height = 'auto';
+		const sh = Number((input as { scrollHeight?: number }).scrollHeight || 0);
+		if (sh > 0) input.style.height = `${Math.min(124, Math.max(30, sh))}px`;
+	};
+	autoGrow();
+
+	const clearTimers = () => { if (liveTimer !== null) { clearTimeout(liveTimer); liveTimer = null; } };
+
+	const flushLive = () => {
+		if (cancelled) return;
+		const nextVal = normalizeBriefNoteText(input.value);
+		if (nextVal === lastSynced) return;
+		lastSynced = nextVal;
+		liveWritten = true;
+		writeLive(nextVal);
+	};
+
+	const commitFinal = async (showSavedStatus: boolean) => {
+		clearTimers();
+		if (cancelled) {
+			cancelled = false;
+			if (liveWritten) {
+				liveWritten = false;
+				lastSynced = sessionOriginal;
+				writeLive(sessionOriginal);
+			}
+			return;
+		}
+		const nextVal = normalizeBriefNoteText(input.value);
+		if (nextVal === readCurrent() && nextVal === lastSynced && !liveWritten) return;
+		lastSynced = nextVal;
+		sessionOriginal = nextVal;
+		liveWritten = false;
+		writeFinal(nextVal);
+		if (!showSavedStatus) return;
+		const saved = await persistDisk?.().catch(() => false);
+		onStatus(saved
+			? (zh ? '✓ 简记已保存至 brief-notes.json' : '✓ Brief note saved')
+			: (zh ? '简记未能确认写入磁盘。' : 'Brief note could not be confirmed on disk.'));
+	};
+
+	const scheduleLive = () => {
+		cancelled = false;
+		autoGrow();
+		if (liveTimer !== null) clearTimeout(liveTimer);
+		liveTimer = setTimeout(() => { liveTimer = null; flushLive(); }, 100);
+	};
+
+	input.addEventListener('focus', () => {
+		sessionOriginal = normalizeBriefNoteText(readCurrent());
+		lastSynced = sessionOriginal;
+		cancelled = false;
+		liveWritten = false;
+		autoGrow();
+	});
+	input.addEventListener('compositionstart', () => { composing = true; });
+	input.addEventListener('compositionend', () => { composing = false; scheduleLive(); });
+	input.addEventListener('input', (ev) => {
+		if (composing || (ev as { isComposing?: boolean }).isComposing) return;
+		scheduleLive();
+	});
+	input.addEventListener('blur', () => { composing = false; void commitFinal(true); });
+	input.addEventListener('keydown', (ev) => {
+		const e = ev as KeyboardEvent;
+		if (composing || e.isComposing) return;
+		if (e.key === 'Escape') {
+			e.preventDefault();
+			cancelled = true;
+			clearTimers();
+			input.value = sessionOriginal;
+			autoGrow();
+			input.blur();
+			return;
+		}
+		if (e.key === 'Enter' && (!isMultiline || e.ctrlKey || e.metaKey)) {
+			e.preventDefault();
+			input.blur();
+		}
+	});
 }

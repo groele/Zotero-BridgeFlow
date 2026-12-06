@@ -106,7 +106,8 @@ export const GALLERY_BOARD_CSS = `
 .zbf-gal-meta-row { display: flex; align-items: center; gap: 6px; font-size: 11.8px; line-height: 1.35; color: light-dark(#64748b, #94a3b8); min-width: 0; }
 .zbf-gal-meta-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.zbf-gal-brief { font-size: 11.4px; line-height: 1.45; padding: 5px 8px; border-radius: 6px; background: light-dark(linear-gradient(90deg, #f0fdfa, #ecfdf5), rgba(20,184,166,0.12)); color: light-dark(#0f766e, #5eead4); border-left: 2.5px solid #14b8a6; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.zbf-gal-brief { font-size: 11.4px; line-height: 1.48; padding: 5px 8px; border-radius: 6px; background: light-dark(linear-gradient(90deg, #f0fdfa, #ecfdf5), rgba(20,184,166,0.12)); color: light-dark(#0f766e, #5eead4); border-left: 2.5px solid #14b8a6; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+.zbf-gal-brief-pill { display: inline-block; margin-inline-end: 4px; padding: 0 5px; border-radius: 4px; font-size: 10.5px; font-weight: 600; line-height: 1.35; border: 1px solid color-mix(in srgb, var(--zbf-tag-c, #0f766e) 32%, transparent); background: color-mix(in srgb, var(--zbf-tag-c, #0f766e) 14%, transparent); color: var(--zbf-tag-c, #0f766e); }
 
 .zbf-gal-tags-row { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; overflow: hidden; margin-top: auto; padding-top: 1px; }
 .zbf-gal-tag-pill { display: inline-flex; align-items: center; max-width: 116px; padding: 1.5px 7px; border-radius: 5px; font-size: 11px; font-weight: 500; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; transition: filter 0.14s ease; }

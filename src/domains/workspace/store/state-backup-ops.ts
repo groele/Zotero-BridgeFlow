@@ -26,7 +26,8 @@ export function loadWorkspaceFromRaw(
 	const prevNotes = pickBriefNotesState(currentState);
 	const ok = { readOnlyGuard: false, persistenceStatus: 'ok' as const, lastError: '' };
 	if (!raw) {
-		return { state: { ...createEmptyWorkspaceState(), ...prevProgress, ...prevNotes }, ...ok };
+		const preservedEntries = currentState.briefNoteEntries ? { briefNoteEntries: { ...currentState.briefNoteEntries } } : {};
+		return { state: { ...createEmptyWorkspaceState(), ...prevProgress, remarks: prevNotes.remarks, remarkModes: prevNotes.remarkModes, ...preservedEntries }, ...ok };
 	}
 	try {
 		const next = readWorkspace(raw);

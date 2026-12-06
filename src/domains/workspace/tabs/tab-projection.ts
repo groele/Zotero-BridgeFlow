@@ -1,4 +1,5 @@
 import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
+import { formatBriefNoteInlineSummary } from '../../../services/brief-note-codec.ts';
 import { getHostTabs } from '../../../services/host/index.ts';
 import { getCachedPrimaryItemFields, normalizeToRegularItem, stripItemTitleMarkup } from '../../../services/item-resolution.ts';
 import { disambiguateSameParentTabs, resolvePrimaryCollectionName } from './tab-actions-helpers.ts';
@@ -72,7 +73,9 @@ export function projectWorkspaceTabs(win: Window, store: WorkspaceStateStore, pr
 			collection: meta.collection || '', groupId: groups.get(key) || '',
 			pinned: Boolean(tab && showPins && store.isPinned(key)),
 			sleeping: Boolean(tab && (tab.type.endsWith('-unloaded') || store.isSleeping(key))),
-			remark: store.state.remarks[key] || (meta.parentItemID ? store.state.remarks[`item:${meta.parentItemID}`] : '') || '',
+			remark: formatBriefNoteInlineSummary(
+				store.state.remarks[key] || (meta.parentItemID ? store.getItemRemark(meta.parentItemID) : '') || '',
+			).summary,
 			lastViewedAt: store.state.lastViewedAt[key] || 0,
 		});
 	}

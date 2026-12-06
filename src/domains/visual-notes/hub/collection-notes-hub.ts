@@ -10,7 +10,7 @@ import { getAnnotationLinkIndex } from '../../../services/annotations/annotation
 import { summarizeAnnotationEvidence } from '../../../services/annotations/evidence-chain-summary.ts';
 import { createHubScopeMemo } from './hub-cache.ts';
 import { ensureMatrixStyles, extractQueryTerms } from './annotation-matrix-ui.ts';
-import { mountCollectionHubFooterActions } from './collection-notes-actions.ts';
+import { createCollectionHubMatrixButton } from './collection-notes-actions.ts';
 import {
 	matchesEvidenceRelation,
 	renderHubRelationFilterBar,
@@ -107,6 +107,28 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 		scopeSeg.appendChild(b);
 	}
 
+	const statusEl = hubEl(doc, 'span');
+	statusEl.className = 'zbf-matrix-status';
+
+	const scopeMemo = createHubScopeMemo({
+		win: options.win,
+		zh,
+		getColorJson: () => options.prefs.get('inspector.annotations.colorLabels'),
+		getBriefNote: (it) => readItemRemarkWithFallback(it, options.dataSource),
+		getScopeContext: options.getScopeContext,
+	});
+	let latestScope = scopeMemo.compute(activeScope, '', '', ignoreFigTable).scope;
+	const computeCurrent = () => {
+		const res = scopeMemo.compute(activeScope, searchInput.value, activeColor, ignoreFigTable);
+		latestScope = res.scope;
+		return { scope: res.scope, annData: res.annData, notesData: res.notesData };
+	};
+
+	const matrixBtn = createCollectionHubMatrixButton({
+		doc, win: options.win, container, prefs: options.prefs, bus: options.bus,
+		openItem: options.openItem, clipboard: options.clipboard, csl: options.csl,
+		getWordBadges: options.getWordBadges, statusEl, computeCurrent,
+	});
 	const closeBtn = hubEl(doc, 'button');
 	closeBtn.type = 'button';
 	closeBtn.className = 'zbf-matrix-close';
@@ -114,7 +136,7 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 	titleWrap.append(titleEl, tabSeg);
 	const rightTop = hubEl(doc, 'div');
 	rightTop.className = 'zbf-notebook-title-wrap';
-	rightTop.append(scopeSeg, closeBtn);
+	rightTop.append(scopeSeg, matrixBtn, closeBtn);
 	topRow.append(titleWrap, rightTop);
 
 	const toolbar = hubEl(doc, 'div');
@@ -166,8 +188,6 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 	toolbar.append(searchWrap, chipsBar, togglesWrap);
 	const scroll = hubEl(doc, 'div');
 	scroll.className = 'zbf-notebook-scroll';
-	const statusEl = hubEl(doc, 'span');
-	statusEl.className = 'zbf-matrix-status';
 
 	let searchTimer: ReturnType<typeof setTimeout> | null = null;
 	let composing = false;
@@ -201,20 +221,6 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 	searchInput.addEventListener('input', () => { syncClearBtn(); if (!composing) scheduleRender(); });
 	syncClearBtn();
 
-	const scopeMemo = createHubScopeMemo({
-		win: options.win,
-		zh,
-		getColorJson: () => options.prefs.get('inspector.annotations.colorLabels'),
-		getBriefNote: (it) => readItemRemarkWithFallback(it, options.dataSource),
-		getScopeContext: options.getScopeContext,
-	});
-	let latestScope = scopeMemo.compute(activeScope, '', '', ignoreFigTable).scope;
-	const computeCurrent = () => {
-		const res = scopeMemo.compute(activeScope, searchInput.value, activeColor, ignoreFigTable);
-		latestScope = res.scope;
-		return { scope: res.scope, annData: res.annData, notesData: res.notesData };
-	};
-
 	const renderAll = () => {
 		const { annData, notesData } = computeCurrent();
 		const linkIndex = getAnnotationLinkIndex();
@@ -232,6 +238,7 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 		titleEl.textContent = zh
 			? `文献笔记与标注中心 · ${latestScope.scopeTitle} (${latestScope.items.length} 篇)`
 			: `Notes & Annotations Hub · ${latestScope.scopeTitle} (${latestScope.items.length})`;
+		matrixBtn.disabled = latestScope.items.length === 0;
 		togglesWrap.style.display = activeTab === 'annotations' ? 'inline-flex' : 'none';
 		chipsBar.style.display = activeTab === 'annotations' ? 'flex' : 'none';
 
@@ -301,13 +308,7 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 
 	const foot = hubEl(doc, 'div');
 	foot.className = 'zbf-notebook-foot';
-	const actions = mountCollectionHubFooterActions({
-		doc, win: options.win, container, prefs: options.prefs, bus: options.bus, openItem: options.openItem,
-		clipboard: options.clipboard, csl: options.csl, getWordBadges: options.getWordBadges, statusEl, zh,
-		getPreferComment: () => preferComment,
-		computeCurrent,
-	});
-	foot.append(statusEl, actions);
+	foot.appendChild(statusEl);
 	dialog.append(topRow, toolbar, scroll, foot);
 	backdrop.appendChild(dialog);
 	container.appendChild(backdrop);

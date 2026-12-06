@@ -58,3 +58,54 @@ export function patchCollectionsViewHooks(
 		}
 	};
 }
+
+/**
+ * Invalidate cached row display data and redraw only affected rows in open main windows,
+ * avoiding full column rebuilds that disrupt focus or scroll during real-time edits.
+ */
+export function refreshItemTreeRows(itemIDs?: Iterable<number>): boolean {
+	const zotero = (globalThis as { Zotero?: { getMainWindows?: () => Window[] } }).Zotero;
+	const wins: Window[] = typeof zotero?.getMainWindows === 'function' ? (zotero.getMainWindows() || []) : [];
+	const ids = itemIDs ? [...new Set(Array.from(itemIDs, (n) => Number(n)).filter((n) => n > 0))] : null;
+	let handled = false;
+	for (const win of wins) {
+		const view = (win as {
+			ZoteroPane?: {
+				itemsView?: {
+					invalidateRowCache?: (targets: number[] | true) => void;
+					getRowIndexByID?: (id: number) => number;
+					tree?: { invalidateRow?: (row: number) => void; invalidate?: () => void };
+				};
+			};
+		})?.ZoteroPane?.itemsView;
+		if (!view || typeof view.invalidateRowCache !== 'function') continue;
+		try {
+			if (ids && ids.length > 0) {
+				view.invalidateRowCache(ids);
+				if (typeof view.getRowIndexByID === 'function' && typeof view.tree?.invalidateRow === 'function') {
+					let drewAny = false;
+					for (const id of ids) {
+						const row = view.getRowIndexByID(id);
+						if (typeof row === 'number' && row >= 0) {
+							view.tree.invalidateRow(row);
+							drewAny = true;
+						}
+					}
+					if (drewAny || typeof view.tree?.invalidate === 'function') {
+						handled = true;
+						continue;
+					}
+				}
+				if (typeof view.tree?.invalidate === 'function') {
+					view.tree.invalidate();
+					handled = true;
+				}
+			} else if (typeof view.tree?.invalidate === 'function') {
+				view.invalidateRowCache(true);
+				view.tree.invalidate();
+				handled = true;
+			}
+		} catch { /* fall back to ItemTreeManager */ }
+	}
+	return handled;
+}

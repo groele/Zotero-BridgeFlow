@@ -35,6 +35,7 @@ export {
 export {
 	patchCollectionsViewHooks,
 	patchItemsViewRenderCell,
+	refreshItemTreeRows,
 	type CollectionsViewHooks,
 	type HostTreeMethod,
 	type HostTreeMethodWrapper,

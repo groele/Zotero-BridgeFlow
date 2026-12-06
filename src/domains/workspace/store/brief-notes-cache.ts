@@ -1,5 +1,6 @@
 import { DurableCacheFile } from '../../../services/durable-cache-file.ts';
 import { cacheDirectory, cacheFile } from '../../../services/cache-directory.ts';
+import { mergePortableBriefNotes } from './brief-note-entries.ts';
 import {
 	pickBriefNotesState,
 	readBriefNotesBackup,
@@ -7,6 +8,8 @@ import {
 	type BriefNotesState,
 } from './workspace-schema.ts';
 import type { WorkspaceState } from '../types.ts';
+
+const AUTO_BACKUP_MIN_INTERVAL_MS = 60_000;
 
 /**
  * Dedicated durable local cache for user-authored Brief Notes ("简记"):
@@ -27,7 +30,10 @@ export class BriefNotesDiskCache {
 	getFilePath(): string { return this.file.path; }
 	getBackupFilePath(): string { return this.file.backup; }
 
-	scheduleSave(state: Pick<WorkspaceState, 'remarks' | 'remarkModes'>, immediate = false): void {
+	scheduleSave(
+		state: Pick<WorkspaceState, 'remarks' | 'remarkModes' | 'briefNoteEntries'>,
+		immediate = false,
+	): void {
 		const ioUtils = (globalThis as any).IOUtils;
 		if (!ioUtils?.writeUTF8) return;
 		if (this.flushTimer !== null) {
@@ -40,15 +46,30 @@ export class BriefNotesDiskCache {
 		}
 		this.flushTimer = setTimeout(() => {
 			this.flushTimer = null;
-			void this.flushNow(state);
+			// Throttle .bak.json rotation during rapid typing so a clean 60s baseline survives edits.
+			void this.flushWithInterval(state, AUTO_BACKUP_MIN_INTERVAL_MS);
 		}, 240);
 	}
 
-	flushNow(state: BriefNotesState, replaceBackup = false): Promise<boolean> {
+	flushNow(
+		state: BriefNotesState | Pick<WorkspaceState, 'remarks' | 'remarkModes' | 'briefNoteEntries'>,
+		replaceBackup = false,
+	): Promise<boolean> {
+		return this.flushWithInterval(state, 0, replaceBackup);
+	}
+
+	private flushWithInterval(
+		state: BriefNotesState | Pick<WorkspaceState, 'remarks' | 'remarkModes' | 'briefNoteEntries'>,
+		backupInterval: number,
+		replaceBackup = false,
+	): Promise<boolean> {
 		this.dispose();
+		const normalized: BriefNotesState = 'entries' in state && !('briefNoteEntries' in state)
+			? { remarks: state.remarks || {}, remarkModes: state.remarkModes || {}, ...(state.entries ? { entries: state.entries } : {}) }
+			: pickBriefNotesState(state as Pick<WorkspaceState, 'remarks' | 'remarkModes' | 'briefNoteEntries'>);
 		return this.file.write(() => `${JSON.stringify({
-			format: 'zotero-bridgeflow-brief-notes', version: 1, state: pickBriefNotesState(state),
-		}, null, 2)}\n`, 0, replaceBackup);
+			format: 'zotero-bridgeflow-brief-notes', version: 1, state: normalized,
+		}, null, 2)}\n`, backupInterval, replaceBackup);
 	}
 
 	loadFromDisk(): Promise<BriefNotesState | null> {
@@ -60,26 +81,14 @@ export class BriefNotesDiskCache {
 	}
 
 	mergeDurableState(
-		current: Pick<WorkspaceState, 'remarks' | 'remarkModes'>,
+		current: Pick<WorkspaceState, 'remarks' | 'remarkModes' | 'briefNoteEntries'>,
 		disk: BriefNotesState,
+		options?: { overwriteNewer?: boolean; candidateItems?: readonly any[] },
 	): boolean {
-		let changed = false;
-		for (const [k, rem] of Object.entries(disk.remarks)) {
-			if (!current.remarks[k]) {
-				current.remarks[k] = rem;
-				changed = true;
-			}
-		}
-		for (const [k, mode] of Object.entries(disk.remarkModes)) {
-			if (!current.remarkModes[k]) {
-				current.remarkModes[k] = mode;
-				changed = true;
-			}
-		}
-		return changed;
+		return mergePortableBriefNotes(current, disk, options);
 	}
 
-	flushPending(state: BriefNotesState): void {
+	flushPending(state: BriefNotesState | Pick<WorkspaceState, 'remarks' | 'remarkModes' | 'briefNoteEntries'>): void {
 		if (this.flushTimer !== null || this.lastError) void this.flushNow(state);
 	}
 

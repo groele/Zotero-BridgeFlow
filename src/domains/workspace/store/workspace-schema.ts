@@ -24,9 +24,21 @@ const progress = v.strictObject({
 	totalPages: v.optional(count),
 	pageSeconds: v.optional(v.record(text, count)),
 });
+const briefNoteEntry = v.strictObject({
+	uid: text,
+	text: text,
+	updatedAt: count,
+	itemID: v.optional(count),
+	libraryID: v.optional(count),
+	groupID: v.optional(count),
+	itemKey: optionalText,
+	doi: optionalText,
+	titleYear: optionalText,
+});
 const document = v.strictObject({
 	version: v.literal(2), groups: v.array(group), collapsed: keys, pinnedKeys: keys,
 	sleepingKeys: keys, remarks: strings, remarkModes: v.record(text, remarkMode),
+	briefNoteEntries: v.optional(v.record(text, briefNoteEntry)),
 	lastViewedAt: v.record(text, count), readingProgress: v.record(text, progress),
 	virtualMembers: v.record(text, virtualMember), sessions: v.array(session), rollingSessions: v.array(session),
 });
@@ -55,6 +67,7 @@ const readingProgressBackup = v.strictObject({
 const briefNotesDocument = v.strictObject({
 	remarks: strings,
 	remarkModes: v.record(text, remarkMode),
+	entries: v.optional(v.record(text, briefNoteEntry)),
 });
 const briefNotesBackup = v.strictObject({
 	format: v.literal('zotero-bridgeflow-brief-notes'),
@@ -69,6 +82,7 @@ export type WorkspaceState = v.InferOutput<typeof document>;
 export type ReadingNotesState = v.InferOutput<typeof readingNotesDocument>;
 export type ReadingProgressState = v.InferOutput<typeof readingProgressDocument>;
 export type BriefNotesState = v.InferOutput<typeof briefNotesDocument>;
+export type BriefNoteEntry = v.InferOutput<typeof briefNoteEntry>;
 export type RemarkDisplayMode = v.InferOutput<typeof remarkMode>;
 export type TabReadingProgress = v.InferOutput<typeof progress>;
 
@@ -125,10 +139,16 @@ export function pickReadingProgressState(state: Pick<WorkspaceState, 'lastViewed
 	};
 }
 
-export function pickBriefNotesState(state: Pick<WorkspaceState, 'remarks' | 'remarkModes'>): BriefNotesState {
+export function pickBriefNotesState(
+	state: Pick<WorkspaceState, 'remarks' | 'remarkModes' | 'briefNoteEntries'>,
+): BriefNotesState {
+	const entries = state.briefNoteEntries && Object.keys(state.briefNoteEntries).length
+		? state.briefNoteEntries
+		: undefined;
 	return {
 		remarks: state.remarks || {},
 		remarkModes: state.remarkModes || {},
+		...(entries ? { entries } : {}),
 	};
 }
 

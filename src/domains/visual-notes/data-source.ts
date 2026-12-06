@@ -1,3 +1,4 @@
+import { normalizeBriefNoteText } from '../../services/brief-note-codec.ts';
 import { isRegularValidItem } from '../../services/item-resolution.ts';
 import type { VisualNotesDataSource } from '../../services/shared-reading-notes.ts';
 import {
@@ -91,7 +92,7 @@ export function writeItemRemarkWithSync(
 	dataSource?: VisualNotesDataSource,
 ): void {
 	if (!item) return;
-	const clean = String(remark || '').replace(/[\r\n]+/g, ' ').trim();
+	const clean = normalizeBriefNoteText(remark);
 	const id = Number(item.id || 0);
 	const parentID = resolveParentItemID(item);
 	const targetID = parentID > 0 ? parentID : id;
@@ -101,8 +102,8 @@ export function writeItemRemarkWithSync(
 	}
 	if (id > 0 || parentID > 0) clearExtraRemarkCache([id, parentID].filter((n) => n > 0));
 	if (dataSource) {
-		if (targetID > 0) dataSource.setRemark(targetID, clean, syncToExtra);
-		if (id > 0 && id !== targetID) dataSource.setRemark(id, clean, syncToExtra);
+		if (targetID > 0) dataSource.setRemark(targetID, clean, true);
+		if (id > 0 && id !== targetID) dataSource.setRemark(id, clean, true);
 	}
 	if (syncToExtra && targetID > 0) {
 		void syncItemRemarkToExtra(targetID, clean);
