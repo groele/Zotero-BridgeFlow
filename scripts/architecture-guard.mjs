@@ -339,12 +339,18 @@ check('Host private property fence (reader/tab internals only in src/services/ho
 	if (hits.length) throw new Error(`Direct reader/tab private host access outside src/services/host/: ${hits.join(', ')}`);
 });
 
-// 20. Hardcoded UI CJK ban in hardened inspector & spotlight modules
-check('Zero direct DOM CJK assignments in hardened UI modules (csl-preview/lookup/spotlight)', () => {
+// 20. Hardcoded UI CJK ban in hardened inspector, spotlight, hub & workspace UI modules
+check('Zero direct DOM CJK assignments in hardened UI modules', () => {
 	const guardedPrefixes = [
 		'domains/inspector/csl-preview/',
 		'domains/inspector/lookup/citation-lookup-section.ts',
+		'domains/inspector/pdf/pdf-compare-helpers.ts',
 		'domains/workspace/spotlight/',
+		'domains/workspace/topbar/workspace-popover.ts',
+		'domains/workspace/tabs/tab-context-menu.ts',
+		'domains/workspace/sidebar/vertical-sidebar.ts',
+		'domains/visual-notes/hub/annotation-matrix-modal.ts',
+		'domains/visual-notes/hub/annotation-matrix-actions.ts',
 	];
 	const hits = [];
 	for (const f of srcFiles) {

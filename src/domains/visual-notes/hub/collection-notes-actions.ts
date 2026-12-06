@@ -1,6 +1,8 @@
 import type { TypedEventBus } from '../../../kernel/event-bus.ts';
 import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
 import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
+import type { CitationBadgeInfo } from '../../../kernel/types.ts';
+import type { CslFormattingEngine } from '../../../services/csl-engine.ts';
 import { renderCollectionHubMarkdown, saveCollectionHubAsZoteroNote } from '../../../services/collection-notes.ts';
 import { openAnnotationMatrixModal } from './annotation-matrix-modal.ts';
 import { writeMatrixClipboard } from './annotation-matrix-ui.ts';
@@ -14,6 +16,8 @@ export function mountCollectionHubFooterActions(opts: {
 	bus?: TypedEventBus;
 	openItem: (id: number) => Promise<boolean>;
 	clipboard?: UnifiedClipboardService;
+	csl?: CslFormattingEngine;
+	getWordBadges?: () => ReadonlyMap<number, CitationBadgeInfo> | null;
 	statusEl: HTMLElement;
 	zh: boolean;
 	getPreferComment: () => boolean;
@@ -45,7 +49,8 @@ export function mountCollectionHubFooterActions(opts: {
 		const ids = scope.items.map((it) => Number(it.id)).filter((id) => id > 0);
 		openAnnotationMatrixModal({
 			win, title: scope.scopeTitle, itemIDs: ids,
-			prefs, bus, clipboard, openItem: opts.openItem, mountRoot: container,
+			prefs, bus, clipboard, csl: opts.csl, wordBadges: opts.getWordBadges?.(),
+			openItem: opts.openItem, mountRoot: container,
 		});
 	});
 

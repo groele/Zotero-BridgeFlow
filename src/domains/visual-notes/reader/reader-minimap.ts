@@ -18,10 +18,15 @@ import {
 } from '../../../services/host/reader-margin-adapter.ts';
 import type { TabReadingProgress } from '../../../services/reading-stats.ts';
 import { ensureMinimapStyles, removeMinimapStyles } from './reader-minimap-styles.ts';
+import {
+	bindMinimapViewportThumb,
+	computePageIndexFromRailClick,
+	findNextTickByColor,
+	renderMinimapTooltip,
+} from './reader-minimap-viewport.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 const MINIMAP_RAIL_ID = 'zbf-reader-minimap-rail';
-const MINIMAP_TIP_ID = 'zbf-reader-minimap-tooltip';
 
 export type ReadingProgressProvider = (itemID: number) => TabReadingProgress | null;
 
@@ -35,9 +40,11 @@ export class ReaderMinimapController {
 	private railEl: HTMLElement | null = null;
 	private tooltipEl: HTMLElement | null = null;
 	private lastItems: readonly MarginAnnotationItem[] = [];
+	private lastTicks: readonly MinimapTick[] = [];
 	private lastTotalPages = 0;
 	private lastSignature = '';
 	private disposeLifecycle: (() => void) | null = null;
+	private viewportThumb: { readonly sync: () => void; readonly dispose: () => void } | null = null;
 	private refreshTimer: ReturnType<typeof setTimeout> | null = null;
 	private lifecycleDoc: Document | null = null;
 	private dirtyWhileHidden = false;
@@ -169,6 +176,8 @@ export class ReaderMinimapController {
 
 	private unbindLifecycle(): void {
 		if (this.refreshTimer !== null) { clearTimeout(this.refreshTimer); this.refreshTimer = null; }
+		this.viewportThumb?.dispose();
+		this.viewportThumb = null;
 		this.disposeLifecycle?.();
 		this.disposeLifecycle = null;
 		this.lifecycleDoc = null;
@@ -198,6 +207,13 @@ export class ReaderMinimapController {
 			rail.setAttribute('role', 'navigation');
 			rail.setAttribute('aria-label', 'BridgeFlow Annotation Minimap');
 			rail.hidden = true;
+			rail.addEventListener?.('click', (ev) => {
+				if ((ev.target as Element | null)?.closest?.('.zbf-minimap-tick')) return;
+				if (!(this.lastTotalPages > 1)) return;
+				const rect = rail.getBoundingClientRect();
+				const pageIndex = computePageIndexFromRailClick((ev as MouseEvent).clientY, rect.top, rect.height, this.lastTotalPages);
+				try { this.reader?.navigate?.({ pageIndex }); } catch { /* ignore */ }
+			});
 			doc.body.appendChild(rail);
 			this.railEl = rail;
 		}
@@ -236,9 +252,15 @@ export class ReaderMinimapController {
 		}
 
 		this.railEl.hidden = false;
+		this.lastTicks = model.ticks;
 		const sig = this.computeSignature(model);
-		if (sig === this.lastSignature) return;
+		if (sig === this.lastSignature) {
+			this.viewportThumb?.sync();
+			return;
+		}
 		this.lastSignature = sig;
+		this.viewportThumb?.dispose();
+		this.viewportThumb = null;
 
 		const doc = surface.primaryDoc;
 		while (this.railEl.firstChild) this.railEl.removeChild(this.railEl.firstChild);
@@ -273,8 +295,16 @@ export class ReaderMinimapController {
 				ev.stopPropagation();
 				this.jumpToTick(tick);
 			});
+			btn.addEventListener('contextmenu', (ev) => {
+				const next = findNextTickByColor(this.lastTicks, tick.annotationKey, tick.color, 1);
+				if (!next) return;
+				ev.preventDefault();
+				ev.stopPropagation();
+				this.jumpToTick(next);
+			});
 			this.railEl.appendChild(btn);
 		}
+		this.viewportThumb = bindMinimapViewportThumb({ doc, rail: this.railEl, viewerContainer: surface.viewerContainer });
 	}
 
 	private computeSignature(model: MinimapModel): string {
@@ -295,48 +325,7 @@ export class ReaderMinimapController {
 	}
 
 	private showTooltip(doc: Document, anchor: HTMLElement, tick: MinimapTick): void {
-		if (!doc?.body) return;
-		if (!this.tooltipEl || !doc.body.contains(this.tooltipEl)) {
-			doc.getElementById(MINIMAP_TIP_ID)?.remove?.();
-			const tip = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
-			tip.id = MINIMAP_TIP_ID;
-			tip.className = 'zbf-minimap-tooltip';
-			doc.body.appendChild(tip);
-			this.tooltipEl = tip;
-		}
-		const tip = this.tooltipEl;
-		while (tip.firstChild) tip.removeChild(tip.firstChild);
-
-		const head = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
-		head.className = 'zbf-minimap-tip-head';
-		const dot = doc.createElementNS(HTML_NS, 'span') as HTMLElement;
-		dot.className = 'zbf-minimap-tip-dot';
-		dot.style.backgroundColor = tick.color;
-		head.appendChild(dot);
-
-		const zh = isChineseLocale(doc);
-		const label = doc.createElementNS(HTML_NS, 'span') as HTMLElement;
-		label.textContent = tick.colorLabel || (zh ? '批注' : 'Annotation');
-		head.appendChild(label);
-
-		const page = doc.createElementNS(HTML_NS, 'span') as HTMLElement;
-		page.className = 'zbf-minimap-tip-page';
-		page.textContent = `P.${tick.pageLabel}`;
-		head.appendChild(page);
-		tip.appendChild(head);
-
-		if (tick.preview) {
-			const body = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
-			body.className = 'zbf-minimap-tip-body';
-			body.textContent = tick.preview;
-			tip.appendChild(body);
-		}
-
-		tip.hidden = false;
-		const rect = anchor.getBoundingClientRect();
-		const viewH = doc.defaultView?.innerHeight || 720;
-		tip.style.top = `${Math.max(12, Math.min(viewH - 76, Math.round(rect.top - 12)))}px`;
-		tip.style.right = '30px';
+		this.tooltipEl = renderMinimapTooltip({ doc, existing: this.tooltipEl, anchor, tick, allTicks: this.lastTicks });
 	}
 
 	private hideTooltip(): void {

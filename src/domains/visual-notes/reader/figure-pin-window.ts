@@ -2,8 +2,10 @@ import { isChineseLocale } from '../../../kernel/locale.ts';
 import { getHostReaders, openAttachmentReaderTab } from '../../../services/host/host-queries.ts';
 import { sanitizeMarginDisplayText } from '../../../services/annotations/margin-text-sanitize.ts';
 import {
+	appendChildren,
 	ensurePinStyles,
 	localPathToFileUrl,
+	parseAnnotationPageIndex,
 	PIN_STYLE_ID,
 	type FigurePinOptions,
 	type PinnedCardState,
@@ -15,9 +17,12 @@ const HTML_NS = 'http://www.w3.org/1999/xhtml';
 
 interface ManagedPinEntry {
 	readonly state: PinnedCardState;
-	readonly doc: Document;
-	readonly el: HTMLElement | null;
-	readonly cleanup: () => void;
+	readonly opts: FigurePinOptions;
+	readonly originDoc: Document;
+	doc: Document;
+	el: HTMLElement | null;
+	imgEl: HTMLImageElement | null;
+	cleanup: () => void;
 }
 
 export class FigurePinManager {
@@ -38,38 +43,85 @@ export class FigurePinManager {
 
 		const offset = (this.pins.size % 6) * 26;
 		const state: PinnedCardState = {
-			id,
-			title: opts.title || 'Pinned Figure',
-			opacity: 1,
-			collapsed: false,
-			left: 48 + offset,
-			top: 64 + offset,
+			id, title: opts.title || 'Pinned Figure',
+			opacity: 1, zoom: 1, crossTab: false, collapsed: false,
+			left: 48 + offset, top: 64 + offset,
 		};
-		const host = doc.body || doc.documentElement;
-		if (!host || typeof doc.createElementNS !== 'function') {
-			this.pins.set(id, { state, doc, el: null, cleanup: () => {} });
-			return state;
-		}
+		const entry: ManagedPinEntry = { state, opts, originDoc: doc, doc, el: null, imgEl: null, cleanup: () => {} };
+		this.pins.set(id, entry);
+		this.mountEntry(entry, doc);
+		return state;
+	}
 
-		ensurePinStyles(doc);
-		const zh = isChineseLocale(doc);
+	private mountEntry(entry: ManagedPinEntry, targetDoc: Document): void {
+		const { state, opts } = entry;
+		try { entry.cleanup(); } catch { /* ignore */ }
+		entry.el?.remove?.();
+		entry.doc = targetDoc;
+		const host = targetDoc.body || targetDoc.documentElement;
+		if (!host || typeof targetDoc.createElementNS !== 'function') {
+			entry.el = null;
+			entry.imgEl = null;
+			entry.cleanup = () => {};
+			return;
+		}
+		ensurePinStyles(targetDoc);
+		const zh = isChineseLocale(targetDoc);
 		const accent = opts.color || '#3b63f6';
-		const card = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
+		const card = targetDoc.createElementNS(HTML_NS, 'div') as HTMLElement;
 		card.className = 'zbf-fig-pin';
-		card.setAttribute('data-pin-id', id);
+		card.setAttribute('data-pin-id', state.id);
+		if (state.crossTab) card.setAttribute('data-cross-tab', 'true');
+		if (state.collapsed) card.setAttribute('data-collapsed', 'true');
 		card.style.setProperty?.('--zbf-pin-color', accent);
-		card.style.left = `${state.left}px`;
-		card.style.top = `${state.top}px`;
+		card.style.left = `${Math.round(state.left)}px`;
+		card.style.top = `${Math.round(state.top)}px`;
+		card.style.opacity = String(state.opacity);
 		card.style.zIndex = String(++this.topZIndex);
 
-		const head = this.buildHeader(doc, id, state.title, accent, zh, opts.onNavigate);
+		const head = this.buildHeader(targetDoc, entry, accent, zh);
+		const { body, imgEl } = this.buildBody(targetDoc, state, opts);
 		card.appendChild(head);
-		card.appendChild(this.buildBody(doc, state.title, opts));
+		card.appendChild(body);
 		host.appendChild(card);
 
-		const cleanup = this.bindDrag(doc, card, head, state);
-		this.pins.set(id, { state, doc, el: card, cleanup });
-		return state;
+		const unbindDrag = this.bindDrag(targetDoc, card, head, state);
+		const onWheel = (ev: Event) => {
+			const we = ev as WheelEvent;
+			if (!we.ctrlKey && !we.metaKey) return;
+			we.preventDefault();
+			we.stopPropagation();
+			this.setZoom(state.id, state.zoom + (we.deltaY < 0 ? 0.15 : -0.15));
+		};
+		body.addEventListener?.('wheel', onWheel, { passive: false });
+		entry.el = card;
+		entry.imgEl = imgEl;
+		entry.cleanup = () => {
+			unbindDrag();
+			body.removeEventListener?.('wheel', onWheel);
+		};
+	}
+
+	setZoom(id: string, nextZoom: number): number {
+		const entry = this.pins.get(id);
+		if (!entry) return 1;
+		const clamped = Math.max(0.5, Math.min(2.5, Math.round(nextZoom * 20) / 20));
+		entry.state.zoom = clamped;
+		if (entry.imgEl) entry.imgEl.style.width = `${Math.round(clamped * 100)}%`;
+		const body = entry.el?.querySelector('.zbf-fig-pin-body') as HTMLElement | null;
+		if (body && !entry.imgEl) body.style.fontSize = `${(12.5 * clamped).toFixed(1)}px`;
+		return clamped;
+	}
+
+	toggleCrossTab(id: string): boolean {
+		const entry = this.pins.get(id);
+		if (!entry) return false;
+		const mainDoc = (globalThis as unknown as { Zotero?: { getMainWindow?: () => Window | null } }).Zotero?.getMainWindow?.()?.document ?? null;
+		const nextCross = !entry.state.crossTab;
+		const targetDoc = nextCross ? (mainDoc || entry.originDoc) : entry.originDoc;
+		entry.state.crossTab = nextCross && targetDoc !== entry.originDoc;
+		this.mountEntry(entry, targetDoc);
+		return entry.state.crossTab;
 	}
 
 	toggleOpacity(id: string): number {
@@ -107,6 +159,7 @@ export class FigurePinManager {
 		const docs = new Set<Document>();
 		for (const [id, entry] of [...this.pins.entries()]) {
 			docs.add(entry.doc);
+			docs.add(entry.originDoc);
 			this.close(id);
 		}
 		for (const doc of docs) doc?.getElementById?.(PIN_STYLE_ID)?.remove?.();
@@ -114,16 +167,16 @@ export class FigurePinManager {
 
 	pruneDisconnected(): void {
 		for (const [id, entry] of [...this.pins.entries()]) {
-			const win = entry.doc?.defaultView as any;
-			if (win === null || win?.closed === true || entry.el?.isConnected === false) {
-				this.close(id);
-			}
+			const win = entry.doc?.defaultView as { closed?: boolean } | null;
+			if (win === null || win?.closed === true || entry.el?.isConnected === false) this.close(id);
 		}
 	}
 
 	dispose(): void { this.closeAll(); }
 
-	private buildHeader(doc: Document, id: string, title: string, accent: string, zh: boolean, onNavigate?: () => void): HTMLElement {
+	private buildHeader(doc: Document, entry: ManagedPinEntry, accent: string, zh: boolean): HTMLElement {
+		const { state, opts } = entry;
+		const id = state.id;
 		const head = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
 		head.className = 'zbf-fig-pin-head';
 		const dot = doc.createElementNS(HTML_NS, 'span') as HTMLElement;
@@ -131,40 +184,49 @@ export class FigurePinManager {
 		dot.style.backgroundColor = accent;
 		const titleEl = doc.createElementNS(HTML_NS, 'span') as HTMLElement;
 		titleEl.className = 'zbf-fig-pin-title';
-		titleEl.textContent = title;
+		titleEl.textContent = state.title;
 		const actions = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
 		actions.className = 'zbf-fig-pin-actions';
 
-		const opacityBtn = this.makeButton(doc, '100%', zh ? '切换透明度（100% / 75%）' : 'Toggle Opacity (100% / 75%)');
+		const zoomOut = this.makeButton(doc, '−', zh ? '缩小（也可 Ctrl+滚轮）' : 'Zoom out (or Ctrl+Wheel)');
+		zoomOut.addEventListener('click', (ev) => { ev.stopPropagation(); this.setZoom(id, state.zoom - 0.2); });
+		const zoomIn = this.makeButton(doc, '+', zh ? '放大（也可 Ctrl+滚轮）' : 'Zoom in (or Ctrl+Wheel)');
+		zoomIn.addEventListener('click', (ev) => { ev.stopPropagation(); this.setZoom(id, state.zoom + 0.2); });
+		const crossBtn = this.makeButton(doc, '⇪', zh ? '跨标签常驻（切换其他论文时保持悬浮）' : 'Keep floating across all tabs');
+		if (state.crossTab) crossBtn.setAttribute('data-active', 'true');
+		crossBtn.addEventListener('click', (ev) => { ev.stopPropagation(); this.toggleCrossTab(id); });
+		const opacityBtn = this.makeButton(doc, state.opacity < 1 ? '75%' : '100%', zh ? '切换透明度（100% / 75%）' : 'Toggle Opacity (100% / 75%)');
 		opacityBtn.addEventListener('click', (ev) => { ev.stopPropagation(); opacityBtn.textContent = this.toggleOpacity(id) < 1 ? '75%' : '100%'; });
-		const collapseBtn = this.makeButton(doc, '−', zh ? '折叠 / 展开' : 'Collapse / Expand');
-		collapseBtn.addEventListener('click', (ev) => { ev.stopPropagation(); collapseBtn.textContent = this.toggleCollapse(id) ? '+' : '−'; });
-		actions.appendChild(opacityBtn);
-		actions.appendChild(collapseBtn);
-		if (onNavigate) {
+		const collapseBtn = this.makeButton(doc, state.collapsed ? '▾' : '▴', zh ? '折叠 / 展开' : 'Collapse / Expand');
+		collapseBtn.addEventListener('click', (ev) => { ev.stopPropagation(); collapseBtn.textContent = this.toggleCollapse(id) ? '▾' : '▴'; });
+		appendChildren(actions, [zoomOut, zoomIn, crossBtn, opacityBtn, collapseBtn]);
+		if (opts.onNavigate) {
 			const jumpBtn = this.makeButton(doc, '↗', zh ? '跳转回原页' : 'Jump Back to Page');
-			jumpBtn.addEventListener('click', (ev) => { ev.stopPropagation(); try { onNavigate(); } catch { /* ignore */ } });
+			jumpBtn.addEventListener('click', (ev) => { ev.stopPropagation(); try { opts.onNavigate?.(); } catch { /* ignore */ } });
 			actions.appendChild(jumpBtn);
 		}
 		const closeBtn = this.makeButton(doc, '×', zh ? '关闭悬浮窗' : 'Close Floating Pin');
 		closeBtn.addEventListener('click', (ev) => { ev.stopPropagation(); this.close(id); });
 		actions.appendChild(closeBtn);
-		head.appendChild(dot);
-		head.appendChild(titleEl);
-		head.appendChild(actions);
+		appendChildren(head, [dot, titleEl, actions]);
 		return head;
 	}
 
-	private buildBody(doc: Document, title: string, opts: FigurePinOptions): HTMLElement {
+	private buildBody(doc: Document, state: PinnedCardState, opts: FigurePinOptions): { body: HTMLElement; imgEl: HTMLImageElement | null } {
 		const body = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
 		body.className = 'zbf-fig-pin-body';
+		let imgEl: HTMLImageElement | null = null;
 		if (opts.imageUrl) {
 			const img = doc.createElementNS(HTML_NS, 'img') as HTMLImageElement;
 			img.className = 'zbf-fig-pin-img';
 			img.src = opts.imageUrl;
-			img.alt = title;
+			img.alt = state.title;
+			if (state.zoom !== 1) img.style.width = `${Math.round(state.zoom * 100)}%`;
 			img.addEventListener('error', () => { img.style.display = 'none'; });
 			body.appendChild(img);
+			imgEl = img;
+		} else if (state.zoom !== 1) {
+			body.style.fontSize = `${(12.5 * state.zoom).toFixed(1)}px`;
 		}
 		if (opts.quoteText) {
 			const quote = doc.createElementNS(HTML_NS, 'blockquote') as HTMLElement;
@@ -178,7 +240,7 @@ export class FigurePinManager {
 			comment.textContent = opts.commentText;
 			body.appendChild(comment);
 		}
-		return body;
+		return { body, imgEl };
 	}
 
 	private makeButton(doc: Document, text: string, title: string): HTMLButtonElement {
@@ -215,11 +277,8 @@ export class FigurePinManager {
 		};
 		const onDown = (ev: MouseEvent) => {
 			if (ev.button !== 0 || (ev.target as HTMLElement | null)?.closest?.('button')) return;
-			dragging = true;
-			startX = ev.clientX;
-			startY = ev.clientY;
-			origLeft = state.left;
-			origTop = state.top;
+			dragging = true; startX = ev.clientX; startY = ev.clientY;
+			origLeft = state.left; origTop = state.top;
 			bringToFront();
 			win?.addEventListener?.('mousemove', onMove);
 			win?.addEventListener?.('mouseup', onUp);
@@ -238,17 +297,6 @@ export class FigurePinManager {
 }
 
 const defaultPinManager = new FigurePinManager();
-
-function parseAnnotationPageIndex(ann: any): number {
-	try {
-		const raw = ann?.annotationPosition;
-		const pos = typeof raw === 'string' ? JSON.parse(raw) : raw;
-		const idx = Number(pos?.pageIndex);
-		if (Number.isFinite(idx) && idx >= 0) return Math.floor(idx);
-	} catch { /* ignore */ }
-	const labelNum = Number(ann?.annotationPageLabel);
-	return Number.isFinite(labelNum) && labelNum > 0 ? Math.floor(labelNum) - 1 : 0;
-}
 
 export async function pinAnnotationAsFloatingCard(
 	doc: Document,
@@ -295,11 +343,8 @@ export async function pinAnnotationAsFloatingCard(
 	};
 	return Boolean(manager.pin(doc, {
 		id: annKey ? `zbf-pin-${annKey}` : undefined,
-		title,
-		color: String(ann.annotationColor || '#3b63f6'),
-		imageUrl: imageUrl || undefined,
-		quoteText: quoteText || undefined,
-		commentText: commentText || undefined,
+		title, color: String(ann.annotationColor || '#3b63f6'),
+		imageUrl: imageUrl || undefined, quoteText: quoteText || undefined, commentText: commentText || undefined,
 		onNavigate: attachmentID > 0 ? onNavigate : undefined,
 	}));
 }

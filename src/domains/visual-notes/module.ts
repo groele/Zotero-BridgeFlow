@@ -74,7 +74,7 @@ export class VisualNotesDomainModule implements DomainModule {
 			onMutated: (ids) => { clearGalleryCardCache(ids); this.statusRatingColumns.refreshColumns(ids); this.remarkColumn.refresh(); },
 		});
 		this.annotationTools = new ReaderAnnotationTools(kernel);
-		this.marginController = new ReaderMarginController(kernel, services.clipboard);
+		this.marginController = new ReaderMarginController(kernel, services.clipboard, services.csl);
 	}
 
 	setDataSource(source?: VisualNotesDataSource): void {
@@ -147,6 +147,7 @@ export class VisualNotesDomainModule implements DomainModule {
 		}));
 
 		this.disposables.add(this.kernel.bus.on('visual-notes:open-matrix', ({ win, title, itemIDs }) => { this.openMatrixModal(win, title, itemIDs); }));
+		this.disposables.add(this.kernel.bus.on('citation:snapshot-updated', () => { if (this.active && this.galleryBoard.hasOpenGallery()) this.galleryBoard.refreshWindows(); }));
 
 		this.disposables.add(
 			this.kernel.notifier.subscribe(['item', 'tab'], ({ event, type, ids }) => {
@@ -252,15 +253,35 @@ export class VisualNotesDomainModule implements DomainModule {
 
 	openCollectionHub(win: Window, initialTab?: 'annotations' | 'notes'): void {
 		if (!this.active || !win || !this.kernel.prefs.get('visualNotes.collectionHub.enable')) return;
+		const getWordBadges = () => this.kernel.ports.get('word-cite')?.getSnapshot()?.byItemID ?? null;
+		const getScopeContext = () => {
+			const snap = this.kernel.ports.get('word-cite')?.getSnapshot();
+			const groups = this.kernel.ports.get('workspace')?.getGroupSummaries() || [];
+			const selTabId = String((win as { Zotero_Tabs?: { selectedID?: string } }).Zotero_Tabs?.selectedID || '');
+			const reader = selTabId ? (globalThis as { Zotero?: { Reader?: { getByTabID?: (id: string) => { itemID?: number } | null } } }).Zotero?.Reader?.getByTabID?.(selTabId) : null;
+			const attId = Number(reader?.itemID || 0);
+			const att = attId > 0 ? (globalThis as { Zotero?: { Items?: { get?: (id: number) => { parentItemID?: number } | null } } }).Zotero?.Items?.get?.(attId) : null;
+			const activeItemId = Number(att?.parentItemID || attId || 0);
+			const activeGroup = (activeItemId > 0 ? groups.find((g) => g.itemIDs.includes(activeItemId)) : null) ?? groups[0] ?? null;
+			return { wordCitedIDs: snap?.citedItemIDs, wordDocName: snap?.activeDocumentName, activeGroup };
+		};
+		const wordPort = this.kernel.ports.get('word-cite');
 		openCollectionNotesHubModal({
-			win, openItem: id => openLibraryItem(id, win, this.kernel.ports.get('workspace')), prefs: this.kernel.prefs, bus: this.kernel.bus, clipboard: this.services.clipboard, dataSource: this.dataSource, initialTab,
+			win, openItem: id => openLibraryItem(id, win, this.kernel.ports.get('workspace')), prefs: this.kernel.prefs, bus: this.kernel.bus,
+			clipboard: this.services.clipboard, csl: this.services.csl, dataSource: this.dataSource, initialTab,
+			getScopeContext, getWordBadges,
+			onCiteWord: wordPort && wordPort.getSnapshot()?.activeSessionID ? (id) => { void wordPort.insertItems([id], win); } : undefined,
 			onRemarkMutated: () => { this.remarkColumn.refresh(); this.infoBriefNote.refresh(); this.galleryBoard.refreshWindows(); },
 		});
 	}
 
 	openMatrixModal(win: Window, title: string, itemIDs: readonly number[]): void {
 		if (!this.active || !this.kernel.prefs.get('workspace.enableAnnotationMatrix')) return;
-		openAnnotationMatrixModal({ win, title, itemIDs, openItem: id => openLibraryItem(id, win, this.kernel.ports.get('workspace')), prefs: this.kernel.prefs, bus: this.kernel.bus, clipboard: this.services.clipboard });
+		const wordBadges = this.kernel.ports.get('word-cite')?.getSnapshot()?.byItemID ?? null;
+		openAnnotationMatrixModal({
+			win, title, itemIDs, openItem: id => openLibraryItem(id, win, this.kernel.ports.get('workspace')),
+			prefs: this.kernel.prefs, bus: this.kernel.bus, clipboard: this.services.clipboard, csl: this.services.csl, wordBadges,
+		});
 	}
 
 	openCurrentMatrix(win: Window): void {

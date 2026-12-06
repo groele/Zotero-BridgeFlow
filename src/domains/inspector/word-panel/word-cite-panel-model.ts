@@ -197,6 +197,11 @@ export interface WordCiteViewModel {
 	refreshTitle: string;
 	groupButtonText: string;
 	groupButtonTitle: string;
+	uncitedGroupItemIDs: readonly number[];
+	uncitedGroupButtonText: string;
+	uncitedGroupButtonTitle: string;
+	showGroupMatrixButton: boolean;
+	groupMatrixTitle: string;
 	showCollectionButton: boolean;
 	colButtonText: string;
 	colButtonTitle: string;
@@ -239,7 +244,12 @@ export function assembleWordCiteViewModel(params: {
 	const matchedGroup = getPref('inspector.wordCite.showGroupSynergy') && idSet.size > 0
 		? groups.find((g) => g.itemIDs.length >= 2 && g.itemIDs.some((id) => idSet.has(id))) ?? null
 		: null;
-	const uncitedInGroup = matchedGroup && hasSession ? matchedGroup.itemIDs.filter((id) => !snap!.byItemID.has(id)).length : 0;
+	const uncitedGroupItemIDs = matchedGroup && hasSession
+		? matchedGroup.itemIDs.filter((id) => !snap!.byItemID.has(id))
+		: [];
+	const uncitedInGroup = uncitedGroupItemIDs.length;
+	const showUncitedOnly = Boolean(matchedGroup && hasSession && uncitedInGroup > 0 && uncitedInGroup < matchedGroup.itemIDs.length);
+	const showGroupMatrix = Boolean(matchedGroup && getPref('modules.visualNotes.enable') && getPref('workspace.enableAnnotationMatrix'));
 	const showSummaryCounts = Boolean(getPref('inspector.wordCite.showSummaryCounts'));
 	const summary = showSummaryCounts ? buildWordCiteSectionSummary(zh, snap, itemIDs) : '';
 	const tagLabel = String(getPref('wordCite.citationTags.text') || '/Citations').trim() || '/Citations';
@@ -296,6 +306,11 @@ export function assembleWordCiteViewModel(params: {
 		refreshTitle: zh ? '刷新当前 Word 文档引文与编号' : 'Refresh Word document & sync ordinals',
 		groupButtonText: matchedGroup ? (zh ? `↗ 引用所在分组「${matchedGroup.groupName}」(${matchedGroup.itemIDs.length})` : `↗ Cite Group "${matchedGroup.groupName}" (${matchedGroup.itemIDs.length})`) : '',
 		groupButtonTitle: matchedGroup ? (zh ? `将工作区分组「${matchedGroup.groupName}」中的 ${matchedGroup.itemIDs.length} 篇文献合并插入 Word${hasSession ? `（其中 ${uncitedInGroup} 篇尚未引用）` : ''}` : `Insert all ${matchedGroup.itemIDs.length} papers from "${matchedGroup.groupName}"${hasSession ? ` (${uncitedInGroup} uncited)` : ''}`) : '',
+		uncitedGroupItemIDs,
+		uncitedGroupButtonText: showUncitedOnly ? (zh ? `仅补插未引 (${uncitedInGroup})` : `Uncited (${uncitedInGroup})`) : '',
+		uncitedGroupButtonTitle: showUncitedOnly ? (zh ? `仅将本组尚未在当前 Word 文档引用的 ${uncitedInGroup} 篇文献插入光标处` : `Insert only the ${uncitedInGroup} uncited paper(s) from this group`) : '',
+		showGroupMatrixButton: showGroupMatrix,
+		groupMatrixTitle: matchedGroup ? (zh ? `打开分组「${matchedGroup.groupName}」的批注对比矩阵` : `Open annotation matrix for "${matchedGroup.groupName}"`) : '',
 		showCollectionButton: Boolean(getPref('inspector.wordCite.showCollectionLink') && hasSession && getPref('wordCite.collections.enable')),
 		colButtonText: zh ? `文集 ${tagLabel}` : `Cited ${tagLabel}`,
 		colButtonTitle: zh ? '在左侧目录树定位当前文档的已引用文献合集' : 'Reveal temporary Word collection in library tree',

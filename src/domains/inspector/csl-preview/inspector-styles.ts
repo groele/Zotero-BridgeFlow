@@ -264,6 +264,10 @@ collapsible-section:has(> .zotero-viewflow-lookup-body) {
 .viewflow-lookup-card .viewflow-lookup-actions { color: var(--fill-primary, light-dark(#222, #eee)); }
 .viewflow-lookup-status ul { display: grid; gap: 4px; padding: 0; list-style: none; }
 .viewflow-lookup-status li button { width: 100%; text-align: start; white-space: normal; }
+.zotero-preview-stylebar { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--material-border, light-dark(#e5e7eb, #374151)); }
+.zotero-preview-style-select { flex: 1 1 auto; min-width: 0; height: 24px; padding: 0 6px; border-radius: 5px; border: 1px solid var(--material-border, light-dark(#d1d5db, #4b5563)); background: var(--material-background, transparent); color: inherit; font-size: 11.5px; }
+.zotero-preview-step-btn { appearance: none; flex: none; height: 24px; padding: 0 6px; border-radius: 5px; border: 1px solid var(--material-border, light-dark(#d1d5db, #4b5563)); background: transparent; color: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.zotero-preview-step-btn:hover { background: light-dark(rgba(37,99,235,0.08), rgba(96,165,250,0.16)); border-color: #3b82f6; }
 `;
 
 export function ensureViewFlowStyles(doc: Document | null): void {

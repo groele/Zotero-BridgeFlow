@@ -84,6 +84,7 @@ export interface ReaderNeighborsPayload {
 	readonly activeTabID: string;
 	readonly left?: ReaderNeighborRef;
 	readonly right?: ReaderNeighborRef;
+	readonly openReaders?: readonly ReaderNeighborRef[];
 }
 
 export interface SpotlightItemResult {
@@ -92,7 +93,12 @@ export interface SpotlightItemResult {
 	readonly title: string;
 	readonly subtitle?: string;
 	readonly badge?: string;
+	readonly itemID?: number;
 	readonly action: () => void | Promise<void>;
+	readonly secondaryActions?: {
+		readonly citeWord?: () => void | Promise<void>;
+		readonly copyCitation?: () => void | Promise<void>;
+	};
 }
 
 export interface SpotlightProvider {

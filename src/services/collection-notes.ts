@@ -2,7 +2,13 @@ import { getHostTabs } from './host/index.ts';
 import { filterCollectedAnnotations, matchesAnnotationQuery } from './annotation-matrix.ts';
 import { collectItemAnnotations, extractFourDigitYear, parseColorSemantics, type CollectedAnnotation } from './annotation-utils.ts';
 
-export type HubScopeMode = 'collection' | 'selected' | 'tabs';
+export type HubScopeMode = 'collection' | 'selected' | 'tabs' | 'word' | 'group';
+
+export interface HubScopeContext {
+	readonly wordCitedIDs?: readonly number[];
+	readonly wordDocName?: string;
+	readonly activeGroup?: { readonly groupName: string; readonly itemIDs: readonly number[] } | null;
+}
 
 export interface ChildNoteSummary {
 	readonly noteID: number;
@@ -69,7 +75,7 @@ function resolveRegularParent(raw: any): any {
 	return raw;
 }
 
-export function resolveHubScopeItems(win: Window, mode: HubScopeMode, zh = true): {
+export function resolveHubScopeItems(win: Window, mode: HubScopeMode, zh = true, ctx?: HubScopeContext): {
 	scopeTitle: string;
 	items: any[];
 	libraryID?: number;
@@ -102,6 +108,26 @@ export function resolveHubScopeItems(win: Window, mode: HubScopeMode, zh = true)
 	if (mode === 'selected') {
 		for (const it of pane?.getSelectedItems?.() || []) push(it);
 		return { scopeTitle: zh ? '当前选中文献' : 'Selected Items', items, libraryID: items[0]?.libraryID || libraryID };
+	}
+
+	if (mode === 'word') {
+		const hostItems = (globalThis as { Zotero?: { Items?: { get?: (id: number) => unknown } } }).Zotero?.Items;
+		for (const id of ctx?.wordCitedIDs || []) {
+			if (id > 0) push(hostItems?.get?.(id));
+		}
+		const docTitle = ctx?.wordDocName?.trim();
+		const scopeTitle = docTitle ? (zh ? `Word 已引 · ${docTitle}` : `Cited in Word · ${docTitle}`) : (zh ? 'Word 已引文献' : 'Word Citations');
+		return { scopeTitle, items, libraryID: items[0]?.libraryID || libraryID };
+	}
+
+	if (mode === 'group') {
+		const hostItems = (globalThis as { Zotero?: { Items?: { get?: (id: number) => unknown } } }).Zotero?.Items;
+		for (const id of ctx?.activeGroup?.itemIDs || []) {
+			if (id > 0) push(hostItems?.get?.(id));
+		}
+		const gName = ctx?.activeGroup?.groupName?.trim();
+		const scopeTitle = gName ? (zh ? `分组 · ${gName}` : `Group · ${gName}`) : (zh ? '当前标签组' : 'Active Group');
+		return { scopeTitle, items, libraryID: items[0]?.libraryID || libraryID };
 	}
 
 	if (mode === 'tabs') {
@@ -278,12 +304,8 @@ export function renderCollectionHubMarkdown(
 		if (!entry.briefNote && !entry.childNotes.length && !anns.length) continue;
 		lines.push(`## ${entry.title}${entry.creatorYear ? ` (${entry.creatorYear})` : ''}`);
 		if (entry.briefNote) lines.push(`- **简记**：${entry.briefNote}`);
-		for (const cn of entry.childNotes) {
-			lines.push(`- **子笔记**${cn.dateModified ? ` [${cn.dateModified}]` : ''}：${cn.snippet}`);
-		}
-		for (const ann of anns) {
-			lines.push(`- **[${ann.colorLabel}]** ${formatHubAnnotationBody(ann, preferCommentOverQuote)}`);
-		}
+		for (const cn of entry.childNotes) lines.push(`- **子笔记**${cn.dateModified ? ` [${cn.dateModified}]` : ''}：${cn.snippet}`);
+		for (const ann of anns) lines.push(`- **[${ann.colorLabel}]** ${formatHubAnnotationBody(ann, preferCommentOverQuote)}`);
 		lines.push('');
 	}
 	return lines.join('\n').trim();
@@ -294,12 +316,8 @@ function escHtml(s: string): string {
 }
 
 export async function saveCollectionHubAsZoteroNote(options: {
-	heading: string;
-	notes: readonly ItemNotesAggregate[];
-	annotations: readonly CollectedAnnotation[];
-	preferCommentOverQuote?: boolean;
-	libraryID?: number;
-	collectionID?: number;
+	heading: string; notes: readonly ItemNotesAggregate[]; annotations: readonly CollectedAnnotation[];
+	preferCommentOverQuote?: boolean; libraryID?: number; collectionID?: number;
 }): Promise<number | null> {
 	const ZoteroObj = (globalThis as any).Zotero;
 	const ItemCtor = ZoteroObj?.Item;
@@ -311,12 +329,8 @@ export async function saveCollectionHubAsZoteroNote(options: {
 		if (!entry.briefNote && !entry.childNotes.length && !anns.length) continue;
 		sections.push(`<h3>${escHtml(entry.title)}${entry.creatorYear ? ` <small>(${escHtml(entry.creatorYear)})</small>` : ''}</h3><ul>`);
 		if (entry.briefNote) sections.push(`<li><strong>简记：</strong>${escHtml(entry.briefNote)}</li>`);
-		for (const cn of entry.childNotes) {
-			sections.push(`<li><strong>子笔记：</strong>${escHtml(cn.snippet)}</li>`);
-		}
-		for (const ann of anns) {
-			sections.push(`<li><strong>[${escHtml(ann.colorLabel)}]</strong> ${escHtml(formatHubAnnotationBody(ann, Boolean(options.preferCommentOverQuote)))}</li>`);
-		}
+		for (const cn of entry.childNotes) sections.push(`<li><strong>子笔记：</strong>${escHtml(cn.snippet)}</li>`);
+		for (const ann of anns) sections.push(`<li><strong>[${escHtml(ann.colorLabel)}]</strong> ${escHtml(formatHubAnnotationBody(ann, Boolean(options.preferCommentOverQuote)))}</li>`);
 		sections.push('</ul>');
 	}
 	try {
@@ -328,15 +342,11 @@ export async function saveCollectionHubAsZoteroNote(options: {
 		note.setNote(sections.join(''));
 		if (options.collectionID && typeof note.addToCollection === 'function') {
 			const col = ZoteroObj?.Collections?.get?.(options.collectionID);
-			if (!col || Number(col.libraryID || targetLibID) === targetLibID) {
-				note.addToCollection(options.collectionID);
-			}
+			if (!col || Number(col.libraryID || targetLibID) === targetLibID) note.addToCollection(options.collectionID);
 		}
 		const id = await note.saveTx?.();
 		return Number(id || note.id || 0) || null;
-	} catch {
-		return null;
-	}
+	} catch { return null; }
 }
 
 export { matchesAnnotationQuery };

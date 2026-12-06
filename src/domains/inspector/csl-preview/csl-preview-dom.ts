@@ -24,6 +24,7 @@ export interface PreviewPaneState {
 	payload: Partial<Record<'bibliography' | 'citation', PreviewBlockContent>> | null;
 	copyFeedback: Map<HTMLElement, ReturnType<typeof setTimeout>[]>;
 	feedbackTimers: Set<ReturnType<typeof setTimeout>>;
+	styleBar?: HTMLElement | null;
 	setEnabled?: (enabled: boolean) => void;
 }
 
@@ -50,7 +51,10 @@ export function setPreviewBodyHtml(st: PreviewPaneState, html: string): void {
 	if (!Parser) { st.body.textContent = html.replace(/<[^>]*>/g, ''); return; }
 	const parsed = new Parser().parseFromString(html, 'text/html');
 	if (!parsed?.body) return;
-	st.body.replaceChildren(...(Array.from(parsed.body.childNodes) as Node[]).map((n) => st.doc.importNode(n, true)));
+	const nodes: Node[] = [];
+	if (st.styleBar) nodes.push(st.styleBar);
+	for (const n of Array.from(parsed.body.childNodes)) nodes.push(st.doc.importNode(n, true));
+	st.body.replaceChildren(...nodes);
 }
 
 export function renderPreviewMessage(

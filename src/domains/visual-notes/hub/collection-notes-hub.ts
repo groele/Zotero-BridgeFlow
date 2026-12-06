@@ -3,12 +3,19 @@ import { openHubPage } from './hub-page.ts';
 import type { TypedEventBus } from '../../../kernel/event-bus.ts';
 import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
 import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
-import type { HubScopeMode } from '../../../services/collection-notes.ts';
+import type { CitationBadgeInfo } from '../../../kernel/types.ts';
+import type { CslFormattingEngine } from '../../../services/csl-engine.ts';
+import type { HubScopeContext, HubScopeMode } from '../../../services/collection-notes.ts';
 import { getAnnotationLinkIndex } from '../../../services/annotations/annotation-link-index.ts';
 import { summarizeAnnotationEvidence } from '../../../services/annotations/evidence-chain-summary.ts';
 import { createHubScopeMemo } from './hub-cache.ts';
 import { ensureMatrixStyles, extractQueryTerms } from './annotation-matrix-ui.ts';
 import { mountCollectionHubFooterActions } from './collection-notes-actions.ts';
+import {
+	matchesEvidenceRelation,
+	renderHubRelationFilterBar,
+	type HubRelationFilter,
+} from './collection-notes-inline.ts';
 import {
 	ensureCollectionHubStyles,
 	hubEl,
@@ -24,7 +31,11 @@ interface HubOptions {
 	bus?: TypedEventBus;
 	openItem: (id: number) => Promise<boolean>;
 	clipboard?: UnifiedClipboardService;
+	csl?: CslFormattingEngine;
 	dataSource?: VisualNotesDataSource;
+	getScopeContext?: () => HubScopeContext | undefined;
+	getWordBadges?: () => ReadonlyMap<number, CitationBadgeInfo> | null;
+	onCiteWord?: (itemID: number) => void;
 	initialTab?: 'annotations' | 'notes';
 	initialScope?: HubScopeMode;
 	onRemarkMutated?: () => void;
@@ -50,6 +61,7 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 	let ignoreFigTable = Boolean(options.prefs.get('visualNotes.collectionHub.ignoreFigureTable'));
 	let preferComment = Boolean(options.prefs.get('visualNotes.collectionHub.preferCommentOverQuote'));
 	let linkedOnly = false;
+	let activeRelation: HubRelationFilter = '';
 
 	const backdrop = hubEl(doc, 'div');
 	backdrop.id = 'zbf-notebook-backdrop';
@@ -76,10 +88,13 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 
 	const scopeSeg = hubEl(doc, 'div');
 	scopeSeg.className = 'zbf-notebook-seg';
+	const initialCtx = options.getScopeContext?.();
 	const scopeDefs: Array<[HubScopeMode, string]> = [
 		['collection', zh ? '当前分类/视图' : 'Current View'],
 		['selected', zh ? '已选文献' : 'Selected'],
 		['tabs', zh ? '已开标签' : 'Open Tabs'],
+		...(initialCtx?.activeGroup?.itemIDs.length ? [['group', zh ? '当前分组' : 'Active Group'] as [HubScopeMode, string]] : []),
+		...(initialCtx?.wordCitedIDs?.length ? [['word', zh ? 'Word 已引' : 'Word Cited'] as [HubScopeMode, string]] : []),
 	];
 	const scopeBtns = new Map<HubScopeMode, HTMLButtonElement>();
 	for (const [mode, label] of scopeDefs) {
@@ -191,6 +206,7 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 		zh,
 		getColorJson: () => options.prefs.get('inspector.annotations.colorLabels'),
 		getBriefNote: (it) => readItemRemarkWithFallback(it, options.dataSource),
+		getScopeContext: options.getScopeContext,
 	});
 	let latestScope = scopeMemo.compute(activeScope, '', '', ignoreFigTable).scope;
 	const computeCurrent = () => {
@@ -203,7 +219,7 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 		const { annData, notesData } = computeCurrent();
 		const linkIndex = getAnnotationLinkIndex();
 		const visibleAnnotations = linkedOnly
-			? annData.annotations.filter((ann) => summarizeAnnotationEvidence(ann.comment, ann.annotationKey, linkIndex).hasLinks)
+			? annData.annotations.filter((ann) => matchesEvidenceRelation(summarizeAnnotationEvidence(ann.comment, ann.annotationKey, linkIndex), activeRelation))
 			: annData.annotations;
 		btnTabAnn.setAttribute('data-active', String(activeTab === 'annotations'));
 		btnTabNotes.setAttribute('data-active', String(activeTab === 'notes'));
@@ -242,6 +258,12 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 			for (const [colLbl, cnt] of annData.colorCounts) {
 				makeChip(colLbl, colLbl, cnt, annData.colorHexByLabel.get(colLbl));
 			}
+			if (linkedOnly) {
+				renderHubRelationFilterBar({
+					doc, container: chipsBar, activeRelation, zh,
+					onSelect: (rel) => { activeRelation = rel; renderAll(); },
+				});
+			}
 		}
 
 		scroll.textContent = '';
@@ -259,7 +281,10 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 			renderHubAnnotationsList({
 				doc, scroll, selection, annotations: visibleAnnotations, colorHexByLabel: annData.colorHexByLabel,
 				preferComment, enableAnnotationLinks: Boolean(options.prefs.get('visualNotes.annotationLinks.enable')),
-				linkIndex, terms, zh, clipboard: options.clipboard, onStatus, onOpenItem,
+				linkIndex, terms, zh, csl: options.csl, clipboard: options.clipboard,
+				wordBadges: options.getWordBadges?.(), onCiteWord: options.onCiteWord,
+				onAnnotationMutated: () => { scopeMemo.invalidate(); renderAll(); },
+				onStatus, onOpenItem,
 			});
 		} else {
 			statusEl.textContent = zh
@@ -278,7 +303,7 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 	foot.className = 'zbf-notebook-foot';
 	const actions = mountCollectionHubFooterActions({
 		doc, win: options.win, container, prefs: options.prefs, bus: options.bus, openItem: options.openItem,
-		clipboard: options.clipboard, statusEl, zh,
+		clipboard: options.clipboard, csl: options.csl, getWordBadges: options.getWordBadges, statusEl, zh,
 		getPreferComment: () => preferComment,
 		computeCurrent,
 	});

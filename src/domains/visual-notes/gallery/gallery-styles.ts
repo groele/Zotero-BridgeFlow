@@ -118,6 +118,13 @@ export const GALLERY_BOARD_CSS = `
 .zbf-gal-more { margin: 14px auto 4px; padding: 6px 18px; border-radius: 8px; border: 1px solid light-dark(rgba(15,23,42,0.12), rgba(148,163,184,0.24)); background: light-dark(#ffffff, #1e293b); color: inherit; font: 500 12px/1.2 system-ui; cursor: pointer; display: block; transition: background-color 0.16s, border-color 0.16s, transform 0.12s, box-shadow 0.16s; }
 .zbf-gal-more:hover { background: light-dark(#f8fafc, #334155); border-color: light-dark(rgba(79,70,229,0.35), rgba(129,140,248,0.4)); box-shadow: 0 2px 8px rgba(15,23,42,0.06); }
 .zbf-gal-more:active { transform: scale(0.97); }
+.zbf-gal-word-badge { position: absolute; top: 6px; left: 6px; z-index: 2; padding: 1.5px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 700; background: light-dark(rgba(37,99,235,0.92), rgba(59,130,246,0.92)); color: #ffffff; box-shadow: 0 2px 6px rgba(37,99,235,0.28); pointer-events: none; }
+.zbf-gal-sel-bar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 30; display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; background: light-dark(rgba(15,23,42,0.92), rgba(30,41,59,0.96)); color: #f8fafc; box-shadow: 0 10px 28px rgba(15,23,42,0.28); backdrop-filter: blur(10px); }
+.zbf-gal-sel-count { font-size: 12px; font-weight: 600; padding-inline-end: 4px; }
+.zbf-gal-sel-btn { appearance: none; border: 1px solid rgba(255,255,255,0.18); border-radius: 999px; padding: 3px 10px; background: rgba(255,255,255,0.09); color: #f8fafc; font-size: 11.5px; font-weight: 500; cursor: pointer; }
+.zbf-gal-sel-btn:hover { background: rgba(255,255,255,0.2); }
+.zbf-gal-sel-btn.primary { background: #2563eb; border-color: #2563eb; color: #ffffff; font-weight: 600; }
+.zbf-gal-sel-btn.primary:hover { background: #1d4ed8; }
 
 @media (prefers-reduced-motion: reduce) {
   #zotero-items-pane[data-zbf-gallery] > #zbf-gallery-panel, .zbf-gal-grid, .zbf-gal-board, .zbf-gal-cover-img, .zbf-gal-empty { animation: none !important; }

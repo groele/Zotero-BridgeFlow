@@ -18,11 +18,13 @@ export function computeReaderNeighbors(win: Window, tracked: readonly TrackedTab
 	}
 	const readers = tracked.filter((t) => !t.virtual && t.tabID && t.itemID > 0 && t.type.startsWith('reader'));
 	const idx = readers.findIndex((t) => t.tabID === activeTabID);
-	if (idx < 0) return { activeTabID };
+	const openReaders = readers.map(toNeighborRef);
+	if (idx < 0) return { activeTabID, openReaders };
 	return {
 		activeTabID,
 		left: idx > 0 ? toNeighborRef(readers[idx - 1]) : undefined,
 		right: idx + 1 < readers.length ? toNeighborRef(readers[idx + 1]) : undefined,
+		openReaders,
 	};
 }
 
@@ -31,6 +33,7 @@ export function neighborFingerprint(payload: ReaderNeighborsPayload): string {
 		payload.activeTabID,
 		payload.left ? `${payload.left.tabID}:${payload.left.itemID}` : '',
 		payload.right ? `${payload.right.tabID}:${payload.right.itemID}` : '',
+		(payload.openReaders || []).map((r) => `${r.tabID}:${r.itemID}`).join(','),
 	].join('|');
 }
 

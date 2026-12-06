@@ -12,6 +12,12 @@ export const MINIMAP_CSS = `
 .zbf-minimap-rail[hidden] { display: none !important; }
 .zbf-minimap-heat-layer { position: absolute; inset: 1px; border-radius: 4px; overflow: hidden; pointer-events: none; }
 .zbf-minimap-heat { position: absolute; left: 0; right: 0; background: light-dark(#06b6d4, #22d3ee); pointer-events: none; }
+.zbf-minimap-viewport {
+  position: absolute; left: -2px; right: -2px; border-radius: 4px; pointer-events: none; z-index: 2;
+  background: light-dark(rgba(37,99,235,0.14), rgba(96,165,250,0.2));
+  border: 1px solid light-dark(rgba(37,99,235,0.45), rgba(147,197,253,0.52));
+  box-sizing: border-box; transition: top 0.08s linear, height 0.12s ease;
+}
 .zbf-minimap-tick {
   position: absolute; left: -1px; right: -1px; height: 4px; min-height: 4px; margin-top: -2px;
   border: 0; padding: 0; border-radius: 2px; cursor: pointer; opacity: 0.92;

@@ -262,4 +262,5 @@ ${SIDEBAR_CSS}
 .zbf-hc-heatbar { display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px; margin-top: 6px; padding: 2px; height: 6px; border-radius: 5px; background: var(--zbf-surface); border: 1px solid var(--zbf-border); }
 .zbf-hc-heatcell { display: block; border-radius: 2px; background: var(--zbf-muted); }
 .zbf-hc-heatcell[data-active="true"] { background: var(--zbf-heat-accent, var(--zbf-accent)); }
+.zbf-spot-mark { padding: 0 2px; border-radius: 3px; background: light-dark(#fef08a, rgba(250, 204, 21, 0.34)); color: inherit; font-weight: 600; }
 `;

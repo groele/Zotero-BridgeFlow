@@ -14,7 +14,7 @@ export { clearGalleryCardCache };
 
 export type GalleryMode = 'gallery' | 'board';
 export type GalleryContentTab = 'items' | 'notes' | 'annotations';
-export type GalleryGroupBy = 'readState' | 'status' | 'rating' | 'year' | 'publication' | 'itemType';
+export type GalleryGroupBy = 'readState' | 'status' | 'rating' | 'wordCited' | 'year' | 'publication' | 'itemType';
 export type GallerySortField = 'dateModified' | 'year' | 'rating' | 'readTime' | 'title';
 
 export interface GalleryCardModel {
@@ -36,6 +36,7 @@ export interface GalleryCardModel {
 	readonly readSeconds: number;
 	readonly readRatio: number;
 	readonly readText: string;
+	readonly wordOrdinal?: number;
 	readonly searchLower?: string;
 }
 
@@ -65,6 +66,7 @@ type GalleryDependencies = {
 	ratingStorage: RatingStorageLocation;
 	getBriefNote: (item: any) => string;
 	getReadProgress: (item: any) => TabReadingProgress | undefined;
+	getWordOrdinal?: (itemID: number) => number | undefined;
 };
 
 class GalleryCard implements GalleryCardModel {
@@ -108,6 +110,7 @@ class GalleryCard implements GalleryCardModel {
 		return p?.totalPages && p.totalPages > 0 && p.lastPage ? Math.min(1, Math.max(0, p.lastPage / p.totalPages)) : 0;
 	}
 	get readText() { return formatReadingProgress(this.reading ?? undefined).text; }
+	get wordOrdinal() { return this.deps.getWordOrdinal?.(this.itemID); }
 	get searchLower() { return this.briefNote ? this.stat.baseSearchLower + ' ' + this.briefNote.toLowerCase() : this.stat.baseSearchLower; }
 }
 
@@ -196,6 +199,14 @@ export function buildKanbanColumns(
 			else unassigned.cards.push(c);
 		}
 		return [unassigned, ...map.values()];
+	}
+	if (groupBy === 'wordCited') {
+		const cited = cards.filter((c) => Number(c.wordOrdinal || 0) > 0).sort((a, b) => (a.wordOrdinal || 0) - (b.wordOrdinal || 0));
+		const uncited = cards.filter((c) => !(Number(c.wordOrdinal || 0) > 0));
+		return [
+			{ key: 'word-cited', title: zh ? 'Word 已引' : 'Cited in Word', color: '#2563eb', pillBg: '#dbeafe', pillFg: '#1d4ed8', surfaceTint: 'rgba(37,99,235,0.05)', droppable: false, cards: cited },
+			{ key: 'word-uncited', title: zh ? '尚未引用' : 'Uncited', color: '#94a3b8', pillBg: '#f1f5f9', pillFg: '#475569', surfaceTint: 'rgba(100,116,139,0.04)', droppable: false, cards: uncited },
+		];
 	}
 	if (groupBy === 'rating') {
 		const cols: KanbanColumnModel[] = [];

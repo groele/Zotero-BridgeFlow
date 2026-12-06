@@ -136,6 +136,7 @@ test('WorkspaceTabContextMenu uses native XUL menupopup via mainPopupSet and cle
 	popupSet = makeMockElement('popupset', doc);
 	doc.documentElement = makeMockElement('window', doc);
 	const win = {
+		Zotero: { locale: 'zh-CN' },
 		document: doc,
 		innerWidth: 1280,
 		innerHeight: 800,
@@ -217,6 +218,7 @@ test('WorkspaceTabContextMenu falls back to HTML popup when mainPopupSet is abse
 	};
 	doc.documentElement = makeMockElement('div', doc);
 	const win = {
+		Zotero: { locale: 'zh-CN' },
 		document: doc,
 		innerWidth: 1280,
 		innerHeight: 800,
@@ -330,6 +332,7 @@ test('WorkspaceWindowUI binds native tab contextmenu in capture phase and skips 
 	const trackedTab = { key: '1:A', tabID: 'reader-a', itemID: 11, title: 'Paper A', shortTitle: 'Paper A', filename: 'a.pdf', virtual: false };
 	const tabs = { buildTrackedTabs: () => [trackedTab] };
 	const win = {
+		Zotero: { locale: 'zh-CN' },
 		document: doc,
 		AbortController: globalThis.AbortController,
 		addEventListener() {},

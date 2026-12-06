@@ -1,3 +1,4 @@
+import { tLocale } from '../../../kernel/locale.ts';
 import { createWorkspaceElement } from '../workspace-elements.ts';
 import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
 import type { CitationBadgeInfo } from '../../../kernel/types.ts';
@@ -123,7 +124,7 @@ export class WorkspaceVerticalSidebar {
 		const searchInput = createWorkspaceElement(this.doc, 'input') as HTMLInputElement;
 		searchInput.type = 'search';
 		searchInput.className = 'zbf-sb-search';
-		searchInput.placeholder = '筛选标题、作者、备注、分组...';
+		searchInput.placeholder = tLocale('筛选标题、作者、备注、分组...', 'Filter title, author, note, group...', this.doc);
 		searchInput.value = this.searchTerm;
 		searchInput.addEventListener('input', () => {
 			this.searchTerm = searchInput.value;
@@ -134,7 +135,12 @@ export class WorkspaceVerticalSidebar {
 
 		const views = createWorkspaceElement(this.doc, 'div');
 		views.className = 'zbf-sb-views';
-		for (const [mode, label] of [['groups', '分组'], ['collections', '集合'], ['status', '状态']] as const) {
+		const viewDefs: ReadonlyArray<readonly [SidebarViewMode, string]> = [
+			['groups', tLocale('分组', 'Groups', this.doc)],
+			['collections', tLocale('集合', 'Collections', this.doc)],
+			['status', tLocale('状态', 'Status', this.doc)],
+		];
+		for (const [mode, label] of viewDefs) {
 			const vBtn = createWorkspaceElement(this.doc, 'button');
 			vBtn.type = 'button';
 			vBtn.className = 'zbf-sb-view-btn';
@@ -175,14 +181,14 @@ export class WorkspaceVerticalSidebar {
 			this.renderList();
 		});
 
-		this.addHeaderBtn(actions, 'plus', '新建分组', () => {
-			openTextPromptModal(this.win, '新建分组', '输入分组名称...', '新分组', (val) => {
+		this.addHeaderBtn(actions, 'plus', tLocale('新建分组', 'New Group', this.doc), () => {
+			openTextPromptModal(this.win, tLocale('新建分组', 'New Group', this.doc), tLocale('输入分组名称...', 'Group name...', this.doc), tLocale('新分组', 'New Group', this.doc), (val) => {
 				if (!val.trim()) return;
 				this.store.createGroup(val);
 				this.onRefresh();
 			});
 		});
-		this.addHeaderBtn(actions, 'sidebar', '折叠 / 展开侧边栏', () => {
+		this.addHeaderBtn(actions, 'sidebar', tLocale('折叠 / 展开侧边栏', 'Toggle Sidebar', this.doc), () => {
 			this.prefs.set('workspace.verticalSidebarCollapsed', true);
 			this.onRefresh();
 		});

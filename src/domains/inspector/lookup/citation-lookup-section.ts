@@ -10,6 +10,9 @@ import type { CitationLookupEngine, LookupCandidate } from './citation-lookup-en
 import {
 	readSystemClipboardText, renderLookupCandidatesList, renderLookupItemCard,
 } from './citation-lookup-ui.ts';
+import {
+	appendNotFoundIdentifierActions, executeBatchLookup, splitBatchLookupLines,
+} from './citation-batch-lookup.ts';
 import { clearLookupResult, ensureViewFlowStyles, setLookupL10n } from '../csl-preview/inspector-styles.ts';
 
 function resolveActiveLibraryID(pane: any): number | undefined {
@@ -195,9 +198,19 @@ export class CitationLookupSectionController {
 			lookupController?.abort();
 			const controller = new (doc.defaultView?.AbortController ?? AbortController)();
 			lookupController = controller;
-			const isActive = () => current === request && libraryID === resolveActiveLibraryID(pane) && body.isConnected && input.value.trim() === textToSearch.trim();
-			if (!textToSearch.trim()) {
-				clearLookupResult(statusDiv);
+			const batchLines = splitBatchLookupLines(textToSearch);
+			const isActive = () => current === request && libraryID === resolveActiveLibraryID(pane) && body.isConnected && (batchLines.length > 0 || input.value.trim() === textToSearch.trim());
+			if (!textToSearch.trim()) { clearLookupResult(statusDiv); return; }
+			if (batchLines.length >= 2) {
+				const wordPort = this.kernel.prefs.get('modules.wordCite.enable') ? this.kernel.ports.get('word-cite') : undefined;
+				await executeBatchLookup({
+					lines: batchLines, doc, statusDiv, engine: this.engine, libraryID,
+					useHistory: this.kernel.prefs.get('inspector.lookup.historyEnable'),
+					signal: controller.signal, isActive,
+					onLocate: (id) => locateItemInZoteroLibrary(id, { win: doc.defaultView }),
+					onSelectAll: (ids) => { void Promise.resolve(pane?.selectItems?.(ids)).catch(() => {}); },
+					onCiteWord: wordPort ? (ids) => wordPort.insertItems(ids, doc.defaultView ?? undefined) : undefined,
+				});
 				return;
 			}
 			const cb = {
@@ -257,6 +270,7 @@ export class CitationLookupSectionController {
 					`未在当前文库中找到匹配项 (解析: ${journalLabel}, ${yearLabel})`,
 					{ journal: journalLabel, year: yearLabel },
 				);
+				appendNotFoundIdentifierActions({ doc, statusDiv, parsed: outcome.parsed, clipboard: this.services.clipboard });
 			} catch (error) {
 				this.kernel.logger.error('inspector:lookup', error);
 				if (isActive()) setLookupL10n(statusDiv, 'zbf-lookup-status-error', '查询失败，请重试或重新粘贴引文。');
@@ -265,12 +279,8 @@ export class CitationLookupSectionController {
 
 		const syncClear = () => { clearBtn.hidden = !input.value; };
 		const resetInput = () => {
-			cancelPaste();
-			request++;
-			lookupController?.abort();
-			input.value = '';
-			syncClear();
-			clearLookupResult(statusDiv);
+			cancelPaste(); request++; lookupController?.abort();
+			input.value = ''; syncClear(); clearLookupResult(statusDiv);
 		};
 		clearBtn.onclick = () => { resetInput(); input.focus(); };
 		input.oninput = () => {
@@ -281,13 +291,15 @@ export class CitationLookupSectionController {
 			if (!input.value.trim()) cancelPaste();
 		};
 		searchBtn.onclick = () => { void executeLookup(input.value); };
-		input.onpaste = () => {
+		input.onpaste = (ev: ClipboardEvent) => {
 			if (!this.kernel.prefs.get('inspector.lookup.autoSearchOnPaste')) return;
+			const rawClip = ev?.clipboardData?.getData?.('text/plain') || '';
 			cancelPaste();
 			pasteTimer = setTimeout(() => {
 				pasteTimer = undefined;
 				syncClear();
-				if (input.value.trim()) void executeLookup(input.value);
+				const query = splitBatchLookupLines(rawClip).length >= 2 ? rawClip : input.value;
+				if (query.trim()) void executeLookup(query);
 			}, 0);
 		};
 		input.onkeydown = (e: Event) => {

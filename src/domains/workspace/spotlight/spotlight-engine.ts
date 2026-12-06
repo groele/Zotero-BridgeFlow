@@ -6,6 +6,7 @@ import { getHostTabs } from '../../../services/host/index.ts';
 import { stripItemTitleMarkup } from '../../../services/item-resolution.ts';
 import type { WorkspaceStateStore } from '../store/state-store.ts';
 import type { WorkspaceTabController } from '../tabs/tab-controller.ts';
+import { filterOpenTabsByTagOrStatus, searchOpenTabAnnotations } from './spotlight-annotation-search.ts';
 
 export class WorkspaceSpotlightEngine {
 	private readonly providers = new Set<SpotlightProvider>();
@@ -52,6 +53,12 @@ export class WorkspaceSpotlightEngine {
 			return results.slice(0, maxRes);
 		}
 
+		if (term.startsWith('@')) {
+			return searchOpenTabAnnotations(term.slice(1), win, this.prefs, this.store, this.tabs, maxRes);
+		}
+		if (term.startsWith('#') && !/^#\d+$/.test(term)) {
+			return filterOpenTabsByTagOrStatus(term.slice(1), win, this.prefs, this.store, this.tabs, maxRes);
+		}
 		const tabList = term === '>tabs' || term === '>recent';
 		const needle = tabList ? '' : term;
 		const results: SpotlightItemResult[] = [];
@@ -63,6 +70,7 @@ export class WorkspaceSpotlightEngine {
 					category: 'tab',
 					title: stripItemTitleMarkup(rec.title) || rec.key,
 					badge: tLocale('已关闭', 'Closed', win.document),
+					itemID: rec.itemID || undefined,
 					action: () => { void this.tabs.openVirtualOrItem(win, rec.itemID, rec.groupId || undefined, false); },
 				});
 				if (results.length === limit) return results;
@@ -71,21 +79,42 @@ export class WorkspaceSpotlightEngine {
 		// Read titles already shown by the host. Projecting full workspace tabs also
 		// visits virtual members and fetches library metadata for each window.
 		const nativeTabs = getHostTabs(win);
-		const viewedAt = (tab: (typeof nativeTabs)[number]) => this.store.state.lastViewedAt?.[
+		const selectedTabID = String((win as unknown as { Zotero_Tabs?: { selectedID?: string } }).Zotero_Tabs?.selectedID || '');
+		const viewedMap = this.store.state.lastViewedAt;
+		const viewedAt = (tab: (typeof nativeTabs)[number]) => viewedMap?.[
 			tab.data?.itemID ? 'item:' + tab.data.itemID : 'tab:' + tab.id] || 0;
-		const source = tabList ? [...nativeTabs].sort((a, b) => viewedAt(b) - viewedAt(a)) : nativeTabs;
+		const hasViewedHistory = Boolean(viewedMap && Object.keys(viewedMap).length > 0);
+		const shouldMruSort = tabList || (!needle && hasViewedHistory && nativeTabs.length <= 200);
+		const source = shouldMruSort
+			? [...nativeTabs].sort((a, b) => {
+				if (!needle && a.id === selectedTabID && b.id !== selectedTabID) return 1;
+				if (!needle && b.id === selectedTabID && a.id !== selectedTabID) return -1;
+				return viewedAt(b) - viewedAt(a);
+			})
+			: nativeTabs;
+		const allowWord = Boolean(this.prefs.get('modules.wordCite.enable'));
 		for (const tab of source) {
 			if (tab.type === 'library') continue;
-			const key = tab.data?.itemID ? 'item:' + tab.data.itemID : 'tab:' + tab.id;
+			const attID = Number(tab.data?.itemID || 0);
+			const key = attID ? 'item:' + attID : 'tab:' + tab.id;
 			const title = stripItemTitleMarkup(tab.title || '') || key;
 			const remark = this.prefs.get('workspace.enableTabRemarks')
-				? (tab.data?.itemID ? this.store.getItemRemark(tab.data.itemID) : this.store.state.remarks?.[key] || '')
+				? (attID ? this.store.getItemRemark(attID) : this.store.state.remarks?.[key] || '')
 				: '';
 			const vm = needle ? this.store.state.virtualMembers?.[key] : undefined;
 			const hay = `${title} ${remark} ${vm?.creatorYear || ''} ${vm?.shortTitle || ''} ${vm?.collection || ''}`;
 			if (needle && !hay.toLowerCase().includes(needle)) continue;
-			results.push({ id: 'tab:' + key, category: 'tab', title, subtitle: remark || vm?.creatorYear || '',
-				action: () => { this.tabs.selectTab(win, tab.id); } });
+			const isCurrent = !needle && tab.id === selectedTabID;
+			results.push({
+				id: 'tab:' + key, category: 'tab', title, subtitle: remark || vm?.creatorYear || '',
+				badge: isCurrent ? tLocale('当前', 'Active', win.document) : undefined,
+				itemID: attID || undefined,
+				action: () => { this.tabs.selectTab(win, tab.id); },
+				secondaryActions: {
+					copyCitation: () => this.tabs.copyTabCitation(win, tab.id).then(() => undefined),
+					citeWord: allowWord && attID > 0 ? () => { this.tabs.citeItemsInWord(win, [attID]); } : undefined,
+				},
+			});
 			if (results.length === limit) return results;
 		}
 		if (!needle) return results;

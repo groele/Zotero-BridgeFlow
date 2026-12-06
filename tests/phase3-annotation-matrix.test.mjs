@@ -191,6 +191,7 @@ test('Phase 3: openAnnotationMatrixModal renders interactive matrix and dispatch
 		getAttachments: () => [301],
 	};
 	globalThis.Zotero = {
+		locale: 'zh-CN',
 		Items: { get: (id) => (id === 300 ? item : id === 301 ? att : null) },
 	};
 

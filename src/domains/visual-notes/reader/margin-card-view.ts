@@ -10,7 +10,6 @@ import type {
 } from '../../../services/annotations/margin-layout.ts';
 import {
 	buildZoteroAnnotationUri,
-	formatAnnotationLinkMarkdown,
 	parseZoteroUri,
 	tokenizeAnnotationComment,
 } from '../../../services/annotations/annotation-link-parser.ts';
@@ -26,6 +25,7 @@ import {
 	updateNativeAnnotation,
 	type ReaderPdfSurface,
 } from '../../../services/host/reader-margin-adapter.ts';
+import { buildMarginCardActionsBar } from './margin-card-actions.ts';
 import {
 	highlightLeaderForKey,
 	renderCommentSegmentsWithLinks,
@@ -34,7 +34,9 @@ import {
 	openMarginSlashPicker,
 	SLASH_PICKER_ID,
 	type MarginLinkCandidate,
+	type MarginLinkPickerSession,
 } from './margin-link-picker.ts';
+import { extractActiveWikiLinkQuery } from './margin-link-query.ts';
 
 export { SLASH_PICKER_ID };
 
@@ -52,6 +54,7 @@ export interface MarginCardViewContext {
 	readonly scheduleRender: () => void;
 	readonly onPinAnnotation?: (item: MarginAnnotationItem) => Promise<boolean> | boolean;
 	readonly onCopyAnnotationLink?: (md: string, label: string) => void;
+	readonly onCopyQuoteCitation?: (item: MarginAnnotationItem, markdownMode: boolean) => Promise<boolean> | boolean;
 }
 
 function shouldCleanDisplayText(kernel: PluginKernel): boolean {
@@ -79,7 +82,6 @@ export function buildMarginCardElement(
 	card.addEventListener('mouseenter', () => highlightLeaderForKey(layer, item.key));
 	card.addEventListener('mouseleave', () => highlightLeaderForKey(layer, null));
 
-	// Header
 	const head = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
 	head.className = 'zbf-mc-head';
 	const semBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
@@ -95,45 +97,19 @@ export function buildMarginCardElement(
 		void cycleAnnotationColor(ctx, item);
 	});
 
-	const zh = isZhLocale(doc);
-	const acts = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
-	acts.className = 'zbf-mc-actions';
-	acts.appendChild(
-		makeActionButton(
-			doc,
-			'🔗',
-			zh ? '复制批注互链（zotero://）' : 'Copy annotation link (zotero://)',
-			(btn) => {
-				const md = formatAnnotationLinkMarkdown({
-					itemKey: surface.attachmentKey,
-					annotationKey: item.key,
-					page: item.pageIndex + 1,
-					groupID: resolveGroupIdForLibrary(surface.libraryID),
-					label: `P.${item.pageLabel} ${item.colorLabel}`,
-				});
-				ctx.onCopyAnnotationLink?.(md, item.colorLabel);
-				flashButtonDone(btn, '🔗');
-			},
-		),
-	);
-	if (ctx.onPinAnnotation && kernel.prefs.get('visualNotes.figurePin.enable')) {
-		acts.appendChild(
-			makeActionButton(
-				doc,
-				'📌',
-				zh ? '钉住为悬浮对照窗（跨页常驻查看）' : 'Pin as floating reference card',
-				(btn) => {
-					void Promise.resolve(ctx.onPinAnnotation?.(item)).then((ok) => {
-						if (ok) flashButtonDone(btn, '📌');
-					});
-				},
-			),
-		);
-	}
+	const zh = isChineseLocale(doc);
+	const acts = buildMarginCardActionsBar({
+		doc,
+		kernel,
+		surface,
+		item,
+		onCopyAnnotationLink: ctx.onCopyAnnotationLink,
+		onCopyQuoteCitation: ctx.onCopyQuoteCitation,
+		onPinAnnotation: ctx.onPinAnnotation,
+	});
 	head.append(semBtn, acts);
 	card.appendChild(head);
 
-	// Body or inline editor
 	if (ctx.editingKey === item.key) {
 		card.appendChild(buildInlineEditor(ctx, item));
 	} else {
@@ -192,13 +168,12 @@ export function buildMarginCardElement(
 		card.appendChild(buildTagsRow(ctx, item));
 	}
 
-	// Backlinks footer
 	if (kernel.prefs.get('visualNotes.annotationLinks.enable')) {
 		const backlinks = getAnnotationLinkIndex().getBacklinks(item.key);
 		if (backlinks.length) {
 			const blBox = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
 			blBox.className = 'zbf-mc-backlinks';
-			blBox.textContent = isZhLocale(doc)
+			blBox.textContent = zh
 				? `↩ ${backlinks.length} 条反向引用`
 				: `↩ ${backlinks.length} backlink${backlinks.length === 1 ? '' : 's'}`;
 			for (const edge of backlinks.slice(0, 4)) {
@@ -222,10 +197,6 @@ export function buildMarginCardElement(
 		}
 	}
 	return card;
-}
-
-function isZhLocale(doc?: Document | null): boolean {
-	return isChineseLocale(doc);
 }
 
 function buildTagsRow(ctx: MarginCardViewContext, item: MarginAnnotationItem): HTMLElement {
@@ -256,8 +227,15 @@ function buildInlineEditor(ctx: MarginCardViewContext, item: MarginAnnotationIte
 	ta.className = 'zbf-mc-editor';
 	ta.value = item.comment;
 	let saveTimer: ReturnType<typeof setTimeout> | null = null;
+	let picker: MarginLinkPickerSession | null = null;
 	let cancelled = false;
 	let closed = false;
+
+	const closePicker = () => {
+		picker?.close();
+		picker = null;
+		doc.getElementById(SLASH_PICKER_ID)?.remove();
+	};
 
 	const commit = (closeAfter: boolean) => {
 		if (cancelled || closed) return;
@@ -266,10 +244,37 @@ function buildInlineEditor(ctx: MarginCardViewContext, item: MarginAnnotationIte
 		if (closeAfter) {
 			closed = true;
 			ctx.setEditingKey(null);
-			doc.getElementById(SLASH_PICKER_ID)?.remove();
+			closePicker();
 		}
 		void updateNativeAnnotation(item.id, { comment: nextVal }).then(() => {
 			if (closeAfter) ctx.scheduleRender();
+		});
+	};
+
+	const syncPicker = () => {
+		if (!ctx.kernel.prefs.get('visualNotes.annotationLinks.enable')) {
+			closePicker();
+			return;
+		}
+		const cursor = ta.selectionStart ?? ta.value.length;
+		const token = extractActiveWikiLinkQuery(ta.value, cursor);
+		if (!token) {
+			closePicker();
+			return;
+		}
+		if (picker) {
+			picker.update(token);
+			return;
+		}
+		picker = openMarginSlashPicker({
+			surface: ctx.surface,
+			ta,
+			source: item,
+			candidates: ctx.getLinkCandidates(),
+			token,
+			setEditingKey: ctx.setEditingKey,
+			scheduleRender: ctx.scheduleRender,
+			onLinkInserted: () => { picker = null; },
 		});
 	};
 
@@ -277,27 +282,22 @@ function buildInlineEditor(ctx: MarginCardViewContext, item: MarginAnnotationIte
 		if (cancelled || closed) return;
 		if (saveTimer !== null) clearTimeout(saveTimer);
 		saveTimer = setTimeout(() => commit(false), 700);
-		if (ta.value.endsWith('[[') && ctx.kernel.prefs.get('visualNotes.annotationLinks.enable')) {
-			openMarginSlashPicker({
-				surface: ctx.surface,
-				ta,
-				source: item,
-				candidates: ctx.getLinkCandidates(),
-				setEditingKey: ctx.setEditingKey,
-				scheduleRender: ctx.scheduleRender,
-			});
-		} else {
-			doc.getElementById(SLASH_PICKER_ID)?.remove();
-		}
+		syncPicker();
+	});
+	ta.addEventListener('keyup', (ev) => {
+		const ke = ev as KeyboardEvent;
+		if (ke.key === 'ArrowLeft' || ke.key === 'ArrowRight') syncPicker();
 	});
 	ta.addEventListener('keydown', (ev) => {
-		if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') { ev.preventDefault(); commit(true); }
-		else if (ev.key === 'Escape') {
-			ev.preventDefault();
+		const ke = ev as KeyboardEvent;
+		if (picker?.handleKeydown(ke)) return;
+		if ((ke.ctrlKey || ke.metaKey) && ke.key === 'Enter') { ke.preventDefault(); commit(true); }
+		else if (ke.key === 'Escape') {
+			ke.preventDefault();
 			cancelled = true;
 			if (saveTimer !== null) { clearTimeout(saveTimer); saveTimer = null; }
 			ctx.setEditingKey(null);
-			doc.getElementById(SLASH_PICKER_ID)?.remove();
+			closePicker();
 			ctx.scheduleRender();
 		}
 	});
@@ -322,29 +322,4 @@ async function cycleAnnotationColor(ctx: MarginCardViewContext, item: MarginAnno
 	const nextColor = palette[(idx + 1) % palette.length];
 	await updateNativeAnnotation(item.id, { color: nextColor });
 	ctx.scheduleRender();
-}
-
-function flashButtonDone(btn: HTMLButtonElement, restoreIcon: string): void {
-	btn.textContent = '✓';
-	btn.style.color = '#16a34a';
-	setTimeout(() => {
-		if (!btn.isConnected) return;
-		btn.textContent = restoreIcon;
-		btn.style.color = '';
-	}, 1200);
-}
-
-function makeActionButton(
-	doc: Document,
-	icon: string,
-	title: string,
-	onClick: (btn: HTMLButtonElement) => void,
-): HTMLButtonElement {
-	const btn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
-	btn.type = 'button';
-	btn.className = 'zbf-mc-act-btn';
-	btn.title = title;
-	btn.textContent = icon;
-	btn.addEventListener('click', (ev) => { ev.stopPropagation(); onClick(btn); });
-	return btn;
 }

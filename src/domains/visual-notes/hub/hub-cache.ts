@@ -5,6 +5,7 @@ import {
 	isFigureOrTableAnnotation,
 	matchesAnnotationQuery,
 	resolveHubScopeItems,
+	type HubScopeContext,
 	type HubScopeMode,
 	type ItemNotesAggregate,
 } from '../../../services/collection-notes.ts';
@@ -25,10 +26,11 @@ export function createHubScopeMemo(opts: {
 	zh: boolean;
 	getColorJson: () => string | null | undefined;
 	getBriefNote: (item: any) => string;
+	getScopeContext?: () => HubScopeContext | undefined;
 }) {
 	let cachedMode: HubScopeMode | null = null;
 	let cachedColorRaw = '';
-	let scopeRes = resolveHubScopeItems(opts.win, 'collection', opts.zh);
+	let scopeRes = resolveHubScopeItems(opts.win, 'collection', opts.zh, opts.getScopeContext?.());
 	let rawAnnotations: CollectedAnnotation[] = [];
 	let colorHexByLabel = new Map<string, string>();
 	let rawNoteRecords: Array<{ entry: ItemNotesAggregate; hay: string; metaHay: string }> = [];
@@ -40,7 +42,7 @@ export function createHubScopeMemo(opts: {
 		if (cachedMode === mode && cachedColorRaw === colorRaw) return;
 		cachedMode = mode;
 		cachedColorRaw = colorRaw;
-		scopeRes = resolveHubScopeItems(opts.win, mode, opts.zh);
+		scopeRes = resolveHubScopeItems(opts.win, mode, opts.zh, opts.getScopeContext?.());
 		const semantics = parseColorSemantics(colorRaw);
 		colorHexByLabel = new Map<string, string>();
 		for (const [hex, lbl] of Object.entries(semantics)) {

@@ -1,6 +1,9 @@
-import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
+import { isChineseLocale } from '../../../kernel/locale.ts';
 import type { TypedEventBus } from '../../../kernel/event-bus.ts';
+import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
+import type { CitationBadgeInfo } from '../../../kernel/types.ts';
 import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
+import type { CslFormattingEngine } from '../../../services/csl-engine.ts';
 import {
 	buildAnnotationMatrixFromCollected,
 	type AnnotationMatrix,
@@ -10,12 +13,16 @@ import { getAnnotationLinkIndex } from '../../../services/annotations/annotation
 import { summarizeAnnotationEvidence } from '../../../services/annotations/evidence-chain-summary.ts';
 import { mountAnnotationMatrixFooterActions } from './annotation-matrix-actions.ts';
 import {
+	appendMatrixWordBadge,
+	buildMatrixAnnotationBlock,
+	createMatrixWordFilterChip,
+	filterMatrixRowsByWordState,
+	type MatrixWordFilter,
+} from './annotation-matrix-cells.ts';
+import {
 	ensureMatrixStyles,
 	extractQueryTerms,
 	matrixEl as el,
-	renderHighlightedSnippet,
-	renderMatrixEvidenceFooter,
-	writeMatrixClipboard,
 } from './annotation-matrix-ui.ts';
 import { renderRichTitleNodes } from '../gallery/gallery-icons.ts';
 
@@ -29,14 +36,17 @@ export function openAnnotationMatrixModal(options: {
 	bus?: TypedEventBus;
 	openItem: (id: number) => Promise<boolean>;
 	clipboard?: UnifiedClipboardService;
+	csl?: CslFormattingEngine;
+	wordBadges?: ReadonlyMap<number, CitationBadgeInfo> | null;
 	mountRoot?: HTMLElement | null;
 }): void {
 	const doc = options.mountRoot?.ownerDocument || options.win.document;
 	if (!doc) return;
 	ensureMatrixStyles(doc);
 	closeByDocument.get(doc)?.();
+	const zh = isChineseLocale(doc);
 
-	const hostItems = (globalThis as any).Zotero?.Items;
+	const hostItems = (globalThis as { Zotero?: { Items?: { get?: (id: number) => any } } }).Zotero?.Items;
 	const items = [...new Set(options.itemIDs)]
 		.map((id) => hostItems?.get?.(id))
 		.filter((it) => it && !it.deleted);
@@ -70,7 +80,9 @@ export function openAnnotationMatrixModal(options: {
 	head.className = 'zbf-matrix-head';
 	const heading = el(doc, 'div');
 	heading.className = 'zbf-matrix-title';
-	heading.textContent = `文献对比矩阵 · ${options.title} (${items.length} 篇 / ${fullMatrix.totalAnnotations} 条标注)`;
+	heading.textContent = zh
+		? `文献对比矩阵 · ${options.title} (${items.length} 篇 / ${fullMatrix.totalAnnotations} 条标注)`
+		: `Comparison Matrix · ${options.title} (${items.length} items / ${fullMatrix.totalAnnotations} annotations)`;
 	const closeBtn = el(doc, 'button') as HTMLButtonElement;
 	closeBtn.type = 'button';
 	closeBtn.className = 'zbf-matrix-close';
@@ -84,17 +96,20 @@ export function openAnnotationMatrixModal(options: {
 	const queryInput = el(doc, 'input') as HTMLInputElement;
 	queryInput.type = 'text';
 	queryInput.className = 'zbf-matrix-input';
-	queryInput.placeholder = '筛选标注（支持 方法 && 对照 或 局限 || 不足）...';
+	queryInput.placeholder = zh
+		? '筛选标注（支持 方法 && 对照 或 局限 || 不足）...'
+		: 'Filter annotations (supports A && B or X || Y)...';
 	const clearBtn = el(doc, 'button') as HTMLButtonElement;
 	clearBtn.type = 'button';
 	clearBtn.className = 'zbf-matrix-clear';
 	clearBtn.textContent = '✕';
-	clearBtn.title = '清空筛选条件';
+	clearBtn.title = zh ? '清空筛选条件' : 'Clear filter';
 	searchWrap.append(queryInput, clearBtn);
 	controls.appendChild(searchWrap);
 
 	let activeColor = '';
 	let linkedOnly = false;
+	let wordFilter: MatrixWordFilter = 'all';
 	const chipButtons: HTMLButtonElement[] = [];
 	const addChip = (label: string, value: string, count: number) => {
 		const btn = el(doc, 'button') as HTMLButtonElement;
@@ -120,12 +135,15 @@ export function openAnnotationMatrixModal(options: {
 		chipButtons.push(btn);
 		controls.appendChild(btn);
 	};
-	addChip('全部维度', '', fullMatrix.totalAnnotations);
+	addChip(zh ? '全部维度' : 'All', '', fullMatrix.totalAnnotations);
 	for (const col of fullMatrix.columns) addChip(col, col, countsByCol.get(col) || 0);
+
 	const linkedChip = el(doc, 'button') as HTMLButtonElement;
 	linkedChip.type = 'button';
 	linkedChip.className = 'zbf-matrix-chip';
-	linkedChip.textContent = linkedAnnotations.length > 0 ? `🔗 仅看含互链 (${linkedAnnotations.length})` : '🔗 仅看含互链';
+	linkedChip.textContent = linkedAnnotations.length > 0
+		? (zh ? `🔗 仅看含互链 (${linkedAnnotations.length})` : `🔗 Linked (${linkedAnnotations.length})`)
+		: (zh ? '🔗 仅看含互链' : '🔗 Linked');
 	linkedChip.addEventListener('click', () => {
 		linkedOnly = !linkedOnly;
 		if (linkedOnly) linkedChip.setAttribute('data-active', 'true');
@@ -133,6 +151,11 @@ export function openAnnotationMatrixModal(options: {
 		renderTable();
 	});
 	controls.appendChild(linkedChip);
+
+	const wordBadges = options.wordBadges && options.wordBadges.size > 0 ? options.wordBadges : null;
+	if (wordBadges) {
+		controls.appendChild(createMatrixWordFilterChip({ doc, zh, onChange: (next) => { wordFilter = next; renderTable(); } }));
+	}
 
 	const scroll = el(doc, 'div');
 	scroll.className = 'zbf-matrix-scroll';
@@ -143,7 +166,9 @@ export function openAnnotationMatrixModal(options: {
 	let currentMatrix: AnnotationMatrix = fullMatrix;
 	const updateStatus = () => {
 		const visibleSelected = currentMatrix.rows.filter((r) => selectedIDs.has(r.itemID)).length;
-		statusEl.textContent = `当前显示 ${currentMatrix.rows.length} 篇 / ${currentMatrix.totalAnnotations} 条标注 · 已勾选 ${visibleSelected} 篇`;
+		statusEl.textContent = zh
+			? `当前显示 ${currentMatrix.rows.length} 篇 / ${currentMatrix.totalAnnotations} 条标注 · 已勾选 ${visibleSelected} 篇`
+			: `Showing ${currentMatrix.rows.length} items / ${currentMatrix.totalAnnotations} annotations · ${visibleSelected} selected`;
 	};
 
 	let filterTimer: ReturnType<typeof setTimeout> | null = null;
@@ -166,21 +191,20 @@ export function openAnnotationMatrixModal(options: {
 				query: queryInput.value,
 				colorLabel: activeColor,
 			});
-		currentMatrix = linkedOnly
-			? {
-				columns: rawMatrix.columns,
-				rows: rawMatrix.rows.filter((r) => rawMatrix.columns.some((c) => (r.cells[c] || []).length > 0)),
-				totalAnnotations: rawMatrix.totalAnnotations,
-			}
-			: rawMatrix;
+		let filteredRows = linkedOnly
+			? rawMatrix.rows.filter((r) => rawMatrix.columns.some((c) => (r.cells[c] || []).length > 0))
+			: rawMatrix.rows;
+		filteredRows = filterMatrixRowsByWordState(filteredRows, wordFilter, wordBadges);
+		const totalFiltered = filteredRows.reduce((sum, r) => sum + rawMatrix.columns.reduce((s, c) => s + (r.cells[c]?.length || 0), 0), 0);
+		currentMatrix = { columns: rawMatrix.columns, rows: filteredRows, totalAnnotations: totalFiltered };
 		scroll.textContent = '';
 		updateStatus();
 		if (!currentMatrix.rows.length || !currentMatrix.columns.length) {
 			const empty = el(doc, 'div');
 			empty.className = 'zbf-matrix-empty';
 			empty.textContent = items.length
-				? '当前筛选条件下没有匹配的标注，请尝试调整关键词或颜色维度。'
-				: '未检测到可对比的文献。请先在阅读器中打开文献，或在主文库选中多篇带标注的文献后重试。';
+				? (zh ? '当前筛选条件下没有匹配的标注，请尝试调整关键词或维度。' : 'No annotations match the current filters.')
+				: (zh ? '未检测到可对比的文献。请先在阅读器中打开文献或在主文库选中多篇文献后重试。' : 'No items to compare. Open or select papers first.');
 			scroll.appendChild(empty);
 			return;
 		}
@@ -201,7 +225,7 @@ export function openAnnotationMatrixModal(options: {
 		};
 		syncAllCheckbox();
 		allCb.style.marginRight = '6px';
-		allCb.title = '全选 / 取消当前列表文献';
+		allCb.title = zh ? '全选 / 取消当前列表文献' : 'Select or deselect visible items';
 		const rowCbs: HTMLInputElement[] = [];
 		allCb.addEventListener('change', () => {
 			allCb.indeterminate = false;
@@ -213,7 +237,7 @@ export function openAnnotationMatrixModal(options: {
 			updateStatus();
 		});
 		const headTitle = el(doc, 'span');
-		headTitle.textContent = `文献 (${currentMatrix.rows.length})`;
+		headTitle.textContent = zh ? `文献 (${currentMatrix.rows.length})` : `Papers (${currentMatrix.rows.length})`;
 		firstTh.append(allCb, headTitle);
 		trHead.appendChild(firstTh);
 		for (const col of currentMatrix.columns) {
@@ -253,12 +277,10 @@ export function openAnnotationMatrixModal(options: {
 			link.type = 'button';
 			link.className = 'zbf-matrix-item-link';
 			renderRichTitleNodes(doc, link, row.title);
-			link.title = '打开并聚焦此文献阅读器';
-			link.addEventListener('click', () => {
-				close();
-				void options.openItem(row.itemID);
-			});
+			link.title = zh ? '打开并聚焦此文献阅读器' : 'Open and focus this paper';
+			link.addEventListener('click', () => { close(); void options.openItem(row.itemID); });
 			tdTitle.append(cb, link);
+			appendMatrixWordBadge(doc, tdTitle, wordBadges?.get(row.itemID), zh);
 			if (row.creatorYear) {
 				const sub = el(doc, 'div');
 				sub.style.opacity = '0.72';
@@ -271,21 +293,12 @@ export function openAnnotationMatrixModal(options: {
 				const td = el(doc, 'td');
 				const colColor = colorByLabel.get(col) || '';
 				for (const ann of row.cells[col] || []) {
-					const block = el(doc, 'div');
-					block.className = 'zbf-matrix-ann';
-					if (colColor) block.style.borderLeftColor = colColor;
-					const page = ann.pageLabel ? `[p.${ann.pageLabel}] ` : '';
-					const snippet = ann.comment && ann.text
-						? `${page}${ann.text}（评注：${ann.comment}）`
-						: `${page}${ann.comment || ann.text}`;
-					renderHighlightedSnippet(doc, block, snippet, terms);
-					const evidence = summarizeAnnotationEvidence(ann.comment, ann.annotationKey, linkIndex);
-					if (evidence.hasLinks) renderMatrixEvidenceFooter(doc, block, evidence);
-					block.title = '点击复制此条标注内容';
-					block.addEventListener('click', () => {
-						statusEl.textContent = writeMatrixClipboard(snippet, options.clipboard) ? '✓ 已复制单条标注内容' : '✕ 复制失败';
-					});
-					td.appendChild(block);
+					td.appendChild(buildMatrixAnnotationBlock({
+						doc, ann, itemID: row.itemID, colColor, terms, linkIndex, zh,
+						csl: options.csl, clipboard: options.clipboard,
+						onStatus: (msg) => { statusEl.textContent = msg; },
+						onJumpFallback: () => { close(); void options.openItem(row.itemID); },
+					}));
 				}
 				tr.appendChild(td);
 			}
@@ -298,10 +311,7 @@ export function openAnnotationMatrixModal(options: {
 	const scheduleFilterRender = () => {
 		clearBtn.style.display = queryInput.value ? 'inline-flex' : 'none';
 		if (filterTimer !== null) clearTimeout(filterTimer);
-		filterTimer = setTimeout(() => {
-			filterTimer = null;
-			renderTable();
-		}, 80);
+		filterTimer = setTimeout(() => { filterTimer = null; renderTable(); }, 80);
 	};
 	clearBtn.addEventListener('click', () => {
 		if (filterTimer !== null) { clearTimeout(filterTimer); filterTimer = null; }

@@ -185,3 +185,14 @@ export function cycleWordCiteSession(kernel: PluginKernel, snapshot: CitationSna
 	if (wordPort) wordPort.switchSession(next.sessionID);
 	else kernel.bus.emit('word:switch-session-request', { sessionID: next.sessionID });
 }
+
+export function openWordCiteGroupMatrix(
+	kernel: PluginKernel,
+	group: { readonly groupName: string; readonly itemIDs: readonly number[] } | null,
+	win?: Window | null,
+): void {
+	if (!group || !win) return;
+	const vn = kernel.ports.get('visual-notes');
+	if (vn) vn.openMatrix(win, group.groupName, group.itemIDs);
+	else kernel.bus.emit('visual-notes:open-matrix', { win, title: group.groupName, itemIDs: group.itemIDs });
+}

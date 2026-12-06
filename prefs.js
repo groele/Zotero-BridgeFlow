@@ -94,6 +94,7 @@ pref("extensions.zotero.bridgeflow.workspace.document", "");
 // Domain B: Inspector (CSL Preview, Citation Lookup, PDF Preview & Folder)
 pref("extensions.zotero.bridgeflow.inspector.cslPreview.enable", true);
 pref("extensions.zotero.bridgeflow.inspector.cslPreview.citationstyle", "");
+pref("extensions.zotero.bridgeflow.inspector.cslPreview.recentStyles", "");
 pref("extensions.zotero.bridgeflow.inspector.cslPreview.position", "zotero-item-pane-header");
 pref("extensions.zotero.bridgeflow.inspector.cslPreview.whatToShow", "zpboth");
 pref("extensions.zotero.bridgeflow.inspector.cslPreview.fontsize", "1");

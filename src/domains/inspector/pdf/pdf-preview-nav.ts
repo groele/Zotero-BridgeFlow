@@ -1,6 +1,7 @@
 import type { ReaderNeighborsPayload } from '../../../kernel/types.ts';
 import {
-	activateNeighborComparison, attachNeighborCompareButtons, syncNeighborCompareButtons,
+	activateNeighborComparison, activateOpenReaderComparison, attachNeighborCompareButtons,
+	syncLockButtonState, syncNeighborCompareButtons,
 	type NeighborCompareControls, type NeighborSide,
 } from './pdf-compare-helpers.ts';
 import {
@@ -25,6 +26,7 @@ export interface PreviewShellDeps {
 	getLatestNeighbors: () => ReaderNeighborsPayload | null;
 	getNeighborCtrl: (body: HTMLElement) => NeighborCompareControls | undefined;
 	setNeighborCtrl: (body: HTMLElement, ctrl: NeighborCompareControls) => void;
+	onUnlockReload?: (body: HTMLElement) => void;
 	onRenderError: (err: unknown) => void;
 }
 
@@ -65,7 +67,7 @@ export function buildPdfPreviewShell(deps: PreviewShellDeps): {
 	let stateRef: PreviewState;
 	const compareUI = createCompareBar(doc, signal, () => stateRef.compare, (nextMode, nextPickedID) => {
 		const ctrl = deps.getNeighborCtrl(body);
-		if (ctrl) ctrl.activeSide = null;
+		if (ctrl) { ctrl.activeSide = null; ctrl.activeReaderTabID = null; }
 		stateRef.compare.mode = nextMode;
 		stateRef.compare.pickedAttachmentID = nextPickedID;
 		const chosen = pickCompareAttachment(
@@ -90,21 +92,46 @@ export function buildPdfPreviewShell(deps: PreviewShellDeps): {
 		}
 	});
 
-	const neighborCtrl = attachNeighborCompareButtons(doc, compareUI.bar, signal, (side: NeighborSide) => {
-		if (neighborCtrl.activeSide === side) {
-			neighborCtrl.activeSide = null;
-			syncNeighborCompareButtons(neighborCtrl, compareUI.bar, stateRef.compare.tabType, stateRef.attachments.length, deps.getLatestNeighbors());
-			const fallback = pickCompareAttachment(
-				{ ownerID: stateRef.ownerID, currentAttachmentID: stateRef.compare.currentAttachmentID, entries: stateRef.attachments },
-				stateRef.compare.mode, stateRef.compare.pickedAttachmentID, stateRef.compare.tabType === 'reader' ? 'reader' : 'library',
-			);
-			if (fallback && fallback.attachment !== stateRef.attachment) {
-				void loadAttachmentPreviewDoc(stateRef, fallback.attachment, deps.onRenderError);
+	const neighborCtrl = attachNeighborCompareButtons(
+		doc,
+		compareUI.bar,
+		signal,
+		(side: NeighborSide) => {
+			if (neighborCtrl.activeSide === side) {
+				neighborCtrl.activeSide = null;
+				neighborCtrl.activeReaderTabID = null;
+				syncNeighborCompareButtons(neighborCtrl, compareUI.bar, stateRef.compare.tabType, stateRef.attachments.length, deps.getLatestNeighbors());
+				const fallback = pickCompareAttachment(
+					{ ownerID: stateRef.ownerID, currentAttachmentID: stateRef.compare.currentAttachmentID, entries: stateRef.attachments },
+					stateRef.compare.mode, stateRef.compare.pickedAttachmentID, stateRef.compare.tabType === 'reader' ? 'reader' : 'library',
+				);
+				if (fallback && fallback.attachment !== stateRef.attachment) {
+					void loadAttachmentPreviewDoc(stateRef, fallback.attachment, deps.onRenderError);
+				}
+				return;
 			}
-			return;
-		}
-		void activateNeighborComparison(stateRef, neighborCtrl, side, deps.getLatestNeighbors(), deps.onRenderError);
-	});
+			void activateNeighborComparison(stateRef, neighborCtrl, side, deps.getLatestNeighbors(), deps.onRenderError);
+		},
+		(tabID: string) => {
+			const neighbors = deps.getLatestNeighbors();
+			const ref = neighbors?.openReaders?.find((r) => r.tabID === tabID);
+			if (ref) void activateOpenReaderComparison(stateRef, neighborCtrl, ref, neighbors, deps.onRenderError, null);
+		},
+		() => {
+			if (neighborCtrl.lockedAttachmentID) {
+				neighborCtrl.lockedAttachmentID = null;
+				neighborCtrl.lockedTitle = '';
+				syncLockButtonState(neighborCtrl, doc);
+				deps.onUnlockReload?.(body);
+				return;
+			}
+			const curAttID = Number(stateRef.attachment?.id || 0);
+			if (!(curAttID > 0)) return;
+			neighborCtrl.lockedAttachmentID = curAttID;
+			neighborCtrl.lockedTitle = String(stateRef.attachment?.getField?.('title') || stateRef.attachment?.attachmentFilename || 'PDF');
+			syncLockButtonState(neighborCtrl, doc);
+		},
+	);
 	deps.setNeighborCtrl(body, neighborCtrl);
 	toolbar.append(navGroup, zoomGroup, attSelect, compareUI.bar);
 

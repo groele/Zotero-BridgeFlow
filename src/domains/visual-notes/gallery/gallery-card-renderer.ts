@@ -79,6 +79,7 @@ export function renderGalleryTopBar(opts: {
 				['readState', zh ? '阅读进度' : 'Reading Progress'],
 				['status', zh ? '阅读状态' : 'Status'],
 				['rating', zh ? '星级评价' : 'Star Rating'],
+				['wordCited', zh ? 'Word 引用' : 'Word Cited'],
 				['year', zh ? '发表年份' : 'Year'],
 				['publication', zh ? '期刊来源' : 'Publication'],
 				['itemType', zh ? '条目类型' : 'Item Type'],
@@ -199,6 +200,12 @@ export function renderGalleryCardElement(opts: {
 
 	if (card.pdfAttachmentID > 0) cover.setAttribute('data-pdf-att-id', String(card.pdfAttachmentID));
 	renderFallbackInside();
+	if (Number(card.wordOrdinal || 0) > 0) {
+		const wBadge = galEl(doc, 'span');
+		wBadge.className = 'zbf-gal-word-badge';
+		wBadge.textContent = `W[${card.wordOrdinal}]`;
+		cover.appendChild(wBadge);
+	}
 
 	const rateFloat = galEl(doc, 'div');
 	rateFloat.className = 'zbf-gal-rate-float';

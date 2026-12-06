@@ -73,7 +73,7 @@ export const PREF_SCHEMA = {
 	},
 	'visualNotes.gallery.groupBy': {
 		defaultValue: 'status',
-		enumValues: ['status', 'rating', 'readState', 'year', 'publication', 'itemType'],
+		enumValues: ['status', 'rating', 'readState', 'wordCited', 'year', 'publication', 'itemType'],
 	},
 	'visualNotes.gallery.defaultSort': {
 		defaultValue: 'dateModified',
@@ -151,6 +151,7 @@ export const PREF_SCHEMA = {
 	// === Domain B: Inspector (CSL Preview, Citation Lookup, PDF Preview & Folder) ===
 	'inspector.cslPreview.enable': { defaultValue: true },
 	'inspector.cslPreview.citationstyle': { defaultValue: '' },
+	'inspector.cslPreview.recentStyles': { defaultValue: '', resettable: false },
 	'inspector.cslPreview.position': {
 		defaultValue: 'zotero-item-pane-header',
 		enumValues: ['zotero-item-pane-header', 'zotero-editpane-item-box', 'zotero-editpane-related'],

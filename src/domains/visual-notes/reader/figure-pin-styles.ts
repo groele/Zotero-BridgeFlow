@@ -11,6 +11,8 @@ const FIGURE_PIN_CSS = [
 	'.zbf-fig-pin-actions{display:inline-flex;align-items:center;gap:2px;flex:none;}',
 	'.zbf-fig-pin-btn{border:0;border-radius:5px;padding:2px 5px;min-width:22px;height:22px;background:transparent;color:light-dark(#475569,#cbd5e1);font-size:11px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;}',
 	'.zbf-fig-pin-btn:hover{background:light-dark(rgba(59,99,246,0.12),rgba(108,142,255,0.22));color:light-dark(#2563eb,#93c5fd);}',
+	'.zbf-fig-pin-btn[data-active="true"]{background:light-dark(rgba(37,99,235,0.16),rgba(96,165,250,0.28));color:light-dark(#1d4ed8,#93c5fd);}',
+	'.zbf-fig-pin[data-cross-tab="true"]{border-color:light-dark(rgba(37,99,235,0.5),rgba(96,165,250,0.62));box-shadow:0 18px 42px light-dark(rgba(37,99,235,0.22),rgba(0,0,0,0.6));}',
 	'.zbf-fig-pin-body{flex:1 1 auto;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px;}',
 	'.zbf-fig-pin-img{display:block;width:100%;height:auto;border-radius:6px;border:1px solid light-dark(rgba(15,23,42,0.08),rgba(148,163,184,0.16));background:#ffffff;}',
 	'.zbf-fig-pin-quote{margin:0;padding:6px 9px;border-inline-start:3px solid var(--zbf-pin-color,#3b63f6);background:light-dark(rgba(15,23,42,0.035),rgba(255,255,255,0.05));border-radius:4px;white-space:pre-wrap;word-break:break-word;}',
@@ -31,6 +33,8 @@ export interface PinnedCardState {
 	readonly id: string;
 	readonly title: string;
 	opacity: number;
+	zoom: number;
+	crossTab: boolean;
 	collapsed: boolean;
 	left: number;
 	top: number;
@@ -58,4 +62,19 @@ export function ensurePinStyles(doc: Document): void {
 	style.id = PIN_STYLE_ID;
 	style.textContent = FIGURE_PIN_CSS;
 	(doc.head || doc.documentElement)?.appendChild(style);
+}
+
+export function appendChildren(parent: HTMLElement, nodes: readonly Node[]): void {
+	for (const node of nodes) parent.appendChild(node);
+}
+
+export function parseAnnotationPageIndex(ann: any): number {
+	try {
+		const raw = ann?.annotationPosition;
+		const pos = typeof raw === 'string' ? JSON.parse(raw) : raw;
+		const idx = Number(pos?.pageIndex);
+		if (Number.isFinite(idx) && idx >= 0) return Math.floor(idx);
+	} catch { /* ignore */ }
+	const labelNum = Number(ann?.annotationPageLabel);
+	return Number.isFinite(labelNum) && labelNum > 0 ? Math.floor(labelNum) - 1 : 0;
 }

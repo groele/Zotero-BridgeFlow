@@ -19,6 +19,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 export interface MarginSessionHooks {
 	readonly onPinAnnotation?: (item: MarginAnnotationItem) => Promise<boolean> | boolean;
 	readonly onCopyAnnotationLink?: (uri: string, label: string) => void;
+	readonly onCopyQuoteCitation?: (item: MarginAnnotationItem, markdownMode: boolean) => Promise<boolean> | boolean;
 	readonly onRendered?: (items: readonly MarginAnnotationItem[], totalPages: number) => void;
 }
 
@@ -312,7 +313,9 @@ export class ReaderMarginSession {
 					kernel: this.kernel, reader: this.reader, surface, layer, allItems, getLinkCandidates,
 					editingKey: this.editingKey, setEditingKey: (k) => { this.editingKey = k; },
 					scheduleRender: () => this.scheduleRender(true),
-					onPinAnnotation: this.hooks.onPinAnnotation, onCopyAnnotationLink: this.hooks.onCopyAnnotationLink,
+					onPinAnnotation: this.hooks.onPinAnnotation,
+					onCopyAnnotationLink: this.hooks.onCopyAnnotationLink,
+					onCopyQuoteCitation: this.hooks.onCopyQuoteCitation,
 				}, positioned));
 			}
 			layer.appendChild(rail);

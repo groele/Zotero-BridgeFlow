@@ -15,7 +15,7 @@ import {
 import { clearReminderFieldsCache, ReminderUiState } from './word-cite-reminders-model.ts';
 import {
 	cycleWordCiteSession, dispatchWordCiteInsert, handleWordCiteIgnoreReminder, handleWordCiteLocateReminder,
-	handleWordCiteReceiptAction, requestWordCiteRecoverOrphans, requestWordCiteRefresh,
+	handleWordCiteReceiptAction, openWordCiteGroupMatrix, requestWordCiteRecoverOrphans, requestWordCiteRefresh,
 	selectWordCiteCollection, type WordCiteActionHost,
 } from './word-cite-requests.ts';
 
@@ -223,6 +223,8 @@ export class WordCiteSectionController {
 		click(st.refreshBtn, () => requestWordCiteRefresh(this.actionHost, this.snapshot?.activeSessionID || undefined, st, win ?? undefined));
 		click(st.docSwitchBtn, () => cycleWordCiteSession(this.kernel, this.snapshot));
 		click(st.groupBtn, () => this.citeItemsInWord(st.lastGroup?.itemIDs || [], win ?? undefined, st));
+		click(st.uncitedGroupBtn, () => this.citeItemsInWord(st.lastUncitedGroupIDs, win ?? undefined, st));
+		click(st.groupMatrixBtn, () => openWordCiteGroupMatrix(this.kernel, st.lastGroup, win));
 		click(st.colBtn, () => selectWordCiteCollection(this.kernel, this.snapshot?.activeSessionID || undefined, win ?? undefined));
 		const onActivate = (el: HTMLElement, fn: () => void) => {
 			el.addEventListener('click', fn, { signal: controller.signal });
@@ -336,6 +338,7 @@ export class WordCiteSectionController {
 			receipt: st === this.receiptOwner ? this.receipt : { text: '', tone: 'none' },
 		});
 		st.lastGroup = matchedGroup;
+		st.lastUncitedGroupIDs = vm.uncitedGroupItemIDs;
 		st.setSectionSummary?.(summary);
 		const host = this.actionHost;
 		const orphanCb: OrphanDomCallbacks = {

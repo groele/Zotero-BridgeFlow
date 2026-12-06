@@ -14,6 +14,8 @@ import {
 } from '../../../services/host/reader-margin-adapter.ts';
 import type { MarginAnnotationItem } from '../../../services/annotations/margin-layout.ts';
 import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
+import type { CslFormattingEngine } from '../../../services/csl-engine.ts';
+import { copyQuoteWithCitation } from '../../../services/quote-citation.ts';
 import type { VisualNotesDataSource } from '../data-source.ts';
 import { FigurePinManager, pinAnnotationAsFloatingCard } from './figure-pin-window.ts';
 import { ReaderMarginSession } from './margin-session.ts';
@@ -24,6 +26,7 @@ import { ReaderMinimapController } from './reader-minimap.ts';
 export class ReaderMarginController {
 	private readonly kernel: PluginKernel;
 	private readonly clipboard?: UnifiedClipboardService;
+	private readonly csl?: CslFormattingEngine;
 	private readonly sessions = new Map<object, ReaderMarginSession>();
 	private readonly minimaps = new Map<object, ReaderMinimapController>();
 	private readonly figurePins = new FigurePinManager();
@@ -33,18 +36,11 @@ export class ReaderMarginController {
 	private active = false;
 	private lastCopiedLinkMd = '';
 
-	constructor(kernel: PluginKernel, clipboard?: UnifiedClipboardService) {
-		this.kernel = kernel;
-		this.clipboard = clipboard;
+	constructor(kernel: PluginKernel, clipboard?: UnifiedClipboardService, csl?: CslFormattingEngine) {
+		this.kernel = kernel; this.clipboard = clipboard; this.csl = csl;
 	}
-
-	setDataSource(source?: VisualNotesDataSource): void {
-		this.dataSource = source;
-	}
-
-	isEnabled(): boolean {
-		return Boolean(this.kernel.prefs.get('visualNotes.marginComments.enable'));
-	}
+	setDataSource(source?: VisualNotesDataSource): void { this.dataSource = source; }
+	isEnabled(): boolean { return Boolean(this.kernel.prefs.get('visualNotes.marginComments.enable')); }
 
 	start(): void {
 		if (this.active) return;
@@ -293,6 +289,10 @@ export class ReaderMarginController {
 				const session = new ReaderMarginSession(this.kernel, reader, {
 					onPinAnnotation: (item) => this.pinMarginItem(reader, item),
 					onCopyAnnotationLink: (md) => this.copyLink(md),
+					onCopyQuoteCitation: (item, md) => copyQuoteWithCitation({
+						itemOrID: surface?.parentItemID || surface?.attachmentID || 0, quoteText: item.text,
+						commentText: item.comment, pageLabel: item.pageLabel, markdownMode: md, csl: this.csl, clipboard: this.clipboard,
+					}).then((r) => r.ok),
 					onRendered: () => {
 						this.minimaps.get(reader)?.refreshFromReader();
 					},

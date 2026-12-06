@@ -162,6 +162,12 @@ export class PdfPreviewSectionController {
 			getLatestNeighbors: () => this.latestNeighbors,
 			getNeighborCtrl: (b) => this.neighborControls.get(b),
 			setNeighborCtrl: (b, ctrl) => { this.neighborControls.set(b, ctrl); },
+			onUnlockReload: (b) => {
+				const st = this.states.get(b);
+				if (!st) return;
+				st.attIdsKey = '';
+				this.renderSection({ body: b, item: st.item, tabType: st.compare.tabType });
+			},
 			onRenderError: this.onRenderError,
 		});
 		state.root.setAttribute('data-show-badge', this.kernel.prefs.get('inspector.pdfPreview.showPageBadge') ? 'true' : 'false');
@@ -244,14 +250,20 @@ export class PdfPreviewSectionController {
 			state.item = item ?? null;
 			return enabled;
 		}
+		const ctrl = this.neighborControls.get(body);
+		if (ctrl?.lockedAttachmentID && (state.pdfDoc || state.attachment || state.loading)) {
+			state.item = item ?? null;
+			const allow = this.kernel.prefs.get('inspector.pdfPreview.neighborCompareEnable');
+			syncNeighborCompareButtons(ctrl, state.compareUI.bar, nextTabType, state.attachments.length, allow ? this.latestNeighbors : null);
+			return enabled;
+		}
 		if (!itemChanged && item && (state.pdfDoc || state.loading || state.loadTimer)) return true;
 		const nextOwnerID = isAtt ? Number(item?.parentID || item?.parentItemID || item?.parentItem?.id || 0) : Number(item?.id || 0);
 		const sameOwner = nextOwnerID > 0 && nextOwnerID === state.ownerID;
 		state.compare.mode = 'sibling';
 		state.compare.pickedAttachmentID = isAtt ? (Number(item?.id) || null) : (sameOwner ? state.compare.pickedAttachmentID : null);
 		state.compare.currentAttachmentID = 0;
-		const ctrl = this.neighborControls.get(body);
-		if (ctrl) ctrl.activeSide = null;
+		if (ctrl) { ctrl.activeSide = null; ctrl.activeReaderTabID = null; }
 		const allowNeighbor = this.kernel.prefs.get('inspector.pdfPreview.neighborCompareEnable');
 		syncCompareBar(state.compareUI, state.compare, [], 0);
 		if (ctrl) syncNeighborCompareButtons(ctrl, state.compareUI.bar, nextTabType, 0, allowNeighbor ? this.latestNeighbors : null);

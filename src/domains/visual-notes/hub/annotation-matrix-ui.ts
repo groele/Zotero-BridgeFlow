@@ -37,8 +37,16 @@ export const MATRIX_CSS = `
 .zbf-matrix-item-link { border: 0; padding: 0; background: transparent; color: light-dark(#2563eb, #60a5fa); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .zbf-matrix-item-link sub, .zbf-matrix-item-link sup { font-size: 0.74em; line-height: 0; }
 .zbf-matrix-item-link:hover { text-decoration: underline; }
-.zbf-matrix-ann { margin-bottom: 6px; padding: 4px 6px; border-radius: 4px; border-left: 3px solid transparent; background: light-dark(rgba(15,23,42,0.03), rgba(255,255,255,0.04)); cursor: pointer; transition: background-color 0.12s ease; }
+.zbf-matrix-ann { position: relative; margin-bottom: 6px; padding: 4px 6px; border-radius: 4px; border-left: 3px solid transparent; background: light-dark(rgba(15,23,42,0.03), rgba(255,255,255,0.04)); cursor: pointer; transition: background-color 0.12s ease; }
 .zbf-matrix-ann:hover { background: light-dark(rgba(37,99,235,0.09), rgba(96,165,250,0.15)); }
+.zbf-matrix-ann-tools { position: absolute; top: 3px; right: 4px; display: inline-flex; gap: 3px; opacity: 0; pointer-events: none; transition: opacity 0.12s ease; }
+.zbf-matrix-ann:hover .zbf-matrix-ann-tools, .zbf-matrix-ann:focus-within .zbf-matrix-ann-tools { opacity: 1; pointer-events: auto; }
+.zbf-matrix-mini-btn { appearance: none; -moz-appearance: none; margin: 0; padding: 1px 5px; border-radius: 4px; border: 1px solid light-dark(rgba(15,23,42,0.14), rgba(148,163,184,0.26)); background: light-dark(rgba(255,255,255,0.95), rgba(15,23,42,0.95)); color: inherit; font-size: 11px; line-height: 1.3; cursor: pointer; }
+.zbf-matrix-mini-btn:hover { border-color: #2563eb; color: light-dark(#1d4ed8, #93c5fd); }
+.zbf-matrix-word-badge { display: inline-flex; align-items: center; margin-inline-start: 5px; padding: 0 5px; border-radius: 999px; font-size: 10.5px; font-weight: 700; background: light-dark(rgba(37,99,235,0.12), rgba(96,165,250,0.22)); color: light-dark(#1d4ed8, #93c5fd); vertical-align: middle; }
+.zbf-hub-inline-editor { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.zbf-hub-inline-ta { width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 6px; border: 1px solid #3b82f6; background: light-dark(#ffffff, #0f172a); color: inherit; font: inherit; resize: vertical; }
+.zbf-hub-inline-bar { display: flex; gap: 6px; justify-content: flex-end; }
 .zbf-matrix-ann:last-child { margin-bottom: 0; }
 .zbf-matrix-mark { padding: 0 2px; border-radius: 2px; background: light-dark(#fef08a, rgba(250, 204, 21, 0.34)); color: inherit; font-weight: 600; }
 .zbf-matrix-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; flex: none; }

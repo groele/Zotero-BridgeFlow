@@ -13,6 +13,7 @@ import {
 	selectZoteroGalleryItems, type ZoteroPaneGalleryAdapter,
 } from './gallery-pane-adapter.ts';
 import { ensureGalleryStyles, galEl } from './gallery-styles.ts';
+import { syncGallerySelectionBar } from './gallery-selection-bar.ts';
 import { createGalleryCardElementFactory, mountGalleryPanelHeader } from './gallery-toolbar.ts';
 import { renderGalleryInlineFeed, renderGalleryViewport, syncVisualNotesToolbarGroup } from './gallery-viewport-renderer.ts';
 import type { GalleryVirtualLayoutController } from './gallery-virtual-layout.ts';
@@ -49,7 +50,7 @@ export class GalleryBoardController {
 	private defaultMode(): GalleryMode { return this.kernel.prefs.get('visualNotes.gallery.defaultMode') === 'board' ? 'board' : 'gallery'; }
 	private defaultGroupBy(): GalleryGroupBy {
 		const v = String(this.kernel.prefs.get('visualNotes.gallery.groupBy') || 'status');
-		if (v === 'rating' || v === 'readState' || v === 'year' || v === 'publication' || v === 'itemType') return v;
+		if (v === 'rating' || v === 'readState' || v === 'wordCited' || v === 'year' || v === 'publication' || v === 'itemType') return v;
 		return 'status';
 	}
 	private defaultSort(): GallerySortField {
@@ -100,6 +101,13 @@ export class GalleryBoardController {
 			if (st.selectedIDs.has(id)) el.setAttribute('data-selected', 'true');
 			else el.removeAttribute('data-selected');
 		});
+		const doc = st.win.document;
+		if (doc && st.contentTab === 'items') {
+			syncGallerySelectionBar({
+				doc, win: st.win, panel: st.panel, selectedIDs: st.selectedIDs, zh: this.isZh(doc), kernel: this.kernel,
+				onClear: () => this.applyGallerySelection(st, [], 0),
+			});
+		}
 	}
 
 	private applyGallerySelection(st: WindowGalleryState, nextIDs: number[], anchorID?: number, focusCard = false): void {
@@ -245,10 +253,12 @@ export class GalleryBoardController {
 		panel.style.setProperty('--zbf-cover-height', coverHeight > 0 ? `${coverHeight}px` : 'auto');
 		panel.style.setProperty('--zbf-cover-aspect', coverHeight > 0 ? 'auto' : (density === 'compact' ? '2.1' : '1.95'));
 
+		const wordMap = this.kernel.ports.get('word-cite')?.getSnapshot()?.byItemID ?? null;
 		const { cards: allCards, rawItems } = extractGalleryCards(st.win, {
 			zh, excludedStatusTag: excludedTag, ratingStorage,
 			getBriefNote: (it) => readItemRemarkWithFallback(it, this.dataSource),
 			getReadProgress: this.getReadProgress,
+			getWordOrdinal: wordMap ? (id) => wordMap.get(id)?.ordinal : undefined,
 		});
 
 		let displayCount = 0;
@@ -314,6 +324,7 @@ export class GalleryBoardController {
 		st.layout?.refresh();
 		if (restoreScroll(bodyViewport)) st.layout?.refresh();
 		activateCovers?.();
+		this.syncSelectionAttributes(st);
 	}
 
 	hasOpenGallery(): boolean { for (const s of this.states.values()) if (s.open) return true; return false; }

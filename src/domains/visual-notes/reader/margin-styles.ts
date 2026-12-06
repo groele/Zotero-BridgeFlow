@@ -200,7 +200,14 @@ export const MARGIN_COMMENTS_CSS = `
   padding: 5px 7px; background: transparent; color: inherit; cursor: pointer;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.zbf-slash-opt:hover { background: rgba(59,99,246,0.12); }
+.zbf-slash-opt:hover,
+.zbf-slash-opt[data-active="true"] { background: rgba(59,99,246,0.14); color: light-dark(#1d4ed8, #93c5fd); }
+.zbf-slash-empty { padding: 10px 8px; text-align: center; font-size: 11.5px; color: light-dark(#64748b, #94a3b8); }
+.zbf-slash-hint {
+  margin-top: 5px; padding-top: 4px;
+  border-top: 1px solid light-dark(rgba(15,23,42,0.08), rgba(148,163,184,0.16));
+  font-size: 10.5px; color: light-dark(#64748b, #94a3b8); text-align: center;
+}
 `;
 
 export function ensureMarginStyles(doc: Document): void {

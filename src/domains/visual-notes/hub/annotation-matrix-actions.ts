@@ -1,3 +1,4 @@
+import { isChineseLocale } from '../../../kernel/locale.ts';
 import type { TypedEventBus } from '../../../kernel/event-bus.ts';
 import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
 import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
@@ -23,7 +24,8 @@ export function mountAnnotationMatrixFooterActions(opts: {
 	flushFilterIfPending: () => void;
 }): HTMLElement {
 	const { doc, win, title, libraryID, prefs, bus, clipboard, statusEl, selectedIDs, getCurrentMatrix, flushFilterIfPending } = opts;
-	const hostItems = (globalThis as any).Zotero?.Items;
+	const zh = isChineseLocale(doc);
+	const hostZotero = (globalThis as unknown as { Zotero?: { Items?: { get?: (id: number) => unknown }; Notes?: { open?: (id: number, a?: unknown, o?: unknown) => Promise<unknown> } } }).Zotero;
 	const actions = el(doc, 'div');
 	actions.className = 'zbf-matrix-actions';
 
@@ -39,39 +41,50 @@ export function mountAnnotationMatrixFooterActions(opts: {
 		actions.appendChild(b);
 	};
 
-	mkBtn('存为 Zotero 笔记', true, () => {
-		void saveMatrixAsZoteroNote(getCurrentMatrix(), `文献对比矩阵 · ${title}`, libraryID).then(async (id) => {
-			statusEl.textContent = id ? `✓ 已生成并打开笔记 (#${id})` : '✕ 生成笔记失败';
+	mkBtn(zh ? '存为 Zotero 笔记' : 'Save as Zotero Note', true, () => {
+		const heading = zh ? `文献对比矩阵 · ${title}` : `Comparison Matrix · ${title}`;
+		void saveMatrixAsZoteroNote(getCurrentMatrix(), heading, libraryID).then(async (id) => {
+			statusEl.textContent = id
+				? (zh ? `✓ 已生成并打开笔记 (#${id})` : `✓ Saved & opened note (#${id})`)
+				: (zh ? '✕ 生成笔记失败' : '✕ Failed to save note');
 			if (id) {
-				try { await (globalThis as any).Zotero?.Notes?.open?.(id, undefined, { openInWindow: false }); } catch { /* ignore */ }
+				try { await hostZotero?.Notes?.open?.(id, undefined, { openInWindow: false }); } catch { /* ignore */ }
 			}
 		});
 	});
-	mkBtn('复制 Markdown', false, () => {
+	mkBtn(zh ? '复制 Markdown' : 'Copy Markdown', false, () => {
 		statusEl.textContent = writeMatrixClipboard(renderMatrixMarkdown(getCurrentMatrix(), title), clipboard)
-			? '✓ 已复制 Markdown 表格'
-			: '✕ 复制失败';
+			? (zh ? '✓ 已复制 Markdown 表格' : '✓ Copied Markdown table')
+			: (zh ? '✕ 复制失败' : '✕ Copy failed');
 	});
-	mkBtn('复制 CSV', false, () => {
+	mkBtn(zh ? '复制 CSV' : 'Copy CSV', false, () => {
 		statusEl.textContent = writeMatrixClipboard(renderMatrixCsv(getCurrentMatrix()), clipboard)
-			? '✓ 已复制 CSV'
-			: '✕ 复制失败';
+			? (zh ? '✓ 已复制 CSV' : '✓ Copied CSV')
+			: (zh ? '✕ 复制失败' : '✕ Copy failed');
 	});
 	if (clipboard) {
-		mkBtn('复制勾选 CSL 引文', false, () => {
-			const targets = getCurrentMatrix().rows.filter((r) => selectedIDs.has(r.itemID)).map((r) => hostItems?.get?.(r.itemID)).filter(Boolean);
-			if (!targets.length) { statusEl.textContent = '请先勾选至少一篇文献'; return; }
+		mkBtn(zh ? '复制勾选 CSL 引文' : 'Copy Selected CSL', false, () => {
+			const targets = getCurrentMatrix().rows.filter((r) => selectedIDs.has(r.itemID)).map((r) => hostZotero?.Items?.get?.(r.itemID)).filter(Boolean);
+			if (!targets.length) {
+				statusEl.textContent = zh ? '请先勾选至少一篇文献' : 'Select at least one item first';
+				return;
+			}
 			void clipboard.copyItems(targets, { source: 'tab-menu' }).then((ok) => {
-				statusEl.textContent = ok ? `✓ 已复制 ${targets.length} 篇 CSL 引文并记入反查历史` : '✕ 复制引文失败';
+				statusEl.textContent = ok
+					? (zh ? `✓ 已复制 ${targets.length} 篇 CSL 引文并记入反查历史` : `✓ Copied ${targets.length} CSL citation(s)`)
+					: (zh ? '✕ 复制引文失败' : '✕ Failed to copy citations');
 			});
 		});
 	}
 	if (bus && prefs.get('modules.wordCite.enable')) {
-		mkBtn('合并插入 Word', false, () => {
+		mkBtn(zh ? '合并插入 Word' : 'Insert to Word', false, () => {
 			const ids = getCurrentMatrix().rows.filter((r) => selectedIDs.has(r.itemID)).map((r) => r.itemID);
-			if (!ids.length) { statusEl.textContent = '请先勾选至少一篇文献'; return; }
+			if (!ids.length) {
+				statusEl.textContent = zh ? '请先勾选至少一篇文献' : 'Select at least one item first';
+				return;
+			}
 			bus.emit('word:insert-items-request', { itemIDs: ids, win });
-			statusEl.textContent = `✓ 已发送 ${ids.length} 篇文献到 Word`;
+			statusEl.textContent = zh ? `✓ 已发送 ${ids.length} 篇文献到 Word` : `✓ Sent ${ids.length} item(s) to Word`;
 		});
 	}
 

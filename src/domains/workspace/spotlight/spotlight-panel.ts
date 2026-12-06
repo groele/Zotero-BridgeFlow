@@ -2,7 +2,8 @@ import { tLocale } from '../../../kernel/locale.ts';
 import { createWorkspaceElement } from '../workspace-elements.ts';
 import type { SpotlightItemResult } from '../../../kernel/types.ts';
 import type { WorkspaceSpotlightEngine } from './spotlight-engine.ts';
-import { createWorkspaceIcon, type WorkspaceIconName } from '../workspace-icons.ts';
+import { createWorkspaceIcon } from '../workspace-icons.ts';
+import { extractSpotlightHighlightTokens, renderSpotlightOptionRow } from './spotlight-row-renderer.ts';
 
 interface SectionGroup {
 	key: string;
@@ -76,8 +77,8 @@ export class WorkspaceSpotlightPanel {
 		input.setAttribute('aria-expanded', 'true');
 		input.setAttribute('aria-controls', 'zbf-spotlight-list');
 		input.placeholder = tLocale(
-			'查找打开的标签、备注、分组或会话；输入 > 查看命令…',
-			'Search open tabs, notes, groups, or sessions; type > for commands…',
+			'查找标签、备注或会话；@ 查批注 · # 筛标签 · > 命令…',
+			'Search tabs, notes, sessions; @ annotations · # tags · > commands…',
 			this.doc,
 		);
 		input.value = initialQuery;
@@ -109,8 +110,8 @@ export class WorkspaceSpotlightPanel {
 		const footer = createWorkspaceElement(this.doc, 'div');
 		footer.className = 'zbf-spot-footer';
 		footer.textContent = tLocale(
-			'↑↓ 选择 · Enter 打开/执行 · > 命令模式 · Esc 关闭',
-			'↑↓ Select · Enter Open/Run · > Commands · Esc Close',
+			'↑↓ 选择 · Enter 打开 · Ctrl+Enter 插 Word · Alt+Enter 复制引文 · @ 批注 · > 命令',
+			'↑↓ Select · Enter Open · Ctrl+Enter Word · Alt+Enter Copy CSL · @ Notes · > Cmd',
 			this.doc,
 		);
 
@@ -204,17 +205,6 @@ export class WorkspaceSpotlightPanel {
 		].filter((s) => s.items.length > 0);
 	}
 
-	private pickIcon(item: SpotlightItemResult): WorkspaceIconName {
-		if (item.id.startsWith('session:')) return 'workspace';
-		if (item.id.startsWith('group:')) return 'folder';
-		if (item.id.startsWith('closed:')) return 'clock';
-		if (item.category === 'citation' || item.id.startsWith('word-cite')) return 'word';
-		if (item.category === 'command' || item.id.startsWith('cmd:')) return 'layers';
-		if (item.id.startsWith('vtab:')) return 'virtual';
-		if ((item.badge === 'Note' || item.badge?.includes('笔记'))) return 'note';
-		return 'pdf';
-	}
-
 	private renderResults(rawQuery: string): void {
 		if (!this.listEl) return;
 		const fragment = this.doc.createDocumentFragment();
@@ -234,6 +224,7 @@ export class WorkspaceSpotlightPanel {
 		}
 
 		const visible: SpotlightItemResult[] = [];
+		const tokens = extractSpotlightHighlightTokens(rawQuery);
 		this.rows = [];
 		let rowIdx = 0;
 
@@ -259,40 +250,14 @@ export class WorkspaceSpotlightPanel {
 			for (const item of sec.items) {
 				const idx = rowIdx++;
 				visible.push(item);
-
-				const row = createWorkspaceElement(this.doc, 'div');
-				row.id = 'zbf-spot-option-' + idx;
-				row.setAttribute('role', 'option');
-				row.className = 'zbf-spot-row';
-				row.addEventListener('mouseenter', () => this.setActive(idx, false));
-				row.addEventListener('click', () => {
-					this.close();
-					void Promise.resolve(item.action());
+				const row = renderSpotlightOptionRow({
+					doc: this.doc,
+					item,
+					idx,
+					tokens,
+					onHover: (i) => this.setActive(i, false),
+					onSelect: (picked) => { this.close(); void Promise.resolve(picked.action()); },
 				});
-
-				const topLine = createWorkspaceElement(this.doc, 'div');
-				topLine.className = 'zbf-spot-row-top';
-				topLine.appendChild(createWorkspaceIcon(this.doc, this.pickIcon(item), 14));
-
-				const titleEl = createWorkspaceElement(this.doc, 'span');
-				titleEl.className = 'zbf-spot-main';
-				titleEl.textContent = item.title.replace(/^>\s*/, '');
-				topLine.appendChild(titleEl);
-
-				if (item.badge) {
-					const badgeEl = createWorkspaceElement(this.doc, 'span');
-					badgeEl.className = 'zbf-spot-badge';
-					badgeEl.textContent = item.badge;
-					topLine.appendChild(badgeEl);
-				}
-				row.appendChild(topLine);
-
-				if (item.subtitle) {
-					const subEl = createWorkspaceElement(this.doc, 'div');
-					subEl.className = 'zbf-spot-sub';
-					subEl.textContent = item.subtitle;
-					row.appendChild(subEl);
-				}
 				fragment.appendChild(row);
 				this.rows.push(row);
 			}
@@ -342,8 +307,11 @@ export class WorkspaceSpotlightPanel {
 			e.preventDefault();
 			const picked = this.results[this.activeIndex];
 			if (picked) {
+				const fn = (e.ctrlKey || e.metaKey) && picked.secondaryActions?.citeWord
+					? picked.secondaryActions.citeWord
+					: (e.altKey && picked.secondaryActions?.copyCitation ? picked.secondaryActions.copyCitation : picked.action);
 				this.close();
-				void Promise.resolve(picked.action());
+				void Promise.resolve(fn());
 			}
 		}
 	}

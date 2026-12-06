@@ -94,6 +94,8 @@ export interface WordCiteBodyState {
 	citeSubEl: HTMLElement;
 	synergyEl: HTMLElement;
 	groupBtn: HTMLButtonElement;
+	uncitedGroupBtn: HTMLButtonElement;
+	groupMatrixBtn: HTMLButtonElement;
 	actionsEl: HTMLElement;
 	insertBtn: HTMLButtonElement;
 	refreshBtn: HTMLButtonElement;
@@ -103,6 +105,7 @@ export interface WordCiteBodyState {
 	activeItem: any;
 	lastItemIDs: number[];
 	lastGroup: WorkspaceGroupSummary | null;
+	lastUncitedGroupIDs: readonly number[];
 	setSectionSummary?: (s: string) => void;
 }
 
@@ -197,7 +200,11 @@ export function createWordCiteBodyState(
 	const synergyEl = el('div', 'zbf-wc-synergy');
 	const groupBtn = el('button', 'zbf-wc-link zbf-word-group-action');
 	groupBtn.type = 'button';
-	synergyEl.appendChild(groupBtn);
+	const uncitedGroupBtn = el('button', 'zbf-wc-link zbf-word-uncited-action');
+	uncitedGroupBtn.type = 'button';
+	const groupMatrixBtn = el('button', 'zbf-wc-link zbf-word-matrix-action');
+	groupMatrixBtn.type = 'button';
+	synergyEl.append(groupBtn, uncitedGroupBtn, groupMatrixBtn);
 	citeCard.append(citeHeadEl, citeTitleRow, citeSubEl, synergyEl);
 
 	// 4. Standalone Action Bar
@@ -231,9 +238,9 @@ export function createWordCiteBodyState(
 		root, mainView, docCard, docRow, wBadge, docNameEl, docStemEl, docExtEl, docDot, docStatusEl, colSepEl, colBtn, docSwitchBtn, docSwitchLbl,
 		statStrip, citedCell: c1.cell, citedValEl: c1.val, citedLblEl: c1.lbl, inTextValEl: c2.val, inTextLblEl: c2.lbl,
 		orphanCell: c3.cell, orphanValEl: c3.val, orphanLblEl: c3.lbl,
-		citeCard, citeKickerEl, citeFreqEl, ordBadgeEl, citeTitleEl, citeSubEl, synergyEl, groupBtn,
+		citeCard, citeKickerEl, citeFreqEl, ordBadgeEl, citeTitleEl, citeSubEl, synergyEl, groupBtn, uncitedGroupBtn, groupMatrixBtn,
 		actionsEl, insertBtn, refreshBtn, receiptEl, orphanRefs, reminderRefs,
-		activeItem: null, lastItemIDs: [], lastGroup: null,
+		activeItem: null, lastItemIDs: [], lastGroup: null, lastUncitedGroupIDs: [],
 	};
 }
 
@@ -309,7 +316,14 @@ export function renderWordCitePanel(
 	st.groupBtn.disabled = vm.refreshDisabled;
 	st.groupBtn.textContent = vm.groupButtonText;
 	st.groupBtn.title = vm.groupButtonTitle;
-	st.synergyEl.hidden = st.groupBtn.hidden;
+	st.uncitedGroupBtn.hidden = !vm.uncitedGroupButtonText;
+	st.uncitedGroupBtn.disabled = vm.refreshDisabled;
+	st.uncitedGroupBtn.textContent = vm.uncitedGroupButtonText;
+	st.uncitedGroupBtn.title = vm.uncitedGroupButtonTitle;
+	st.groupMatrixBtn.hidden = !vm.showGroupMatrixButton;
+	st.groupMatrixBtn.textContent = vm.zh ? '对比矩阵' : 'Matrix';
+	st.groupMatrixBtn.title = vm.groupMatrixTitle;
+	st.synergyEl.hidden = st.groupBtn.hidden && st.uncitedGroupBtn.hidden && st.groupMatrixBtn.hidden;
 
 	st.insertBtn.textContent = vm.insertLabel;
 	st.insertBtn.disabled = vm.insertDisabled;

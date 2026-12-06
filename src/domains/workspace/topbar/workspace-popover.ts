@@ -1,5 +1,7 @@
+import { isChineseLocale, tLocale } from '../../../kernel/locale.ts';
 import { createWorkspaceElement } from '../workspace-elements.ts';
 import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
+import { formatReadingDuration } from '../../../services/reading-stats.ts';
 import { addPopupSeparator, createFloatingPopup } from '../tabs/popup-menu-helpers.ts';
 import type { WorkspaceStateStore } from '../store/state-store.ts';
 import type { WorkspaceTabController } from '../tabs/tab-controller.ts';
@@ -38,6 +40,18 @@ export class WorkspacePopover {
 		this.onRefresh = onRefresh;
 	}
 
+	private t(zh: string, en: string): string { return tLocale(zh, en, this.doc); }
+
+	private buildInsightsSummary(): string {
+		const tracked = this.tabs.buildTrackedTabs(this.win);
+		const liveCount = tracked.filter((t) => !t.virtual).length;
+		const totalSecs = Object.values(this.store.state.readingProgress || {}).reduce((s, p) => s + Number(p?.readSeconds || 0), 0);
+		const durText = formatReadingDuration(totalSecs) || '0m';
+		return isChineseLocale(this.doc)
+			? `当前已开 ${liveCount} 篇 · ${this.store.state.groups.length} 个分组 · 累计精读 ${durText}`
+			: `${liveCount} open · ${this.store.state.groups.length} groups · ${durText} total reading`;
+	}
+
 	openHub(anchor?: HTMLElement): void {
 		this.close();
 		const host = this.doc.documentElement || this.doc.body;
@@ -45,25 +59,19 @@ export class WorkspacePopover {
 
 		const backdrop = createWorkspaceElement(this.doc, 'div');
 		backdrop.id = 'zbf-hub-backdrop';
-		backdrop.addEventListener('mousedown', (e) => {
-			if (e.target === backdrop) this.close();
-		});
+		backdrop.addEventListener('mousedown', (e) => { if (e.target === backdrop) this.close(); });
 
 		const modal = createWorkspaceElement(this.doc, 'div');
 		modal.className = 'zbf-hub-box';
 		modal.addEventListener('keydown', (e) => {
-			if ((e as KeyboardEvent).key === 'Escape') {
-				e.preventDefault();
-				e.stopPropagation();
-				this.close();
-			}
+			if ((e as KeyboardEvent).key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.close(); }
 		});
 
 		const header = createWorkspaceElement(this.doc, 'div');
 		header.className = 'zbf-hub-head';
 		const title = createWorkspaceElement(this.doc, 'div');
 		title.className = 'zbf-hub-title';
-		title.textContent = '工作区与会话快照中心';
+		title.textContent = this.t('工作区与会话快照中心', 'Workspace & Session Snapshots');
 		const closeBtn = createWorkspaceElement(this.doc, 'button');
 		closeBtn.type = 'button';
 		closeBtn.className = 'zbf-hub-close';
@@ -74,17 +82,15 @@ export class WorkspacePopover {
 		const nameInput = createWorkspaceElement(this.doc, 'input') as HTMLInputElement;
 		nameInput.type = 'text';
 		nameInput.className = 'zbf-hub-input';
-		nameInput.placeholder = '输入工作区快照或模板名称（如：论文修改轮次）...';
+		nameInput.placeholder = this.t('输入工作区快照或模板名称（如：论文修改轮次）...', 'Snapshot or template name (e.g., Revision Round)...');
 		nameInput.addEventListener('keydown', (e) => {
 			const ke = e as KeyboardEvent;
-			if (!ke.isComposing && ke.key === 'Enter') {
-				e.preventDefault();
-				saveBtn.click();
-			}
+			if (!ke.isComposing && ke.key === 'Enter') { e.preventDefault(); saveBtn.click(); }
 		});
 
 		const statusEl = createWorkspaceElement(this.doc, 'div');
 		statusEl.className = 'zbf-hub-status';
+		statusEl.textContent = this.buildInsightsSummary();
 
 		const actions = createWorkspaceElement(this.doc, 'div');
 		actions.className = 'zbf-hub-actions';
@@ -92,12 +98,12 @@ export class WorkspacePopover {
 		const saveBtn = createWorkspaceElement(this.doc, 'button');
 		saveBtn.type = 'button';
 		saveBtn.className = 'zbf-hub-btn primary';
-		saveBtn.textContent = '保存当前快照';
+		saveBtn.textContent = this.t('保存当前快照', 'Save Snapshot');
 		saveBtn.addEventListener('click', () => {
-			const name = nameInput.value.trim() || `快照 ${new Date().toLocaleTimeString()}`;
+			const name = nameInput.value.trim() || `${this.t('快照', 'Snapshot')} ${new Date().toLocaleTimeString()}`;
 			this.store.saveSession(name, { isTemplate: false, openKeys: this.tabs.openKeys(this.win) });
 			nameInput.value = '';
-			statusEl.textContent = `已保存工作区快照「${name}」`;
+			statusEl.textContent = this.t(`已保存工作区快照「${name}」`, `Saved workspace snapshot "${name}"`);
 			renderLists();
 			this.onRefresh();
 		});
@@ -105,12 +111,12 @@ export class WorkspacePopover {
 		const tplBtn = createWorkspaceElement(this.doc, 'button');
 		tplBtn.type = 'button';
 		tplBtn.className = 'zbf-hub-btn';
-		tplBtn.textContent = '存为分组模板';
+		tplBtn.textContent = this.t('存为分组模板', 'Save Template');
 		tplBtn.addEventListener('click', () => {
-			const name = nameInput.value.trim() || `模板 ${new Date().toLocaleTimeString()}`;
+			const name = nameInput.value.trim() || `${this.t('模板', 'Template')} ${new Date().toLocaleTimeString()}`;
 			this.store.saveSession(name, { isTemplate: true });
 			nameInput.value = '';
-			statusEl.textContent = `已保存结构模板「${name}」`;
+			statusEl.textContent = this.t(`已保存结构模板「${name}」`, `Saved group template "${name}"`);
 			renderLists();
 			this.onRefresh();
 		});
@@ -118,7 +124,7 @@ export class WorkspacePopover {
 		const exportBtn = createWorkspaceElement(this.doc, 'button');
 		exportBtn.type = 'button';
 		exportBtn.className = 'zbf-hub-btn';
-		exportBtn.textContent = '导出 JSON';
+		exportBtn.textContent = this.t('导出 JSON', 'Export JSON');
 		exportBtn.addEventListener('click', async () => {
 			const msg = await exportWorkspaceJson(this.win, this.store);
 			if (msg) statusEl.textContent = msg;
@@ -127,19 +133,13 @@ export class WorkspacePopover {
 		const importBtn = createWorkspaceElement(this.doc, 'button');
 		importBtn.type = 'button';
 		importBtn.className = 'zbf-hub-btn';
-		importBtn.textContent = '导入 JSON';
+		importBtn.textContent = this.t('导入 JSON', 'Import JSON');
 		importBtn.addEventListener('click', async () => {
 			await importWorkspaceJsonInteractive(
 				this.win,
 				this.store,
-				() => {
-					statusEl.textContent = '已导入工作区状态';
-					renderLists();
-					this.onRefresh();
-				},
-				() => {
-					statusEl.textContent = '导入失败：JSON 格式无效或版本不兼容';
-				},
+				() => { statusEl.textContent = this.t('已导入工作区状态', 'Workspace imported'); renderLists(); this.onRefresh(); },
+				() => { statusEl.textContent = this.t('导入失败：JSON 格式无效或版本不兼容', 'Import failed: invalid or incompatible JSON'); },
 			);
 		});
 
@@ -151,43 +151,30 @@ export class WorkspacePopover {
 		const renderLists = () => {
 			listsWrap.textContent = '';
 			const suggestions = renderPublicationSuggestionsSection(
-				this.doc,
-				this.store,
-				this.tabs.getPublicationSuggestions(this.win),
-				() => {
-					statusEl.textContent = '已按期刊 / 会议自动建立文献分组';
-					renderLists();
-					this.onRefresh();
-				},
+				this.doc, this.store, this.tabs.getPublicationSuggestions(this.win),
+				() => { statusEl.textContent = this.t('已按期刊 / 会议自动建立文献分组', 'Grouped papers by publication'); renderLists(); this.onRefresh(); },
 			);
 			if (suggestions) listsWrap.appendChild(suggestions);
 
 			const handlers = {
-				win: this.win,
-				store: this.store,
-				tabs: this.tabs,
+				win: this.win, store: this.store, tabs: this.tabs,
 				onRestore: (ses: any, merge: boolean) => {
 					this.close();
 					void this.tabs.restoreSession(this.win, ses, merge).then(() => this.onRefresh());
 				},
-				onChanged: () => {
-					renderLists();
-					this.onRefresh();
-				},
+				onChanged: () => { renderLists(); this.onRefresh(); },
 			};
 
 			listsWrap.appendChild(renderSessionSection(
-				this.doc,
-				'已保存快照与模板',
+				this.doc, this.t('已保存快照与模板', 'Saved Snapshots & Templates'),
 				this.store.state.sessions,
-				'暂无已保存的快照或模板，可在上方输入名称保存。',
+				this.t('暂无已保存的快照或模板，可在上方输入名称保存。', 'No saved snapshots or templates yet.'),
 				{ ...handlers, isRolling: false },
 			));
 			listsWrap.appendChild(renderSessionSection(
-				this.doc,
-				'自动滚动快照',
+				this.doc, this.t('自动滚动快照', 'Auto Rolling Snapshots'),
 				this.store.state.rollingSessions,
-				'暂无自动滚动快照。',
+				this.t('暂无自动滚动快照。', 'No rolling snapshots yet.'),
 				{ ...handlers, isRolling: true },
 			));
 		};
@@ -237,47 +224,34 @@ export class WorkspacePopover {
 		const stale = this.tabs.findStaleTabs(this.win);
 		const title = createWorkspaceElement(this.doc, 'div');
 		title.className = 'zbf-popup-header';
-		title.textContent = `建议清理的标签页（超过 ${days} 天未查看：${stale.length} 篇）`;
+		title.textContent = this.t(`建议清理的标签页（超过 ${days} 天未查看：${stale.length} 篇）`, `Stale tabs (unviewed > ${days}d: ${stale.length})`);
 		pop.appendChild(title);
 
 		if (!stale.length) {
 			const empty = createWorkspaceElement(this.doc, 'div');
 			empty.className = 'zbf-popup-empty';
-			empty.textContent = '当前没有长期未查看的陈旧标签页。';
+			empty.textContent = this.t('当前没有长期未查看的陈旧标签页。', 'No stale tabs found.');
 			pop.appendChild(empty);
 		} else {
 			for (const tab of stale.slice(0, 12)) {
 				const row = createWorkspaceElement(this.doc, 'div');
 				row.className = 'zbf-stale-row';
-
 				const label = createWorkspaceElement(this.doc, 'span');
 				label.className = 'zbf-stale-title';
 				label.textContent = this.tabs.getDisplayTitle(tab);
-				label.addEventListener('click', () => {
-					this.close();
-					this.tabs.selectTab(this.win, tab.tabID);
-					this.onRefresh();
-				});
+				label.addEventListener('click', () => { this.close(); this.tabs.selectTab(this.win, tab.tabID); this.onRefresh(); });
 
 				const sleepBtn = createWorkspaceElement(this.doc, 'button');
 				sleepBtn.type = 'button';
 				sleepBtn.className = 'zbf-mini-btn';
-				sleepBtn.textContent = '休眠';
-				sleepBtn.addEventListener('click', () => {
-					this.tabs.sleepTab(this.win, tab.tabID);
-					this.close();
-					this.onRefresh();
-				});
+				sleepBtn.textContent = this.t('休眠', 'Sleep');
+				sleepBtn.addEventListener('click', () => { this.tabs.sleepTab(this.win, tab.tabID); this.close(); this.onRefresh(); });
 
 				const closeBtn = createWorkspaceElement(this.doc, 'button');
 				closeBtn.type = 'button';
 				closeBtn.className = 'zbf-mini-btn danger';
-				closeBtn.textContent = '关闭';
-				closeBtn.addEventListener('click', () => {
-					void this.tabs.closeTabs(this.win, [tab.tabID], { preserveVirtual: true });
-					this.close();
-					this.onRefresh();
-				});
+				closeBtn.textContent = this.t('关闭', 'Close');
+				closeBtn.addEventListener('click', () => { void this.tabs.closeTabs(this.win, [tab.tabID], { preserveVirtual: true }); this.close(); this.onRefresh(); });
 
 				row.append(label, sleepBtn, closeBtn);
 				pop.appendChild(row);
@@ -290,37 +264,22 @@ export class WorkspacePopover {
 			const sleepAll = createWorkspaceElement(this.doc, 'button');
 			sleepAll.type = 'button';
 			sleepAll.className = 'zbf-mini-btn';
-			sleepAll.textContent = '全部休眠';
-			sleepAll.addEventListener('click', () => {
-				this.tabs.sleepTabs(this.win, stale.map((t) => t.tabID));
-				this.close();
-				this.onRefresh();
-			});
+			sleepAll.textContent = this.t('全部休眠', 'Sleep All');
+			sleepAll.addEventListener('click', () => { this.tabs.sleepTabs(this.win, stale.map((t) => t.tabID)); this.close(); this.onRefresh(); });
 
 			const closeAll = createWorkspaceElement(this.doc, 'button');
 			closeAll.type = 'button';
 			closeAll.className = 'zbf-mini-btn danger';
-			closeAll.textContent = '全部关闭';
-			closeAll.addEventListener('click', () => {
-				void this.tabs.closeTabs(this.win, stale.map((t) => t.tabID), { preserveVirtual: true, protectPinned: true });
-				this.close();
-				this.onRefresh();
-			});
+			closeAll.textContent = this.t('全部关闭', 'Close All');
+			closeAll.addEventListener('click', () => { void this.tabs.closeTabs(this.win, stale.map((t) => t.tabID), { preserveVirtual: true, protectPinned: true }); this.close(); this.onRefresh(); });
 
 			footer.append(sleepAll, closeAll);
 			pop.appendChild(footer);
 		}
 
 		this.activePopup = pop;
-		const outside = (e: Event) => {
-			if (!pop.contains(e.target as Node)) this.close();
-		};
-		const onKey = (e: Event) => {
-			if ((e as KeyboardEvent).key === 'Escape') {
-				e.preventDefault();
-				this.close();
-			}
-		};
+		const outside = (e: Event) => { if (!pop.contains(e.target as Node)) this.close(); };
+		const onKey = (e: Event) => { if ((e as KeyboardEvent).key === 'Escape') { e.preventDefault(); this.close(); } };
 		this.boundOutside = outside;
 		this.boundKeydown = onKey;
 		this.outsideTimer = this.win.setTimeout(() => {
@@ -331,25 +290,14 @@ export class WorkspacePopover {
 	}
 
 	close(): void {
-		if (this.outsideTimer !== null) {
-			this.win.clearTimeout(this.outsideTimer);
-			this.outsideTimer = null;
-		}
+		if (this.outsideTimer !== null) { this.win.clearTimeout(this.outsideTimer); this.outsideTimer = null; }
 		this.activeBackdrop?.remove();
 		this.activeBackdrop = null;
 		this.activePopup?.remove();
 		this.activePopup = null;
-		if (this.boundOutside) {
-			this.doc.removeEventListener('mousedown', this.boundOutside, true);
-			this.boundOutside = null;
-		}
-		if (this.boundKeydown) {
-			this.doc.removeEventListener('keydown', this.boundKeydown, true);
-			this.boundKeydown = null;
-		}
+		if (this.boundOutside) { this.doc.removeEventListener('mousedown', this.boundOutside, true); this.boundOutside = null; }
+		if (this.boundKeydown) { this.doc.removeEventListener('keydown', this.boundKeydown, true); this.boundKeydown = null; }
 	}
 
-	destroy(): void {
-		this.close();
-	}
+	destroy(): void { this.close(); }
 }

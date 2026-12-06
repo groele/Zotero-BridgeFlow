@@ -169,6 +169,14 @@ export const PREVIEW_CSS = `
 .ztf-pdf-root[data-layout-mode="full"] .ztf-pdf-viewport {
 	flex: 1 1 auto; max-block-size: calc(100vh - 96px); block-size: 100%;
 }
+.ztf-pdf-tab-select {
+	max-inline-size: 132px; padding-inline: 5px; text-overflow: ellipsis;
+}
+.ztf-pdf-lock-btn[data-active="true"] {
+	border-color: var(--accent-blue50, #2563eb);
+	background: light-dark(rgba(37, 99, 235, 0.14), rgba(96, 165, 250, 0.24));
+	color: light-dark(#1d4ed8, #93c5fd); font-weight: 600;
+}
 `;
 
 export function ensurePdfPreviewStyles(doc: Document): void {
