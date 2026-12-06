@@ -38,7 +38,7 @@ export class BridgeFlowApp {
 
 		this.kernel.registerBridge(new CopyHistoryBridge(this.kernel, this.services));
 		this.kernel.registerBridge(new CiteBadgeBridge(this.kernel, this.workspace));
-		this.kernel.registerBridge(new SpotlightFusionBridge(this.kernel, this.workspace, this.wordCite));
+		this.kernel.registerBridge(new SpotlightFusionBridge(this.kernel, this.workspace, this.wordCite, this.services.clipboard));
 		this.kernel.registerBridge(new VisualNotesBridge(this.kernel, this.workspace, this.visualNotes));
 	}
 

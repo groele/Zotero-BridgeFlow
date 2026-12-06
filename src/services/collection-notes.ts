@@ -15,6 +15,7 @@ export interface ChildNoteSummary {
 	readonly heading: string;
 	readonly snippet: string;
 	readonly dateModified: string;
+	readonly duplicateCount?: number;
 }
 
 export interface ItemNotesAggregate {
@@ -222,6 +223,7 @@ export function collectHubNotes(
 		const briefNote = String(getBriefNote(item) || '').trim();
 
 		const childNotes: ChildNoteSummary[] = [];
+		const seenNotes = new Map<string, number>();
 		const noteIDs: number[] = typeof item.getNotes === 'function' ? (item.getNotes() || []) : [];
 		for (const nid of noteIDs) {
 			const noteItem = hostItems?.get?.(nid);
@@ -229,12 +231,16 @@ export function collectHubNotes(
 			const rawHtml = String(noteItem.getNote?.() || noteItem.note || '');
 			const parsed = stripNoteHtml(rawHtml);
 			if (!parsed.snippet) continue;
-			childNotes.push({
-				noteID: Number(nid),
-				heading: parsed.heading || '笔记',
-				snippet: parsed.snippet,
-				dateModified: String(noteItem.dateModified || '').slice(0, 10),
-			});
+			const heading = parsed.heading || '笔记';
+			const sig = `${heading}\0${parsed.snippet}`;
+			const existingIdx = seenNotes.get(sig);
+			if (existingIdx !== undefined) {
+				const prev = childNotes[existingIdx];
+				childNotes[existingIdx] = { ...prev, duplicateCount: (prev.duplicateCount || 1) + 1 };
+				continue;
+			}
+			seenNotes.set(sig, childNotes.length);
+			childNotes.push({ noteID: Number(nid), heading, snippet: parsed.snippet, dateModified: String(noteItem.dateModified || '').slice(0, 10) });
 		}
 
 		const hay = [title, creatorYear, briefNote, ...childNotes.map((n) => `${n.heading} ${n.snippet}`)].join(' ');

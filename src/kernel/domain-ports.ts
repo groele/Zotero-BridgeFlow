@@ -38,7 +38,7 @@ export interface WordCitePort {
 
 export interface VisualNotesPort {
 	openMatrix(win: Window, title: string, itemIDs: readonly number[]): void;
-	openHub(win: Window, initialTab?: 'annotations' | 'notes'): void;
+	openHub(win: Window, initialTab?: 'annotations' | 'notes', initialScope?: 'collection' | 'selected' | 'tabs' | 'word' | 'group'): void;
 	toggleGallery(win: Window, mode?: 'gallery' | 'board'): void;
 	refreshLibraryViews(affectedIDs?: Iterable<number>, readingOnly?: boolean): void;
 }

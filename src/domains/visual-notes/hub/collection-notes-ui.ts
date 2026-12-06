@@ -236,6 +236,9 @@ export function renderHubNotesList(opts: {
 	dataSource?: VisualNotesDataSource;
 	terms: readonly string[];
 	zh: boolean;
+	clipboard?: UnifiedClipboardService;
+	wordBadges?: ReadonlyMap<number, CitationBadgeInfo> | null;
+	onCiteWord?: (itemID: number) => void;
 	onRemarkMutated?: () => void;
 	onStatus: (msg: string) => void;
 	onOpenItem?: (itemID: number) => void;
@@ -267,6 +270,7 @@ export function renderHubNotesList(opts: {
 		const titleSpan = hubEl(doc, 'span');
 		renderRichTitleNodes(doc, titleSpan, entry.title);
 		itemBtn.appendChild(titleSpan);
+		appendMatrixWordBadge(doc, itemBtn, opts.wordBadges?.get(entry.itemID), zh);
 		const openEntry = () => {
 			if (opts.onOpenItem) opts.onOpenItem(entry.itemID);
 			else (win as any).ZoteroPane?.itemsView?.selectItem?.(entry.itemID);
@@ -276,12 +280,35 @@ export function renderHubNotesList(opts: {
 		meta.className = 'zbf-notebook-meta';
 		meta.textContent = entry.creatorYear;
 		headMain.append(itemBtn, meta);
+		const headBtns = hubEl(doc, 'div');
+		headBtns.className = 'zbf-reading-ref-actions';
+		if (opts.clipboard && entry.item) {
+			const citeCopyBtn = hubEl(doc, 'button');
+			citeCopyBtn.type = 'button';
+			citeCopyBtn.className = 'zbf-reading-open-pill';
+			citeCopyBtn.textContent = zh ? '复制引文' : 'Copy Cite';
+			citeCopyBtn.addEventListener('click', () => {
+				void opts.clipboard!.copyItems([entry.item], { source: 'tab-menu' }).then((ok) => {
+					opts.onStatus(ok ? (zh ? '✓ 已复制 CSL 引文并记入反查历史' : '✓ Copied CSL citation') : (zh ? '✕ 复制失败' : '✕ Copy failed'));
+				});
+			});
+			headBtns.appendChild(citeCopyBtn);
+		}
+		if (opts.onCiteWord) {
+			const citeBtn = hubEl(doc, 'button');
+			citeBtn.type = 'button';
+			citeBtn.className = 'zbf-reading-open-pill';
+			citeBtn.textContent = zh ? '插 Word' : 'Cite';
+			citeBtn.addEventListener('click', () => opts.onCiteWord?.(entry.itemID));
+			headBtns.appendChild(citeBtn);
+		}
 		const openBtn = hubEl(doc, 'button');
 		openBtn.type = 'button';
 		openBtn.className = 'zbf-reading-open-pill';
 		openBtn.textContent = zh ? '打开文献' : 'Open';
 		openBtn.addEventListener('click', openEntry);
-		head.append(headMain, openBtn);
+		headBtns.appendChild(openBtn);
+		head.append(headMain, headBtns);
 
 		const briefRow = hubEl(doc, 'div');
 		briefRow.className = 'zbf-notebook-brief-row';
@@ -314,10 +341,11 @@ export function renderHubNotesList(opts: {
 		for (const cn of entry.childNotes) {
 			const noteBox = hubEl(doc, 'details');
 			const summary = hubEl(doc, 'summary');
-			summary.textContent = cn.heading;
+			summary.textContent = (cn.duplicateCount || 1) > 1 ? `${cn.heading} (×${cn.duplicateCount})` : cn.heading;
 			const excerpt = hubEl(doc, 'p');
 			noteBox.className = 'zbf-notebook-note-box';
-			renderHighlightedSnippet(doc, excerpt, `${cn.dateModified ? `[${cn.dateModified}] ` : ''}${cn.snippet}`, terms);
+			const bodyText = cn.snippet.startsWith(`${cn.heading} · `) ? cn.snippet.slice(cn.heading.length + 3) : cn.snippet;
+			renderHighlightedSnippet(doc, excerpt, `${cn.dateModified ? `[${cn.dateModified}] ` : ''}${bodyText}`, terms);
 			const open = hubEl(doc, 'button');
 			open.type = 'button';
 			open.textContent = zh ? '打开完整笔记' : 'Open full note';

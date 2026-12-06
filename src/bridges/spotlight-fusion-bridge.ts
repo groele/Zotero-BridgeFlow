@@ -3,6 +3,7 @@ import type { WordCitePort, WorkspacePort } from '../kernel/domain-ports.ts';
 import { tLocale } from '../kernel/locale.ts';
 import type { PluginKernel } from '../kernel/plugin-kernel.ts';
 import type { BridgeModule, CitationBadgeInfo, CitationSnapshotPayload, SpotlightItemResult } from '../kernel/types.ts';
+import type { UnifiedClipboardService } from '../services/clipboard-service.ts';
 import { getCachedPrimaryItemFields } from '../services/item-resolution.ts';
 
 export type SpotlightWorkspacePort = Pick<
@@ -11,6 +12,7 @@ export type SpotlightWorkspacePort = Pick<
 >;
 
 export type WordSnapshotSource = Partial<Pick<WordCitePort, 'getSnapshot'>>;
+export type SpotlightClipboardSource = Pick<UnifiedClipboardService, 'copyItems'>;
 
 function matchesCmdQuery(rawTerm: string, title: string, subtitle: string, keywords: string): boolean {
 	const clean = rawTerm.replace(/^>\s*/, '').trim().toLowerCase();
@@ -33,13 +35,15 @@ export class SpotlightFusionBridge implements BridgeModule {
 	private readonly kernel: PluginKernel;
 	private readonly workspace?: SpotlightWorkspacePort;
 	private readonly wordCite?: WordSnapshotSource;
+	private readonly clipboard?: SpotlightClipboardSource;
 	private latestSnapshot: CitationSnapshotPayload | null = null;
 	private sortedByMap = new WeakMap<ReadonlyMap<number, CitationBadgeInfo>, Array<[number, CitationBadgeInfo]>>();
 
-	constructor(kernel: PluginKernel, workspace?: SpotlightWorkspacePort, wordCite?: WordSnapshotSource) {
+	constructor(kernel: PluginKernel, workspace?: SpotlightWorkspacePort, wordCite?: WordSnapshotSource, clipboard?: SpotlightClipboardSource) {
 		this.kernel = kernel;
 		this.workspace = workspace;
 		this.wordCite = wordCite;
+		this.clipboard = clipboard;
 	}
 
 	private sortedCitations(byItemID: ReadonlyMap<number, CitationBadgeInfo>): Array<[number, CitationBadgeInfo]> {
@@ -110,9 +114,14 @@ export class SpotlightFusionBridge implements BridgeModule {
 									title,
 									subtitle: sub || activeDocName,
 									badge: `Word [${info.ordinal}]`,
+									itemID,
 									action: () => {
 										const ws = this.kernel.ports.get('workspace') ?? this.workspace;
 										if (ws) void ws.focusOrOpenItem({ itemID, preferExistingTab: true }, win);
+									},
+									secondaryActions: {
+										citeWord: () => this.kernel.ports.get('word-cite')?.insertItems([itemID], win).then(() => undefined),
+										copyCitation: it && this.clipboard ? () => this.clipboard!.copyItems([it], { source: 'spotlight' }).then(() => undefined) : undefined,
 									},
 								});
 								if (out.length >= 8) break;
@@ -181,6 +190,31 @@ export class SpotlightFusionBridge implements BridgeModule {
 									ws?.groupOpenTabsByItemIDs(activeDocName, ids, win);
 								},
 							});
+						}
+
+						if (activeByItem.size > 0 && this.kernel.prefs.get('modules.visualNotes.enable') && this.kernel.prefs.get('visualNotes.collectionHub.enable')) {
+							const hubTitle = tLocale(
+								`> 打开文献笔记与标注中心（Word 已引）：${activeDocName}`,
+								`> Open Notes & Annotations Hub (Word Cited): ${activeDocName}`,
+								doc,
+							);
+							const hubSub = tLocale(
+								`集中检阅「${activeDocName}」已引 ${activeByItem.size} 篇文献的简记、子笔记与批注`,
+								`Browse brief notes, child notes & annotations for ${activeByItem.size} Word-cited items`,
+								doc,
+							);
+							if (matchesCmdQuery(term, hubTitle, hubSub, 'word hub notes annotations 笔记 标注 简记 中心')) {
+								out.push({
+									id: `cmd:hub-word:${activeID}`,
+									category: 'command',
+									title: hubTitle,
+									subtitle: hubSub,
+									badge: tLocale('中心', 'Hub', doc),
+									action: () => {
+										this.kernel.ports.get('visual-notes')?.openHub(win, 'annotations', 'word');
+									},
+								});
+							}
 						}
 
 						if (activeByItem.size > 0 && this.kernel.prefs.get('modules.visualNotes.enable') && this.kernel.prefs.get('workspace.enableAnnotationMatrix')) {

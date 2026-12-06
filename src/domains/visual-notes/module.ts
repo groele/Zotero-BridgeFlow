@@ -139,7 +139,7 @@ export class VisualNotesDomainModule implements DomainModule {
 
 		this.disposables.add(this.kernel.ports.register('visual-notes', {
 			openMatrix: (win, title, itemIDs) => this.kernel.bus.emit('visual-notes:open-matrix', { win, title, itemIDs }),
-			openHub: (win, initialTab) => this.openCollectionHub(win, initialTab),
+			openHub: (win, initialTab, initialScope) => this.openCollectionHub(win, initialTab, initialScope),
 			toggleGallery: (win, mode) => this.toggleGalleryBoard(win, mode),
 			refreshLibraryViews: (affectedIDs, readingOnly) => this.refreshLibraryViews(affectedIDs, readingOnly),
 		}));
@@ -270,7 +270,7 @@ export class VisualNotesDomainModule implements DomainModule {
 		}
 	}
 
-	openCollectionHub(win: Window, initialTab?: 'annotations' | 'notes'): void {
+	openCollectionHub(win: Window, initialTab?: 'annotations' | 'notes', initialScope?: 'collection' | 'selected' | 'tabs' | 'word' | 'group'): void {
 		if (!this.active || !win || !this.kernel.prefs.get('visualNotes.collectionHub.enable')) return;
 		const getWordBadges = () => this.kernel.ports.get('word-cite')?.getSnapshot()?.byItemID ?? null;
 		const getScopeContext = () => {
@@ -284,12 +284,15 @@ export class VisualNotesDomainModule implements DomainModule {
 			const activeGroup = (activeItemId > 0 ? groups.find((g) => g.itemIDs.includes(activeItemId)) : null) ?? groups[0] ?? null;
 			return { wordCitedIDs: snap?.citedItemIDs, wordDocName: snap?.activeDocumentName, activeGroup };
 		};
-		const wordPort = this.kernel.ports.get('word-cite');
 		openCollectionNotesHubModal({
 			win, openItem: id => openLibraryItem(id, win, this.kernel.ports.get('workspace')), prefs: this.kernel.prefs, bus: this.kernel.bus,
-			clipboard: this.services.clipboard, csl: this.services.csl, dataSource: this.dataSource, initialTab,
+			clipboard: this.services.clipboard, csl: this.services.csl, dataSource: this.dataSource, initialTab, initialScope,
 			getScopeContext, getWordBadges,
-			onCiteWord: wordPort && wordPort.getSnapshot()?.activeSessionID ? (id) => { void wordPort.insertItems([id], win); } : undefined,
+			onCiteWord: this.kernel.prefs.get('modules.wordCite.enable') ? (id) => {
+				const wp = this.kernel.ports.get('word-cite');
+				if (wp) void wp.insertItems([id], win);
+				else this.kernel.bus.emit('word:insert-items-request', { itemIDs: [id], win });
+			} : undefined,
 			onRemarkMutated: () => { this.remarkColumn.refresh(); this.infoBriefNote.refresh(); this.galleryBoard.refreshWindows(); },
 		});
 	}

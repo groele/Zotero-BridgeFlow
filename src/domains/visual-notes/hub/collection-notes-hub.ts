@@ -10,7 +10,11 @@ import { getAnnotationLinkIndex } from '../../../services/annotations/annotation
 import { summarizeAnnotationEvidence } from '../../../services/annotations/evidence-chain-summary.ts';
 import { createHubScopeMemo } from './hub-cache.ts';
 import { ensureMatrixStyles, extractQueryTerms } from './annotation-matrix-ui.ts';
-import { createCollectionHubMatrixButton } from './collection-notes-actions.ts';
+import {
+	bindHubExternalSync,
+	createCollectionHubMatrixButton,
+	createHubScopeBar,
+} from './collection-notes-actions.ts';
 import {
 	matchesEvidenceRelation,
 	renderHubRelationFilterBar,
@@ -86,26 +90,11 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 	btnTabNotes.className = 'zbf-notebook-seg-btn';
 	tabSeg.append(btnTabAnn, btnTabNotes);
 
-	const scopeSeg = hubEl(doc, 'div');
-	scopeSeg.className = 'zbf-notebook-seg';
-	const initialCtx = options.getScopeContext?.();
-	const scopeDefs: Array<[HubScopeMode, string]> = [
-		['collection', zh ? '当前分类/视图' : 'Current View'],
-		['selected', zh ? '已选文献' : 'Selected'],
-		['tabs', zh ? '已开标签' : 'Open Tabs'],
-		...(initialCtx?.activeGroup?.itemIDs.length ? [['group', zh ? '当前分组' : 'Active Group'] as [HubScopeMode, string]] : []),
-		...(initialCtx?.wordCitedIDs?.length ? [['word', zh ? 'Word 已引' : 'Word Cited'] as [HubScopeMode, string]] : []),
-	];
-	const scopeBtns = new Map<HubScopeMode, HTMLButtonElement>();
-	for (const [mode, label] of scopeDefs) {
-		const b = hubEl(doc, 'button');
-		b.type = 'button';
-		b.className = 'zbf-notebook-seg-btn';
-		b.textContent = label;
-		b.addEventListener('click', () => { activeScope = mode; activeColor = ''; scopeMemo.invalidate(); renderAll(); });
-		scopeBtns.set(mode, b);
-		scopeSeg.appendChild(b);
-	}
+	const { scopeSeg, syncButtons } = createHubScopeBar({
+		doc,
+		zh,
+		onSelect: (mode) => { activeScope = mode; activeColor = ''; scopeMemo.invalidate(); renderAll(); },
+	});
 
 	const statusEl = hubEl(doc, 'span');
 	statusEl.className = 'zbf-matrix-status';
@@ -191,8 +180,16 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 
 	let searchTimer: ReturnType<typeof setTimeout> | null = null;
 	let composing = false;
+	const unbindSync = bindHubExternalSync({
+		doc,
+		dialog,
+		bus: options.bus,
+		onInvalidate: () => scopeMemo.invalidate(),
+		onRender: () => renderAll(),
+	});
 	const cleanup = () => {
 		if (searchTimer !== null) { clearTimeout(searchTimer); searchTimer = null; }
+		unbindSync();
 		doc.removeEventListener?.('keydown', onDocKey, true);
 	};
 	const safeClose = () => { cleanup(); close(); };
@@ -233,7 +230,7 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 		btnTabNotes.textContent = zh
 			? `笔记与简记 (${notesData.totalChildNotes + notesData.totalBriefNotes})`
 			: `Notes & Briefs (${notesData.totalChildNotes + notesData.totalBriefNotes})`;
-		for (const [m, b] of scopeBtns) b.setAttribute('data-active', String(m === activeScope));
+		syncButtons(activeScope, options.getScopeContext?.());
 
 		titleEl.textContent = zh
 			? `文献笔记与标注中心 · ${latestScope.scopeTitle} (${latestScope.items.length} 篇)`
@@ -301,6 +298,7 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 				doc, win: options.win, scroll, selection, entries: notesData.entries,
 				syncExtra: Boolean(options.prefs.get('workspace.syncRemarkToExtra')),
 				dataSource: options.dataSource, terms, zh,
+				clipboard: options.clipboard, wordBadges: options.getWordBadges?.(), onCiteWord: options.onCiteWord,
 				onRemarkMutated: () => { scopeMemo.invalidate(); options.onRemarkMutated?.(); }, onStatus, onOpenItem,
 			});
 		}

@@ -152,7 +152,7 @@ export function openAnnotationMatrixModal(options: {
 	});
 	controls.appendChild(linkedChip);
 
-	const wordBadges = options.wordBadges && options.wordBadges.size > 0 ? options.wordBadges : null;
+	let wordBadges = options.wordBadges && options.wordBadges.size > 0 ? options.wordBadges : null;
 	if (wordBadges) {
 		controls.appendChild(createMatrixWordFilterChip({ doc, zh, onChange: (next) => { wordFilter = next; renderTable(); } }));
 	}
@@ -174,8 +174,13 @@ export function openAnnotationMatrixModal(options: {
 	let filterTimer: ReturnType<typeof setTimeout> | null = null;
 	let composing = false;
 	const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault?.(); close(); } };
+	const unsubSnapshot = options.bus?.on('citation:snapshot-updated', (snap) => {
+		wordBadges = snap.byItemID.size > 0 ? snap.byItemID : null;
+		renderTable();
+	});
 	const close = () => {
 		if (filterTimer !== null) { clearTimeout(filterTimer); filterTimer = null; }
+		unsubSnapshot?.();
 		doc.removeEventListener?.('keydown', onKey, true);
 		backdrop.remove();
 		closeByDocument.delete(doc);

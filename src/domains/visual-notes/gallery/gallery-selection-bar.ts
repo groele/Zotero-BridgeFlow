@@ -30,12 +30,12 @@ export function syncGallerySelectionBar(opts: {
 	lbl.textContent = zh ? `已选 ${ids.length} 篇` : `${ids.length} selected`;
 	bar.appendChild(lbl);
 
-	const addBtn = (text: string, primary: boolean, onClick: () => void) => {
+	const addBtn = (text: string, primary: boolean, onClick: (btn: HTMLButtonElement) => void) => {
 		const btn = galEl(doc, 'button');
 		btn.type = 'button';
 		btn.className = primary ? 'zbf-gal-sel-btn primary' : 'zbf-gal-sel-btn';
 		btn.textContent = text;
-		btn.addEventListener('click', (ev) => { ev.stopPropagation(); onClick(); });
+		btn.addEventListener('click', (ev) => { ev.stopPropagation(); onClick(btn); });
 		bar.appendChild(btn);
 	};
 
@@ -59,10 +59,27 @@ export function syncGallerySelectionBar(opts: {
 
 	const wordPort = kernel.prefs.get('modules.wordCite.enable') ? kernel.ports.get('word-cite') : undefined;
 	if (wordPort) {
-		addBtn(zh ? '插入 Word' : 'Insert Word', true, () => { void wordPort.insertItems(ids, win); });
+		const defaultWordLabel = zh ? '插入 Word' : 'Insert Word';
+		addBtn(defaultWordLabel, true, (btn) => {
+			btn.disabled = true;
+			btn.textContent = zh ? '插入中…' : 'Inserting…';
+			void wordPort.insertItems(ids, win).then((res) => {
+				btn.textContent = res.status === 'inserted'
+					? (zh ? `✓ 已插 ${res.itemCount} 篇` : `✓ Inserted ${res.itemCount}`)
+					: res.status === 'non-word'
+						? (zh ? '未连接 Word' : 'No Word')
+						: (zh ? '插入未完成' : 'Incomplete');
+			}).catch(() => {
+				btn.textContent = zh ? '插入失败' : 'Failed';
+			}).finally(() => {
+				doc.defaultView?.setTimeout?.(() => {
+					if (btn.isConnected) { btn.disabled = false; btn.textContent = defaultWordLabel; }
+				}, 1800);
+			});
+		});
 	}
 
-	addBtn(zh ? '取消' : 'Clear', false, onClear);
+	addBtn(zh ? '取消' : 'Clear', false, () => onClear());
 
 	if (!bar.isConnected) panel.appendChild(bar);
 }
