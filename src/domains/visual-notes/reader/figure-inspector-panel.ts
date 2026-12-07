@@ -90,7 +90,7 @@ export function mountFigureInspectorButton(
 }
 
 const PANEL_CSS = `
-#${FIG_INSPECTOR_PANEL_ID}{position:fixed;top:14px;left:14px;z-index:2147483641;width:320px;max-width:calc(100vw - 24px);max-height:min(480px,74vh);display:flex;flex-direction:column;gap:8px;padding:11px 12px;border-radius:10px;background:var(--material-background,#fff);color:var(--fill-primary,#0f172a);border:1px solid var(--fill-quinary,rgba(15,23,42,0.16));box-shadow:0 14px 36px rgba(15,23,42,0.2);font-family:system-ui,"Microsoft YaHei UI",sans-serif;font-size:12.5px;box-sizing:border-box}
+#${FIG_INSPECTOR_PANEL_ID}{position:fixed;top:44px;left:8px;z-index:2147483641;width:320px;max-width:calc(100vw - 24px);max-height:min(480px,74vh);display:flex;flex-direction:column;gap:8px;padding:11px 12px;border-radius:10px;background:var(--material-background,#fff);color:var(--fill-primary,#0f172a);border:1px solid var(--fill-quinary,rgba(15,23,42,0.16));box-shadow:0 14px 36px rgba(15,23,42,0.2);font-family:system-ui,"Microsoft YaHei UI",sans-serif;font-size:12.5px;box-sizing:border-box}
 .zbf-fi-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .zbf-fi-title{font-weight:600;font-size:13.5px}
 .zbf-fi-close,.zbf-fi-back{border:1px solid var(--fill-quinary,rgba(15,23,42,0.14));background:var(--material-sidepane,rgba(248,250,252,0.9));color:inherit;border-radius:6px;padding:2px 8px;font-size:11.5px;cursor:pointer}
@@ -152,6 +152,15 @@ export class FigureInspectorPanel {
 		if (list) {
 			list.textContent = '';
 			list.appendChild(this.el('div', 'zbf-fi-empty', tLocale('正在扫描图表题注…', 'Scanning figures & tables…', this.doc)));
+		}
+	}
+
+	showError(message: string): void {
+		const panel = this.ensurePanel();
+		const list = panel.querySelector?.('.zbf-fi-list') as HTMLElement | null;
+		if (list) {
+			list.textContent = '';
+			list.appendChild(this.el('div', 'zbf-fi-empty', message));
 		}
 	}
 

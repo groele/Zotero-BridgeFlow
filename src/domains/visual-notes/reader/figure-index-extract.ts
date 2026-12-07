@@ -1,4 +1,5 @@
 import { yieldToHost } from '../../../services/cooperative-scheduling.ts';
+import { unwrapXray } from '../../../services/host/host-queries.ts';
 import type { PdfTextItemLike } from './citation-preview-extract.ts';
 
 export interface PdfFigureEntry {
@@ -17,7 +18,7 @@ export interface PdfIndexDocLike {
 	}>;
 }
 
-const CAPTION_RE = /^(?:(Fig(?:ure|\.)?|图)\s*(\d+[A-Za-z]?)|(Table|Tab\.|表)\s*(\d+[A-Za-z]?))\s*(?:[:：.\-—]|$)\s*(.*)$/i;
+const CAPTION_RE = /^(?:(Fig(?:ure|\.)?|Scheme|Chart|图)\s*(S?\d+[A-Za-z]?)|(Table|Tab\.|表)\s*(S?\d+[A-Za-z]?))(?:\s*[:：.|—\-]\s*|\s+(?=[A-Z\u4e00-\u9fa5(]))(.*)$/i;
 const MAX_CACHED_ATTACHMENTS = 32;
 const figureIndexCache = new Map<number, readonly PdfFigureEntry[]>();
 
@@ -30,26 +31,44 @@ export function clearFigureIndexCache(attachmentID?: number): void {
 }
 
 function groupPageLines(items: readonly PdfTextItemLike[]): Array<{ y: number; text: string }> {
-	const lines: Array<{ y: number; parts: Array<{ x: number; str: string }> }> = [];
-	for (const item of items) {
+	const buckets: Array<{ y: number; parts: Array<{ x: number; endX: number; str: string }> }> = [];
+	for (const rawItem of items) {
+		const item = unwrapXray(rawItem);
 		const str = String(item?.str || '');
 		if (!str.trim()) continue;
 		const x = Number(item.transform?.[4] ?? 0);
 		const y = Number(item.transform?.[5] ?? 0);
-		const match = lines.find((l) => Math.abs(l.y - y) <= 4.5);
+		const w = Number(item.width ?? 0);
+		const endX = x + (w > 0 ? w : str.length * 4.2);
+		const match = buckets.find((l) => Math.abs(l.y - y) <= 4.5);
 		if (match) {
-			match.parts.push({ x, str });
+			match.parts.push({ x, endX, str });
 		} else {
-			lines.push({ y, parts: [{ x, str }] });
+			buckets.push({ y, parts: [{ x, endX, str }] });
 		}
 	}
-	lines.sort((a, b) => b.y - a.y);
-	return lines
-		.map((l) => {
-			l.parts.sort((a, b) => a.x - b.x);
-			return { y: l.y, text: l.parts.map((p) => p.str).join(' ').replace(/\s+/g, ' ').trim() };
-		})
-		.filter((l) => l.text.length > 0);
+	buckets.sort((a, b) => b.y - a.y);
+
+	const out: Array<{ y: number; text: string }> = [];
+	for (const bucket of buckets) {
+		bucket.parts.sort((a, b) => a.x - b.x);
+		let segParts: string[] = [];
+		let prevEndX = -Infinity;
+		for (const p of bucket.parts) {
+			if (segParts.length > 0 && p.x - prevEndX > 45) {
+				const joined = segParts.join(' ').replace(/\s+/g, ' ').trim();
+				if (joined) out.push({ y: bucket.y, text: joined });
+				segParts = [];
+			}
+			segParts.push(p.str);
+			prevEndX = Math.max(prevEndX, p.endX);
+		}
+		if (segParts.length > 0) {
+			const joined = segParts.join(' ').replace(/\s+/g, ' ').trim();
+			if (joined) out.push({ y: bucket.y, text: joined });
+		}
+	}
+	return out;
 }
 
 export function extractCaptionsFromPageItems(
@@ -67,10 +86,13 @@ export function extractCaptionsFromPageItems(
 
 		const isFig = Boolean(m[1]);
 		const kind: 'figure' | 'table' = isFig ? 'figure' : 'table';
-		const prefix = isFig ? (m[1].startsWith('图') ? '图' : 'Fig.') : (m[3].startsWith('表') ? '表' : 'Table');
+		const rawPrefix = isFig ? m[1] : m[3];
+		const prefix = isFig
+			? (rawPrefix.startsWith('图') ? '图' : /^(?:scheme|chart)$/i.test(rawPrefix) ? rawPrefix : 'Fig.')
+			: (rawPrefix.startsWith('表') ? '表' : 'Table');
 		const num = isFig ? m[2] : m[4];
 		const label = `${prefix} ${num}`;
-		const dedupKey = `${kind}:${num.toLowerCase()}`;
+		const dedupKey = `${prefix.toLowerCase()}:${num.toLowerCase()}`;
 		if (seen.has(dedupKey)) continue;
 
 		let caption = String(m[5] || '').trim();
@@ -103,7 +125,7 @@ export function extractCaptionsFromPageItems(
 
 export async function extractPdfFiguresIndex(
 	attachmentID: number,
-	pdfDoc: PdfIndexDocLike | null | undefined,
+	rawPdfDoc: PdfIndexDocLike | null | undefined,
 	signal?: AbortSignal,
 ): Promise<readonly PdfFigureEntry[]> {
 	if (attachmentID > 0 && figureIndexCache.has(attachmentID)) {
@@ -112,6 +134,7 @@ export async function extractPdfFiguresIndex(
 		figureIndexCache.set(attachmentID, hit);
 		return hit;
 	}
+	const pdfDoc = unwrapXray(rawPdfDoc);
 	if (!pdfDoc || typeof pdfDoc.getPage !== 'function') return [];
 	const total = Math.min(200, Math.max(0, Number(pdfDoc.numPages || 0)));
 	if (!total) return [];
@@ -122,11 +145,13 @@ export async function extractPdfFiguresIndex(
 		if (signal?.aborted) return [];
 		if (p > 1 && p % 8 === 1) await yieldToHost();
 		try {
-			const page = await pdfDoc.getPage(p);
-			const content = await page?.getTextContent?.();
+			const rawPage = await Promise.resolve(pdfDoc.getPage(p));
+			const page = unwrapXray(rawPage);
+			const rawContent = await Promise.resolve(page?.getTextContent?.());
+			const content = unwrapXray(rawContent);
 			if (!content?.items?.length) continue;
 			for (const entry of extractCaptionsFromPageItems(content.items, p)) {
-				const gk = `${entry.kind}:${entry.label.toLowerCase()}`;
+				const gk = entry.label.toLowerCase();
 				if (seenGlobal.has(gk)) continue;
 				seenGlobal.add(gk);
 				all.push(entry);

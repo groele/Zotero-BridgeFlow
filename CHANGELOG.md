@@ -1,3 +1,12 @@
+## v1.7.4 - 2026-12-07
+
+### Fixed
+- **Xray / `wrappedJSObject` Compartment Safety for Figure Inspector & Citation Preview**:
+  - Added `ensureXrayDocument` (`Cu.unwaiveXrays`), `unwrapXray`, and `cloneIntoWindow` (`Cu.cloneInto`) in `host-queries.ts` so `click` listeners and `FigureInspectorPanel` mount on Xray-wrapped `chromeDoc` rather than Xray-waived `event.doc` (`wrappedJSObject`).
+  - Unwrapped `primaryWin.wrappedJSObject.PDFViewerApplication.pdfDocument` (and `getPage` / `getTextContent`) across `ReaderFigureInspectorController`, `figure-index-extract.ts`, `ReaderCitationPreviewController`, and `citation-preview-extract.ts`.
+  - Mounted `FigureInspectorPanel` directly in `chromeDoc` (`top: 44px; left: 8px;`) with immediate loading feedback, 4s `pdfDocument` readiness polling, click-outside dismissal, and visible error reporting.
+- **2-Column PDF Caption Extraction**: Updated `groupPageLines` in `figure-index-extract.ts` to split horizontally separated columns (`gap > 22`) and expanded `CAPTION_RE` for `Scheme`, `Chart`, and Nature/APS delimiters (`|`, `.`, `:`).
+
 ## v1.7.3 - 2026-12-07
 
 ### Fixed

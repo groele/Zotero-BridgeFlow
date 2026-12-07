@@ -166,3 +166,34 @@ export function resolveActivePaneLibraryID(pane: any): number | undefined {
 	if (typeof rowLib === 'number' && rowLib > 0) return rowLib;
 	return (globalThis as any).Zotero?.Libraries?.userLibraryID;
 }
+
+export function ensureXrayDocument(doc: Document | null | undefined): Document | null {
+	if (!doc) return null;
+	try {
+		const cu = (globalThis as { Cu?: { unwaiveXrays?: (obj: unknown) => unknown } }).Cu;
+		if (typeof cu?.unwaiveXrays === 'function') {
+			return cu.unwaiveXrays(doc) as Document;
+		}
+	} catch { /* ignore */ }
+	return doc;
+}
+
+export function unwrapXray<T>(val: T): T {
+	if (!val || (typeof val !== 'object' && typeof val !== 'function')) return val;
+	try {
+		const unwrapped = (val as { wrappedJSObject?: T }).wrappedJSObject;
+		if (unwrapped !== undefined) return unwrapped;
+	} catch { /* ignore */ }
+	return val;
+}
+
+export function cloneIntoWindow<T>(val: T, targetWin: unknown): T {
+	if (!targetWin || val === null || typeof val !== 'object') return val;
+	try {
+		const cu = (globalThis as { Cu?: { cloneInto?: (obj: unknown, win: unknown) => unknown } }).Cu;
+		if (typeof cu?.cloneInto === 'function') {
+			return cu.cloneInto(val, targetWin) as T;
+		}
+	} catch { /* ignore */ }
+	return val;
+}

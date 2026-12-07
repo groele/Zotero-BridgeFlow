@@ -12,6 +12,7 @@ import {
 import { ReaderFigureInspectorController } from '../src/domains/visual-notes/reader/figure-inspector-controller.ts';
 import { FigureInspectorPanel } from '../src/domains/visual-notes/reader/figure-inspector-panel.ts';
 import { PluginKernel } from '../src/kernel/plugin-kernel.ts';
+import { ensureXrayDocument } from '../src/services/host/host-queries.ts';
 
 function makeMockDoc() {
 	const byId = new Map();
@@ -99,6 +100,10 @@ function makeMockDoc() {
 		body,
 		documentElement: body,
 		getElementById: (id) => byId.get(id) || null,
+		querySelector: (sel) => body.querySelector(sel),
+		querySelectorAll: (sel) => body.querySelectorAll(sel),
+		addEventListener() {},
+		removeEventListener() {},
 		createElementNS: (_ns, tag) => makeEl(tag),
 	};
 }
@@ -316,4 +321,91 @@ test('ReaderFigureInspectorController survives throwing cross-compartment chrome
 
 	figCtrl.stop();
 	kernel.shutdown();
+});
+
+test('Figure inspector handles 2-column captions, Scheme/nature delimiters, wrappedJSObject PDFViewerApplication, and Cu.unwaiveXrays', async () => {
+	clearFigureIndexCache();
+	// 1. 2-column page items at exact same y=420 + Scheme 1 + Fig. 2 |
+	const twoColItems = [
+		{ str: 'Left column body text continues here', width: 160, transform: [1, 0, 0, 1, 48, 420] },
+		{ str: 'Figure 1. Optical anisotropy of MoS2.', width: 150, transform: [1, 0, 0, 1, 312, 420] },
+		{ str: 'Scheme 1. Synthesis pathway.', width: 120, transform: [1, 0, 0, 1, 48, 300] },
+		{ str: 'Fig. 2 | Strain-dependent photoluminescence.', width: 170, transform: [1, 0, 0, 1, 312, 240] },
+	];
+	const twoColEntries = extractCaptionsFromPageItems(twoColItems, 1);
+	assert.equal(twoColEntries.length, 3);
+	assert.equal(twoColEntries[0].label, 'Fig. 1');
+	assert.match(twoColEntries[0].caption, /Optical anisotropy/);
+	assert.equal(twoColEntries[1].kind, 'figure');
+	assert.equal(twoColEntries[1].label, 'Scheme 1');
+	assert.equal(twoColEntries[2].label, 'Fig. 2');
+
+	// 2. Cu.unwaiveXrays + primaryWin.wrappedJSObject.PDFViewerApplication
+	const prevCu = globalThis.Cu;
+	const xrayChromeDoc = makeMockDoc();
+	const waivedChromeDoc = { wrappedJSObject: true };
+	globalThis.Cu = {
+		unwaiveXrays: (d) => (d === waivedChromeDoc ? xrayChromeDoc : d),
+	};
+	try {
+		assert.equal(ensureXrayDocument(waivedChromeDoc), xrayChromeDoc);
+
+		const tablist = xrayChromeDoc.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+		tablist.className = 'start';
+		const outlineBtn = xrayChromeDoc.createElementNS('http://www.w3.org/1999/xhtml', 'button');
+		outlineBtn.id = 'viewOutline';
+		outlineBtn.parentElement = tablist;
+		tablist.appendChild(outlineBtn);
+		xrayChromeDoc.body.appendChild(tablist);
+		const origGetById = xrayChromeDoc.getElementById;
+		xrayChromeDoc.getElementById = (id) => (id === 'viewOutline' ? outlineBtn : origGetById(id));
+
+		const primaryDoc = makeMockDoc();
+		const mockPdfDoc = {
+			numPages: 1,
+			getPage: async () => ({
+				wrappedJSObject: {
+					getTextContent: async () => ({ wrappedJSObject: { items: twoColItems } }),
+				},
+			}),
+		};
+		// primaryWin.PDFViewerApplication is undefined on Xray; only exists on primaryWin.wrappedJSObject!
+		const primaryWin = {
+			document: primaryDoc,
+			wrappedJSObject: {
+				PDFViewerApplication: {
+					page: 1,
+					pdfDocument: { wrappedJSObject: mockPdfDoc },
+				},
+			},
+		};
+		const reader = {
+			type: 'pdf',
+			itemID: 999,
+			_iframeWindow: { document: waivedChromeDoc },
+			_internalReader: { _primaryView: { _iframeWindow: primaryWin } },
+		};
+
+		const store = new Map();
+		const kernel = new PluginKernel({
+			prefAdapter: { get: (k) => store.get(k), set: (k, v) => store.set(k, v), clear: (k) => store.delete(k) },
+		});
+		const figCtrl = new ReaderFigureInspectorController(kernel);
+		figCtrl.start();
+		figCtrl.attachReader(reader, undefined, waivedChromeDoc);
+
+		assert.equal(tablist.children.length, 2);
+		tablist.children[1].click();
+		await new Promise((r) => setTimeout(r, 40));
+
+		const panelEl = xrayChromeDoc.getElementById('zbf-fig-inspector-panel');
+		assert.ok(panelEl, 'Expected FigureInspectorPanel mounted in Xray-wrapped chromeDoc');
+		const rows = panelEl.querySelectorAll('.zbf-fi-item');
+		assert.equal(rows.length, 3);
+
+		figCtrl.stop();
+		kernel.shutdown();
+	} finally {
+		globalThis.Cu = prevCu;
+	}
 });

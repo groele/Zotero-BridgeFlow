@@ -3,10 +3,12 @@ import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import type { Disposable } from '../../../kernel/types.ts';
 import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
 import {
+	ensureXrayDocument,
 	getReaderDocument,
 	isReaderClosedOrUninitialized,
 	resolveReaderOwnerWindow,
 	scanPendingReaders,
+	unwrapXray,
 } from '../../../services/host/host-queries.ts';
 import { getReaderPdfSurface, type ReaderPdfSurface } from '../../../services/host/reader-margin-adapter.ts';
 import { openLibraryItem } from '../../../services/open-library-item.ts';
@@ -107,7 +109,7 @@ export class ReaderCitationPreviewController {
 			clearTimeout(pendingTimer);
 			this.retryTimers.delete(reader);
 		}
-		const chromeDoc = getReaderDocument(reader);
+		const chromeDoc = ensureXrayDocument(getReaderDocument(reader));
 		const dispose = this.bindSurface(surface, chromeDoc);
 		this.attached.set(reader, dispose);
 	}
@@ -158,7 +160,9 @@ export class ReaderCitationPreviewController {
 			let query = rawQuery;
 			if (!query && destName) {
 				card.showLoading(anchorRect, '');
-				const pdfDoc = (surface.primaryWin as PdfViewerWindow).PDFViewerApplication?.pdfDocument;
+				const viewWin = unwrapXray(surface.primaryWin as PdfViewerWindow);
+				const app = unwrapXray(viewWin?.PDFViewerApplication);
+				const pdfDoc = unwrapXray(app?.pdfDocument);
 				query = await extractReferenceEntryAtDestination(pdfDoc, destName);
 				if (controller.signal.aborted) return;
 			}

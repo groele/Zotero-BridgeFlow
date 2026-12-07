@@ -2,6 +2,7 @@ import { tLocale } from '../../../kernel/locale.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import type { Disposable } from '../../../kernel/types.ts';
 import {
+	ensureXrayDocument,
 	getReaderDocument,
 	isReaderClosedOrUninitialized,
 	resolveReaderOwnerWindow,
@@ -136,7 +137,7 @@ export class ReaderFigureDarkProtectController {
 			prev.dispose();
 			this.attached.delete(reader);
 		}
-		const chromeDoc = eventDoc || getReaderDocument(reader);
+		const chromeDoc = ensureXrayDocument(getReaderDocument(reader) ?? eventDoc);
 		if (!chromeDoc) return;
 
 		let primaryObs: MutationObserver | null = null;

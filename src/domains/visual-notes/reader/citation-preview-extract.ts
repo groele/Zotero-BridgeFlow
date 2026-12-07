@@ -1,7 +1,9 @@
+import { unwrapXray } from '../../../services/host/host-queries.ts';
 import { formatCreatorYear, safeGetItemField } from '../../../services/item-resolution.ts';
 
 export interface PdfTextItemLike {
 	readonly str?: string;
+	readonly width?: number;
 	readonly transform?: readonly number[];
 	readonly height?: number;
 	readonly hasEOL?: boolean;
@@ -160,9 +162,10 @@ function parsePageNamedDest(destName: string): { pageIndex?: number; y?: number 
 }
 
 export async function extractReferenceEntryAtDestination(
-	pdfDoc: PdfDocLike | null | undefined,
+	rawPdfDoc: PdfDocLike | null | undefined,
 	destName: string,
 ): Promise<string> {
+	const pdfDoc = unwrapXray(rawPdfDoc);
 	if (!pdfDoc || !destName || typeof pdfDoc.getPage !== 'function') return '';
 	try {
 		let pageIndex: number | undefined;
@@ -173,12 +176,13 @@ export async function extractReferenceEntryAtDestination(
 			pageIndex = direct.pageIndex;
 			targetY = direct.y;
 		} else if (typeof pdfDoc.getDestination === 'function') {
-			const dest = await pdfDoc.getDestination(destName).catch(() => null);
+			const rawDest = await Promise.resolve(pdfDoc.getDestination(destName)).catch(() => null);
+			const dest = unwrapXray(rawDest);
 			if (Array.isArray(dest) && dest.length > 0) {
 				if (typeof dest[0] === 'number') {
 					pageIndex = dest[0];
 				} else if (dest[0] && typeof pdfDoc.getPageIndex === 'function') {
-					pageIndex = await pdfDoc.getPageIndex(dest[0]).catch(() => undefined);
+					pageIndex = await Promise.resolve(pdfDoc.getPageIndex(dest[0])).catch(() => undefined);
 				}
 				if (typeof dest[3] === 'number') {
 					targetY = dest[3];
@@ -187,10 +191,20 @@ export async function extractReferenceEntryAtDestination(
 		}
 
 		if (typeof pageIndex !== 'number' || !Number.isFinite(pageIndex) || pageIndex < 0) return '';
-		const page = await pdfDoc.getPage(pageIndex + 1).catch(() => null);
-		const content = await page?.getTextContent?.().catch(() => null);
+		const rawPage = await Promise.resolve(pdfDoc.getPage(pageIndex + 1)).catch(() => null);
+		const page = unwrapXray(rawPage);
+		const rawContent = await Promise.resolve(page?.getTextContent?.()).catch(() => null);
+		const content = unwrapXray(rawContent);
 		if (!content?.items?.length) return '';
-		return extractReferenceFromTextItems(content.items, targetY);
+		const safeItems: PdfTextItemLike[] = [];
+		for (const rawItem of content.items) {
+			const it = unwrapXray(rawItem);
+			safeItems.push({
+				str: String(it?.str || ''),
+				transform: [0, 0, 0, 0, Number(it?.transform?.[4] ?? 0), Number(it?.transform?.[5] ?? 0)],
+			});
+		}
+		return extractReferenceFromTextItems(safeItems, targetY);
 	} catch {
 		return '';
 	}

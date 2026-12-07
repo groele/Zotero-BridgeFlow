@@ -1,15 +1,20 @@
+import { tLocale } from '../../../kernel/locale.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import type { Disposable } from '../../../kernel/types.ts';
 import {
+	cloneIntoWindow,
+	ensureXrayDocument,
 	getReaderDocument,
 	isReaderClosedOrUninitialized,
 	resolveReaderOwnerWindow,
 	scanPendingReaders,
+	unwrapXray,
 } from '../../../services/host/host-queries.ts';
 import { getReaderPdfSurface } from '../../../services/host/reader-margin-adapter.ts';
 import { extractPdfFiguresIndex, type PdfFigureEntry, type PdfIndexDocLike } from './figure-index-extract.ts';
 import {
 	FIG_INSPECTOR_BTN_CLASS,
+	FIG_INSPECTOR_PANEL_ID,
 	FigureInspectorPanel,
 	findReaderSidebarTablist,
 	mountFigureInspectorButton,
@@ -29,6 +34,7 @@ interface PdfViewerAppWindow extends Window {
 
 interface ReaderLike {
 	type?: string;
+	navigate?(loc: { pageIndex: number }): void;
 }
 
 export class ReaderFigureInspectorController {
@@ -101,7 +107,7 @@ export class ReaderFigureInspectorController {
 		if (!this.active || !this.isEnabled() || isReaderClosedOrUninitialized(reader)) return;
 		const typed = reader as ReaderLike;
 		if (typed.type && typed.type !== 'pdf') return;
-		const chromeDoc = eventDoc || getReaderDocument(reader);
+		const chromeDoc = ensureXrayDocument(getReaderDocument(reader) ?? eventDoc);
 		const prev = this.attached.get(reader);
 		if (prev) {
 			if (prev.btn?.isConnected) {
@@ -126,6 +132,33 @@ export class ReaderFigureInspectorController {
 		if (oldSec?.classList?.contains?.('section') && oldSec.childElementCount === 0) oldSec.remove();
 	}
 
+	private resolvePdfContext(reader: object): {
+		attachmentID: number;
+		viewWin: PdfViewerAppWindow | null;
+		pdfDoc: PdfIndexDocLike | null;
+	} {
+		const surface = getReaderPdfSurface(reader);
+		if (!surface) return { attachmentID: 0, viewWin: null, pdfDoc: null };
+		const viewWin = unwrapXray(surface.primaryWin as PdfViewerAppWindow);
+		const rawApp = unwrapXray(viewWin?.PDFViewerApplication);
+		const pdfDoc = unwrapXray(rawApp?.pdfDocument ?? null);
+		return { attachmentID: surface.attachmentID, viewWin, pdfDoc };
+	}
+
+	private async waitForPdfContext(reader: object, signal: AbortSignal): Promise<{
+		attachmentID: number;
+		viewWin: PdfViewerAppWindow | null;
+		pdfDoc: PdfIndexDocLike | null;
+	}> {
+		for (let i = 0; i < 40; i++) {
+			if (signal.aborted) return { attachmentID: 0, viewWin: null, pdfDoc: null };
+			const ctx = this.resolvePdfContext(reader);
+			if (ctx.pdfDoc) return ctx;
+			await new Promise<void>((resolve) => setTimeout(resolve, 100));
+		}
+		return this.resolvePdfContext(reader);
+	}
+
 	private bindReaderChrome(
 		reader: object,
 		chromeDoc: Document,
@@ -133,84 +166,92 @@ export class ReaderFigureInspectorController {
 	): { btn: HTMLButtonElement | null; dispose: () => void } {
 		let savedReturnPage: number | null = null;
 		let scanAbort: AbortController | null = null;
-		let activePanel: FigureInspectorPanel | null = null;
-		let boundPrimaryDoc: Document | null = null;
 		let btn: HTMLButtonElement | null = null;
 
 		const navigateTo = (pageNumber: number, y?: number) => {
-			const surface = getReaderPdfSurface(reader);
-			const app = (surface?.primaryWin as PdfViewerAppWindow | undefined)?.PDFViewerApplication;
-			if (!app) return;
-			if (app.pdfViewer?.scrollPageIntoView) {
-				app.pdfViewer.scrollPageIntoView({
-					pageNumber,
-					destArray: typeof y === 'number' ? [null, { name: 'XYZ' }, null, y + 36, null] : undefined,
-				});
-			} else {
-				app.page = pageNumber;
+			const { viewWin } = this.resolvePdfContext(reader);
+			const app = unwrapXray(viewWin?.PDFViewerApplication);
+			if (app?.pdfViewer?.scrollPageIntoView) {
+				try {
+					const destArray = typeof y === 'number' ? [null, { name: 'XYZ' }, null, y + 36, null] : undefined;
+					const params = cloneIntoWindow({ pageNumber, destArray }, viewWin);
+					app.pdfViewer.scrollPageIntoView(params);
+					return;
+				} catch { /* fall through to reader.navigate / app.page */ }
+			}
+			try {
+				(reader as ReaderLike).navigate?.({ pageIndex: Math.max(0, pageNumber - 1) });
+			} catch {
+				if (app) app.page = pageNumber;
 			}
 		};
+
+		const panel = new FigureInspectorPanel(chromeDoc, {
+			onJump: (entry: PdfFigureEntry) => {
+				const { viewWin } = this.resolvePdfContext(reader);
+				const app = unwrapXray(viewWin?.PDFViewerApplication);
+				if (savedReturnPage === null && typeof app?.page === 'number' && app.page > 0) {
+					savedReturnPage = app.page;
+				}
+				navigateTo(entry.pageNumber, entry.y);
+				panel.setCanReturn(savedReturnPage !== null);
+			},
+			onBack: () => {
+				if (savedReturnPage !== null) {
+					const target = savedReturnPage;
+					savedReturnPage = null;
+					panel.setCanReturn(false);
+					navigateTo(target);
+				}
+			},
+			onClose: () => {
+				btn?.classList?.remove?.('active');
+			},
+		});
 
 		const onKeyDown = (ev: Event) => {
-			if ((ev as KeyboardEvent).key === 'Escape' && activePanel?.isOpen()) {
+			if ((ev as KeyboardEvent).key === 'Escape' && panel.isOpen()) {
 				scanAbort?.abort();
-				activePanel.hide();
+				panel.hide();
 			}
 		};
-
-		const ensurePanel = (): FigureInspectorPanel | null => {
-			const surface = getReaderPdfSurface(reader);
-			const targetDoc = surface?.primaryDoc ?? chromeDoc;
-			if (activePanel && boundPrimaryDoc === targetDoc) return activePanel;
-			activePanel?.hide();
-			if (boundPrimaryDoc) boundPrimaryDoc.removeEventListener('keydown', onKeyDown, true);
-			boundPrimaryDoc = targetDoc;
-			boundPrimaryDoc.addEventListener('keydown', onKeyDown, true);
-			activePanel = new FigureInspectorPanel(targetDoc, {
-				onJump: (entry: PdfFigureEntry) => {
-					const curSurface = getReaderPdfSurface(reader);
-					const app = (curSurface?.primaryWin as PdfViewerAppWindow | undefined)?.PDFViewerApplication;
-					if (savedReturnPage === null && typeof app?.page === 'number' && app.page > 0) {
-						savedReturnPage = app.page;
-					}
-					navigateTo(entry.pageNumber, entry.y);
-					activePanel?.setCanReturn(savedReturnPage !== null);
-				},
-				onBack: () => {
-					if (savedReturnPage !== null) {
-						const target = savedReturnPage;
-						savedReturnPage = null;
-						activePanel?.setCanReturn(false);
-						navigateTo(target);
-					}
-				},
-				onClose: () => {
-					btn?.classList?.remove?.('active');
-				},
-			});
-			return activePanel;
+		const onPointerDown = (ev: Event) => {
+			if (!panel.isOpen()) return;
+			const target = ev.target as Node | null;
+			const panelEl = chromeDoc.getElementById?.(FIG_INSPECTOR_PANEL_ID);
+			if (panelEl && target && panelEl.contains(target)) return;
+			if (btn && target && btn.contains(target)) return;
+			panel.hide();
 		};
+		chromeDoc.addEventListener?.('keydown', onKeyDown, true);
+		chromeDoc.addEventListener?.('pointerdown', onPointerDown, true);
 
 		const togglePanel = async () => {
-			const panel = ensurePanel();
-			if (!panel) return;
 			if (panel.isOpen()) {
 				scanAbort?.abort();
 				panel.hide();
 				btn?.classList?.remove?.('active');
 				return;
 			}
-			const surface = getReaderPdfSurface(reader);
-			if (!surface) return;
 			scanAbort?.abort();
 			const controller = new AbortController();
 			scanAbort = controller;
 			btn?.classList?.add?.('active');
 			panel.showLoading();
-			const pdfDoc = (surface.primaryWin as PdfViewerAppWindow).PDFViewerApplication?.pdfDocument;
-			const entries = await extractPdfFiguresIndex(surface.attachmentID, pdfDoc, controller.signal);
-			if (controller.signal.aborted) return;
-			panel.setEntries(entries);
+			try {
+				const { attachmentID, pdfDoc } = await this.waitForPdfContext(reader, controller.signal);
+				if (controller.signal.aborted) return;
+				if (!pdfDoc) {
+					panel.showError(tLocale('PDF 文档仍在加载，请稍后再试', 'PDF document is still loading, please retry', chromeDoc));
+					return;
+				}
+				const entries = await extractPdfFiguresIndex(attachmentID, pdfDoc, controller.signal);
+				if (!controller.signal.aborted) panel.setEntries(entries);
+			} catch {
+				if (!controller.signal.aborted) {
+					panel.showError(tLocale('无法读取当前 PDF 图表目录', 'Unable to extract figures from this PDF', chromeDoc));
+				}
+			}
 		};
 
 		btn = mountFigureInspectorButton(chromeDoc, () => { void togglePanel(); }, toolbarAppend);
@@ -255,11 +296,12 @@ export class ReaderFigureInspectorController {
 				sidebarToggle?.removeEventListener?.('click', onSidebarToggle);
 				obs?.disconnect();
 				scanAbort?.abort();
-				boundPrimaryDoc?.removeEventListener('keydown', onKeyDown, true);
+				chromeDoc.removeEventListener?.('keydown', onKeyDown, true);
+				chromeDoc.removeEventListener?.('pointerdown', onPointerDown, true);
 				const sec = btn?.parentElement;
 				btn?.remove();
 				if (sec?.classList?.contains?.('section') && sec.childElementCount === 0) sec.remove();
-				activePanel?.hide();
+				panel.hide();
 			},
 		};
 	}
