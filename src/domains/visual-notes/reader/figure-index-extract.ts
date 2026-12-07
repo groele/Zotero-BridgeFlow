@@ -36,13 +36,14 @@ function groupPageLines(items: readonly PdfTextItemLike[]): Array<{ y: number; t
 		if (!str.trim()) continue;
 		const x = Number(item.transform?.[4] ?? 0);
 		const y = Number(item.transform?.[5] ?? 0);
-		const last = lines[lines.length - 1];
-		if (last && Math.abs(last.y - y) <= 4.5) {
-			last.parts.push({ x, str });
+		const match = lines.find((l) => Math.abs(l.y - y) <= 4.5);
+		if (match) {
+			match.parts.push({ x, str });
 		} else {
 			lines.push({ y, parts: [{ x, str }] });
 		}
 	}
+	lines.sort((a, b) => b.y - a.y);
 	return lines
 		.map((l) => {
 			l.parts.sort((a, b) => a.x - b.x);

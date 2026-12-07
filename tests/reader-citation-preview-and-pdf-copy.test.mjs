@@ -10,6 +10,8 @@ import {
 	isLikelyCitationLink,
 } from '../src/domains/visual-notes/reader/citation-preview-extract.ts';
 import { CitationPreviewCard } from '../src/domains/visual-notes/reader/citation-preview-card.ts';
+import { ReaderCitationPreviewController } from '../src/domains/visual-notes/reader/citation-preview-controller.ts';
+import { PluginKernel } from '../src/kernel/plugin-kernel.ts';
 
 function makeMockDoc() {
 	const byId = new Map();
@@ -69,6 +71,8 @@ function makeMockDoc() {
 		documentElement: body,
 		defaultView: { innerWidth: 1200, innerHeight: 800 },
 		getElementById: (id) => byId.get(id) || null,
+		querySelector: () => null,
+		querySelectorAll: () => [],
 		createElementNS: (_ns, tag) => makeEl(tag),
 		addEventListener() {},
 		removeEventListener() {},
@@ -267,4 +271,39 @@ test('CitationPreviewCard renders Reference Linker match state and dispatches ac
 	assert.equal(copied.length, 1);
 	assert.deepEqual(opened, [42]);
 	assert.equal(card.isOpen(), false);
+});
+
+test('ReaderCitationPreviewController retries attachReader when primaryDoc initializes after chromeDoc', async () => {
+	const store = new Map();
+	const kernel = new PluginKernel({
+		prefAdapter: {
+			get: (k) => store.get(k),
+			set: (k, v) => store.set(k, v),
+			clear: (k) => store.delete(k),
+		},
+	});
+	const chromeDoc = makeMockDoc();
+	const primaryDoc = makeMockDoc();
+	const addedListeners = [];
+	primaryDoc.addEventListener = (type) => { addedListeners.push(type); };
+	const primaryWin = { document: primaryDoc, getSelection: () => null };
+	const reader = {
+		type: 'pdf',
+		_iframeWindow: { document: chromeDoc },
+		_internalReader: { _primaryView: {} },
+	};
+
+	const ctrl = new ReaderCitationPreviewController(kernel);
+	ctrl.start();
+	ctrl.attachReader(reader);
+	assert.equal(addedListeners.length, 0);
+
+	// Now primaryDoc becomes available before the retry timer fires
+	reader._internalReader._primaryView._iframeWindow = primaryWin;
+	await new Promise((r) => setTimeout(r, 240));
+	assert.ok(addedListeners.includes('mouseover'), 'Expected mouseover listener attached after retry');
+
+	// Verify stop() cleanly detaches without throwing
+	ctrl.stop();
+	kernel.shutdown();
 });

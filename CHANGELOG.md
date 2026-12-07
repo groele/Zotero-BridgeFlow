@@ -1,3 +1,9 @@
+## v1.7.2 - 2026-12-07
+
+### Fixed
+- **Citation Preview Late-Iframe Re-Attachment**: Added `renderToolbar` listener and bounded retry in `ReaderCitationPreviewController` so newly opened PDF tabs always bind hover citation preview and the `.selection-popup` `Cite` button even when `primaryDoc` initializes after `chromeDoc`.
+- **Out-of-Order PDF.js Caption Grouping**: Updated `groupPageLines` in `figure-index-extract.ts` to merge same-Y text items across interleaved `getTextContent()` outputs and sort lines top-to-bottom.
+
 ## v1.7.1 - 2026-12-07
 
 ### Fixed

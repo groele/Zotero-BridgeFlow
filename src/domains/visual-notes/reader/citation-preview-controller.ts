@@ -2,7 +2,11 @@ import { tLocale } from '../../../kernel/locale.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import type { Disposable } from '../../../kernel/types.ts';
 import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
-import { getReaderDocument, scanPendingReaders } from '../../../services/host/host-queries.ts';
+import {
+	getReaderDocument,
+	isReaderClosedOrUninitialized,
+	scanPendingReaders,
+} from '../../../services/host/host-queries.ts';
 import { getReaderPdfSurface, type ReaderPdfSurface } from '../../../services/host/reader-margin-adapter.ts';
 import { openLibraryItem } from '../../../services/open-library-item.ts';
 import { CitationPreviewCard } from './citation-preview-card.ts';
@@ -28,7 +32,9 @@ export class ReaderCitationPreviewController {
 	private readonly clipboard?: UnifiedClipboardService;
 	private readonly attached = new Map<object, () => void>();
 	private readonly pendingReaders = new Set<object>();
+	private readonly retryTimers = new Map<object, ReturnType<typeof setTimeout>>();
 	private notifierSub: Disposable | null = null;
+	private unregisterToolbar: Disposable | null = null;
 	private active = false;
 
 	constructor(kernel: PluginKernel, clipboard?: UnifiedClipboardService) {
@@ -43,6 +49,7 @@ export class ReaderCitationPreviewController {
 	start(): void {
 		if (this.active) return;
 		this.active = true;
+		this.registerToolbarHook();
 		this.sync();
 		this.notifierSub = this.kernel.notifier?.subscribe?.(['tab'], ({ event }) => {
 			if (!this.active || !this.isEnabled()) return;
@@ -58,7 +65,11 @@ export class ReaderCitationPreviewController {
 		this.active = false;
 		this.notifierSub?.();
 		this.notifierSub = null;
+		this.unregisterToolbar?.();
+		this.unregisterToolbar = null;
 		this.pendingReaders.clear();
+		for (const timer of this.retryTimers.values()) clearTimeout(timer);
+		this.retryTimers.clear();
 		for (const dispose of [...this.attached.values()]) dispose();
 		this.attached.clear();
 	}
@@ -67,6 +78,8 @@ export class ReaderCitationPreviewController {
 		if (!this.active) return;
 		if (!this.isEnabled()) {
 			this.pendingReaders.clear();
+			for (const timer of this.retryTimers.values()) clearTimeout(timer);
+			this.retryTimers.clear();
 			for (const dispose of [...this.attached.values()]) dispose();
 			this.attached.clear();
 			return;
@@ -75,10 +88,24 @@ export class ReaderCitationPreviewController {
 		this.scanOpenReaders();
 	}
 
-	attachReader(reader: object): void {
-		if (!this.active || !this.isEnabled() || this.attached.has(reader)) return;
+	attachReader(reader: object, attempt = 0): void {
+		if (!this.active || !this.isEnabled() || this.attached.has(reader) || isReaderClosedOrUninitialized(reader)) return;
 		const surface = getReaderPdfSurface(reader);
-		if (!surface) return;
+		if (!surface) {
+			if (attempt < 10 && !this.retryTimers.has(reader)) {
+				const timer = setTimeout(() => {
+					this.retryTimers.delete(reader);
+					this.attachReader(reader, attempt + 1);
+				}, 180);
+				this.retryTimers.set(reader, timer);
+			}
+			return;
+		}
+		const pendingTimer = this.retryTimers.get(reader);
+		if (pendingTimer !== undefined) {
+			clearTimeout(pendingTimer);
+			this.retryTimers.delete(reader);
+		}
 		const chromeDoc = getReaderDocument(reader);
 		const dispose = this.bindSurface(surface, chromeDoc);
 		this.attached.set(reader, dispose);
@@ -271,6 +298,31 @@ export class ReaderCitationPreviewController {
 		};
 	}
 
+	private registerToolbarHook(): void {
+		if (this.unregisterToolbar || !this.kernel.notifier) return;
+		const readerApi = (globalThis as {
+			Zotero?: {
+				Reader?: {
+					registerEventListener?: (ev: string, fn: (e: { reader?: object }) => void, id: string) => void;
+					unregisterEventListener?: (ev: string, fn: (e: { reader?: object }) => void) => void;
+				};
+			};
+		}).Zotero?.Reader;
+		if (typeof readerApi?.registerEventListener !== 'function') return;
+		const handler = (event: { reader?: object }) => {
+			if (!this.active || !this.isEnabled() || !event?.reader) return;
+			this.attachReader(event.reader);
+		};
+		try {
+			readerApi.registerEventListener('renderToolbar', handler, this.kernel.info.id);
+			this.unregisterToolbar = () => {
+				try { readerApi.unregisterEventListener?.('renderToolbar', handler); } catch { /* ignore */ }
+			};
+		} catch {
+			this.unregisterToolbar = null;
+		}
+	}
+
 	private scanOpenReaders(): void {
 		scanPendingReaders(
 			this.pendingReaders,
@@ -284,7 +336,7 @@ export class ReaderCitationPreviewController {
 
 	private pruneClosed(): void {
 		for (const [reader, dispose] of [...this.attached.entries()]) {
-			if (!getReaderPdfSurface(reader)) {
+			if (isReaderClosedOrUninitialized(reader)) {
 				dispose();
 				this.attached.delete(reader);
 			}

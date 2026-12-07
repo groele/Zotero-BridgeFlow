@@ -118,6 +118,16 @@ test('extractPdfFiguresIndex extracts figures/tables lazily and caches per attac
 		{ str: 'Table 1. Benchmark results on Zotero 10.', transform: [1, 0, 0, 1, 50, 220] },
 		{ str: 'Fig. 2', transform: [1, 0, 0, 1, 50, 140] }, // inline mention without caption/colon -> skipped
 	];
+	// Out-of-order interleaved items on the same page
+	const interleaved = [
+		{ str: 'continued caption text.', transform: [1, 0, 0, 1, 120, 488] },
+		{ str: 'Benchmark', transform: [1, 0, 0, 1, 110, 500] },
+		{ str: 'Fig. 3:', transform: [1, 0, 0, 1, 50, 500] },
+	];
+	const interleavedRes = extractCaptionsFromPageItems(interleaved, 4);
+	assert.equal(interleavedRes.length, 1);
+	assert.equal(interleavedRes[0].label, 'Fig. 3');
+	assert.equal(interleavedRes[0].caption, 'Benchmark continued caption text.');
 	const page2Items = [
 		{ str: '图 2：跨文献引文反查延迟分布', transform: [1, 0, 0, 1, 50, 500] },
 	];
