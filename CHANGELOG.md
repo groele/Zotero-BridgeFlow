@@ -1,3 +1,8 @@
+## v1.8.5 - 2026-12-07
+
+### Improved
+- Fix horizontal overflow in the Collection Notes & Annotations Hub and polish card typography: enforce `min-width: 0` and `overflow: hidden` on the Zotero tab container and Hub shell, allow card headers to wrap cleanly without clipping action buttons, apply `word-break` and `overflow-wrap: anywhere` to titles, quotes, comments, and brief notes, refine masonry column breakpoints (`1180px` / `1720px`) with thin scrollbars, and style the matrix trigger, checkboxes, and action pills.
+
 ## v1.8.4 - 2026-12-07
 
 ### Improved

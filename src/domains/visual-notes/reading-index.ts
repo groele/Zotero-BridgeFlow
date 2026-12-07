@@ -6,8 +6,8 @@ export interface ReadingSelection { itemID: number }
 interface ReadingEntry { id: number; title: string; meta: string; count: number; weight?: number }
 
 function resolveMasonryCols(width: number): number {
-	if (width >= 1680) return 4;
-	if (width >= 1120) return 3;
+	if (width >= 1720) return 4;
+	if (width >= 1180) return 3;
 	if (width >= 740) return 2;
 	return 1;
 }

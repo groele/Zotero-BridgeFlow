@@ -76,6 +76,10 @@ export function openHubPage(
 		},
 	});
 	if (!page?.container) return;
+	if (page.container.style) {
+		page.container.style.minWidth = '0';
+		page.container.style.overflow = 'hidden';
+	}
 	pageId = page.id;
 	pages.set(owner, close);
 	disposeView = render(page.container, close);
