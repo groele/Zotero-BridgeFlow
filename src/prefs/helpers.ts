@@ -342,4 +342,17 @@ export function bindPreferenceActions(
 		void getApp()?.wordCite?.tagGovernance?.syncCitedItems?.(new Set());
 		setStatusFeedback(doc, 'zbf-prefs-status-word-tags-cleared', '✓ Cleared all managed citation tags');
 	});
+
+	for (const days of [7, 30, 90] as const) {
+		bindActionBtn(doc.getElementById(`zbf-btn-df-backfill-${days}`), async () => {
+			const res = await getApp()?.dailyFolder?.backfillRecentDays?.(days, getMainWin());
+			const msg = tLocale(
+				`✓ 近 ${days} 天回溯完成：扫描 ${res?.scanned ?? 0} 篇，归档 ${res?.filed ?? 0} 篇`,
+				`✓ Backfilled ${days}d: scanned ${res?.scanned ?? 0}, filed ${res?.filed ?? 0}`,
+				doc,
+			);
+			const statusEl = doc.getElementById('zbf-prefs-status');
+			if (statusEl) statusEl.textContent = msg;
+		});
+	}
 }

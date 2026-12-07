@@ -235,8 +235,8 @@ check('Preferences XHTML zero hardcoded CJK & subsystem horizontal tabs', () => 
 	const panelTags = [...stripped.matchAll(/<html:section\b[^>]*role="tabpanel"[^>]*>/g)].map((m) => m[0]);
 	const selectedCount = tabTags.filter((tag) => /aria-selected="true"/.test(tag)).length;
 	const visiblePanels = panelTags.filter((tag) => !/\bhidden\s*=/.test(tag)).length;
-	if (tabTags.length !== 6 || panelTags.length !== 6 || selectedCount !== 1 || visiblePanels !== 1) {
-		throw new Error(`Expected 6 horizontal subsystem tabs & panels with 1 active (tabs=${tabTags.length}, panels=${panelTags.length}, selected=${selectedCount}, visible=${visiblePanels})`);
+	if (tabTags.length !== 7 || panelTags.length !== 7 || selectedCount !== 1 || visiblePanels !== 1) {
+		throw new Error(`Expected 7 horizontal subsystem tabs & panels with 1 active (tabs=${tabTags.length}, panels=${panelTags.length}, selected=${selectedCount}, visible=${visiblePanels})`);
 	}
 });
 

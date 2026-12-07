@@ -8,7 +8,7 @@
 			<html:div class="zbf-title-left">
 				<html:img class="zbf-brand-icon" alt=""/>
 				<html:h1 id="zbf-settings-title" data-l10n-id="zbf-prefs-title"/>
-				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"1.8.5"}'>v1.8.5</html:span>
+				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"1.9.0"}'>v1.9.0</html:span>
 			</html:div>
 			<html:span id="zbf-prefs-status" class="zbf-status-pill" role="status" aria-live="polite" data-l10n-id="zbf-prefs-status-ready"/>
 		</html:div>
@@ -21,6 +21,7 @@
 		<html:button type="button" id="zbf-tab-visualnotes" class="zbf-tab-btn" role="tab" aria-selected="false" aria-controls="zbf-panel-visualnotes" tabindex="-1" data-zbf-tab="visualnotes" data-l10n-id="zbf-tab-visualnotes"/>
 		<html:button type="button" id="zbf-tab-inspector" class="zbf-tab-btn" role="tab" aria-selected="false" aria-controls="zbf-panel-inspector" tabindex="-1" data-zbf-tab="inspector" data-l10n-id="zbf-tab-inspector"/>
 		<html:button type="button" id="zbf-tab-wordcite" class="zbf-tab-btn" role="tab" aria-selected="false" aria-controls="zbf-panel-wordcite" tabindex="-1" data-zbf-tab="wordcite" data-l10n-id="zbf-tab-wordcite"/>
+		<html:button type="button" id="zbf-tab-dailyfolder" class="zbf-tab-btn" role="tab" aria-selected="false" aria-controls="zbf-panel-dailyfolder" tabindex="-1" data-zbf-tab="dailyfolder" data-l10n-id="zbf-tab-dailyfolder"/>
 		<html:button type="button" id="zbf-tab-maintenance" class="zbf-tab-btn" role="tab" aria-selected="false" aria-controls="zbf-panel-maintenance" tabindex="-1" data-zbf-tab="maintenance" data-l10n-id="zbf-tab-maintenance"/>
 	</html:nav>
 
@@ -35,6 +36,7 @@
 					<html:button type="button" class="zbf-step" data-zbf-jump="visualnotes" data-l10n-id="zbf-step-sub-2"/>
 					<html:button type="button" class="zbf-step" data-zbf-jump="inspector" data-l10n-id="zbf-step-sub-3"/>
 					<html:button type="button" class="zbf-step" data-zbf-jump="wordcite" data-l10n-id="zbf-step-sub-4"/>
+					<html:button type="button" class="zbf-step" data-zbf-jump="dailyfolder" data-l10n-id="zbf-step-sub-5"/>
 				</html:div>
 			</html:div>
 			<html:div class="zbf-card">
@@ -44,6 +46,7 @@
 					<checkbox id="zbf-chk-mod-visualnotes" preference="extensions.zotero.bridgeflow.modules.visualNotes.enable" native="true" data-l10n-id="zbf-pref-mod-visualnotes"/>
 					<checkbox id="zbf-chk-mod-inspector" preference="extensions.zotero.bridgeflow.modules.inspector.enable" native="true" data-l10n-id="zbf-pref-mod-inspector"/>
 					<checkbox id="zbf-chk-mod-wordcite" preference="extensions.zotero.bridgeflow.modules.wordCite.enable" native="true" data-l10n-id="zbf-pref-mod-wordcite"/>
+					<checkbox id="zbf-chk-mod-dailyfolder" preference="extensions.zotero.bridgeflow.modules.dailyFolder.enable" native="true" data-l10n-id="zbf-pref-mod-dailyfolder"/>
 				</html:div>
 			</html:div>
 			<html:div class="zbf-card">
@@ -877,6 +880,74 @@
 				</html:div>
 			</html:div>
 		</html:section>
+	<html:section id="zbf-panel-dailyfolder" class="zbf-panel" role="tabpanel" aria-labelledby="zbf-tab-dailyfolder" data-zbf-panel="dailyfolder" hidden="hidden">
+		<html:div id="zbf-off-dailyfolder" class="zbf-disabled-banner" hidden="hidden">
+			<html:span data-l10n-id="zbf-off-notice"/>
+			<button type="button" class="zbf-enable-mod-btn" native="true" data-zbf-enable-mod="modules.dailyFolder.enable" data-l10n-id="zbf-btn-enable-mod"/>
+		</html:div>
+		<html:div id="zbf-group-dailyfolder" class="zbf-panel-stack">
+			<html:div class="zbf-card">
+				<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-dailyfolder"/>
+				<html:div class="zbf-item-group">
+					<checkbox preference="extensions.zotero.bridgeflow.dailyFolder.showToolbarButton" native="true" data-l10n-id="zbf-pref-df-toolbar"/>
+					<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-toolbar"/>
+				</html:div>
+				<html:div class="zbf-item-group">
+					<checkbox preference="extensions.zotero.bridgeflow.dailyFolder.createOnDateClick" native="true" data-l10n-id="zbf-pref-df-create-click"/>
+					<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-create-click"/>
+				</html:div>
+				<html:div class="zbf-item-group">
+					<checkbox preference="extensions.zotero.bridgeflow.dailyFolder.showItemContextMenu" native="true" data-l10n-id="zbf-pref-df-itemmenu"/>
+					<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-itemmenu"/>
+				</html:div>
+				<html:div class="zbf-item-group">
+					<checkbox preference="extensions.zotero.bridgeflow.dailyFolder.autoFileNewItems" native="true" data-l10n-id="zbf-pref-df-autofile"/>
+					<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-autofile"/>
+				</html:div>
+				<html:div class="zbf-item-group">
+					<checkbox preference="extensions.zotero.bridgeflow.dailyFolder.enableShortcut" native="true" data-l10n-id="zbf-pref-df-shortcut"/>
+					<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-shortcut"/>
+				</html:div>
+				<html:div class="zbf-item-group">
+					<html:div class="zbf-inline-field">
+						<label data-l10n-id="zbf-pref-df-hierarchy" control="zbf-sel-df-hierarchy"/>
+						<menulist id="zbf-sel-df-hierarchy" native="true" preference="extensions.zotero.bridgeflow.dailyFolder.hierarchyMode">
+							<menupopup>
+								<menuitem value="year-month-day" data-l10n-id="zbf-opt-df-ymd"/>
+								<menuitem value="year-week-day" data-l10n-id="zbf-opt-df-ywd"/>
+								<menuitem value="year-day" data-l10n-id="zbf-opt-df-yd"/>
+							</menupopup>
+						</menulist>
+					</html:div>
+					<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-hierarchy"/>
+				</html:div>
+				<html:div class="zbf-item-group">
+					<html:div class="zbf-inline-field">
+						<label data-l10n-id="zbf-pref-df-backfill"/>
+						<button id="zbf-btn-df-backfill-7" native="true" data-l10n-id="zbf-btn-df-backfill-7"/>
+						<button id="zbf-btn-df-backfill-30" native="true" data-l10n-id="zbf-btn-df-backfill-30"/>
+						<button id="zbf-btn-df-backfill-90" native="true" data-l10n-id="zbf-btn-df-backfill-90"/>
+					</html:div>
+					<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-backfill"/>
+				</html:div>
+				<html:div class="zbf-item-group">
+					<html:div class="zbf-inline-field">
+						<label data-l10n-id="zbf-pref-df-rootname" control="zbf-inp-df-root"/>
+						<html:input id="zbf-inp-df-root" type="text" class="zbf-text-input" preference="extensions.zotero.bridgeflow.dailyFolder.rootCollectionName"/>
+					</html:div>
+					<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-rootname"/>
+				</html:div>
+				<html:div class="zbf-item-group">
+					<html:div class="zbf-inline-field">
+						<label data-l10n-id="zbf-pref-df-datefmt" control="zbf-inp-df-fmt"/>
+						<html:input id="zbf-inp-df-fmt" type="text" class="zbf-text-input" preference="extensions.zotero.bridgeflow.dailyFolder.dateFormat"/>
+					</html:div>
+					<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-datefmt"/>
+				</html:div>
+			</html:div>
+		</html:div>
+	</html:section>
+
 	</html:div>
 
 	<html:footer class="zbf-settings-footer">

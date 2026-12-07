@@ -1,3 +1,8 @@
+## v1.9.0 - 2026-12-07
+
+### Added
+- Integrate `daily-folder-for-zotero` as a fifth independent subsystem (`src/domains/daily-folder/`): toolbar calendar icon (`Alt+D` shortcut), `#zotero-itemmenu` right-click "File to Today's Daily Folder" action, optional auto-filing of newly added regular items via `UnifiedNotifierHub`, Spotlight commands (`> Open Daily Folder Calendar`, `> Go to Today's Folder`, `> File Selected Items to Today's Folder`, `> Backfill Last 30 Days`, `> Copy Today's Reading Digest`), adaptive light/dark month & year calendar popup with 4-level activity heatmap, monthly summary stats, and date-cell context menu linking to Workspace tab-group reading (`WorkspacePort`), Annotation Matrix (`VisualNotesPort`), and Markdown daily digest export, 3 selectable hierarchy modes (`year-month-day`, `year-week-day`, `year-day`), 7/30/90-day `dateAdded` backfill tools, custom root collection name & date format tokens, and bilingual Fluent (`zh-CN` / `en-US`) preferences tab.
+
 ## v1.8.5 - 2026-12-07
 
 ### Improved

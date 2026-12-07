@@ -46,6 +46,7 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 	const wordSupported = hostZotero?.isMac === true || hostZotero?.isWin !== false;
 	const wcOn = wordSupported && Boolean(prefs.get('modules.wordCite.enable'));
 	const vnOn = Boolean(prefs.get('modules.visualNotes.enable'));
+	const dfOn = Boolean(prefs.get('modules.dailyFolder.enable'));
 	const vSideOn = wsOn && Boolean(prefs.get('workspace.enableVerticalSidebar'));
 
 	const modMap: Array<[string, boolean]> = [
@@ -53,6 +54,7 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 		['visualnotes', vnOn],
 		['inspector', insOn],
 		['wordcite', wcOn],
+		['dailyfolder', dfOn],
 	];
 	for (const [slug, enabled] of modMap) {
 		const offBanner = doc.getElementById(`zbf-off-${slug}`) as HTMLElement | null;
@@ -72,6 +74,7 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 	if (wordUnsupportedBanner) wordUnsupportedBanner.hidden = wordSupported;
 	setSubtreeDisabled(doc.getElementById('zbf-group-wordcite'), !wcOn);
 	setSubtreeDisabled(doc.getElementById('zbf-group-word-perf'), !wcOn);
+	setSubtreeDisabled(doc.getElementById('zbf-group-dailyfolder'), !dfOn);
 
 	setSubtreeDisabled(doc.getElementById('zbf-sub-hcompact'), !wsOn || !prefs.get('workspace.enableHorizontalGroups'));
 	setSubtreeDisabled(

@@ -165,7 +165,7 @@ export interface BridgeFlowEventMap {
 
 export type BridgeFlowEventName = keyof BridgeFlowEventMap;
 
-export type DomainId = 'workspace' | 'inspector' | 'word-cite' | 'visual-notes';
+export type DomainId = 'workspace' | 'inspector' | 'word-cite' | 'visual-notes' | 'daily-folder';
 
 export interface DomainModule {
 	readonly id: DomainId;

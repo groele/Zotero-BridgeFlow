@@ -1,0 +1,90 @@
+import { decodeRemarkFromExtra } from '../../services/brief-note-codec.ts';
+import {
+	ensureDailyCollectionOnly,
+	formatIsoDateKey,
+	getDailyCollectionItems,
+	resolveDailyLibraryID,
+	type DailyCollectionOptions,
+} from './collection-tree.ts';
+
+function parseItemAddedDate(raw: unknown): Date | null {
+	if (!raw) return null;
+	const s = String(raw).trim();
+	if (!s) return null;
+	const normalized = s.includes(' ') && !s.includes('T') ? `${s.replace(' ', 'T')}Z` : s;
+	const d = new Date(normalized);
+	return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export async function backfillDailyCollectionsByDateAdded(
+	win: Window,
+	days: number,
+	options: DailyCollectionOptions,
+): Promise<{ scanned: number; filed: number; collectionsCreated: number }> {
+	const z = (win as any).Zotero;
+	if (!z?.Items?.getAll) return { scanned: 0, filed: 0, collectionsCreated: 0 };
+	const libraryID = resolveDailyLibraryID(win);
+	const allItems: any[] = (await z.Items.getAll(libraryID, true, false, false)) || [];
+	const cutoff = Date.now() - Math.max(1, days) * 86400000;
+	const byDay = new Map<string, { date: Date; items: any[] }>();
+
+	let scanned = 0;
+	for (const item of allItems) {
+		if (!item) continue;
+		const isRegular = typeof item.isRegularItem === 'function' ? item.isRegularItem() : !item.parentItemID;
+		if (!isRegular) continue;
+		const addedDate = parseItemAddedDate(item.dateAdded);
+		if (!addedDate || addedDate.getTime() < cutoff) continue;
+		scanned++;
+		const key = formatIsoDateKey(addedDate);
+		let bucket = byDay.get(key);
+		if (!bucket) {
+			bucket = { date: addedDate, items: [] };
+			byDay.set(key, bucket);
+		}
+		bucket.items.push(item);
+	}
+
+	let filed = 0;
+	let collectionsCreated = 0;
+	for (const { date, items } of byDay.values()) {
+		const ensured = await ensureDailyCollectionOnly(win, date, options);
+		if (!ensured) continue;
+		collectionsCreated += ensured.createdCount;
+		for (const item of items) {
+			try {
+				const inColl = typeof item.inCollection === 'function' ? item.inCollection(ensured.target.id) : false;
+				if (!inColl && typeof item.addToCollection === 'function') {
+					item.addToCollection(ensured.target.id);
+					if (typeof item.saveTx === 'function') await item.saveTx();
+					filed++;
+				}
+			} catch { /* ignore individual item lock */ }
+		}
+	}
+	return { scanned, filed, collectionsCreated };
+}
+
+export async function buildDailyReadingDigestMarkdown(
+	win: Window,
+	date: Date,
+	options: DailyCollectionOptions,
+): Promise<{ markdown: string; count: number }> {
+	const items = await getDailyCollectionItems(win, date, options);
+	const dateKey = formatIsoDateKey(date);
+	if (!items.length) {
+		return { markdown: `## 📅 ${dateKey}\n\n_(No items in this daily collection)_`, count: 0 };
+	}
+	const lines: string[] = [`## 📅 ${dateKey} (${items.length})`, ''];
+	for (let i = 0; i < items.length; i++) {
+		const it = items[i];
+		const title = String(it.getField?.('title') || 'Untitled').replace(/\s+/g, ' ').trim();
+		const creator = String(it.firstCreator || '');
+		const year = String(it.getField?.('year') || it.getField?.('date') || '').slice(0, 4);
+		const meta = [creator, year].filter(Boolean).join(', ');
+		lines.push(`${i + 1}. **${title}**${meta ? ` (${meta})` : ''}`);
+		const brief = String(decodeRemarkFromExtra(it.getField?.('extra')) || '').trim();
+		if (brief) lines.push(`   - Note: ${brief.replace(/\s+/g, ' ')}`);
+	}
+	return { markdown: lines.join('\n'), count: items.length };
+}

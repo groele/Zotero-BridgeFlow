@@ -6,7 +6,7 @@
 
 **面向 Zotero 10 ~ 12 的一体化科研读写工作台**
 
-> 当前版本：**1.8.5** · 兼容范围：**Zotero `10.0` ~ `12.*`** · 开源协议：**AGPL-3.0-or-later**
+> 当前版本：**1.9.0** · 兼容范围：**Zotero `10.0` ~ `12.*`** · 开源协议：**AGPL-3.0-or-later**
 
 [下载最新版本](https://github.com/groele/Zotero-BridgeFlow/releases/latest) · [更新日志](CHANGELOG.md) · [安装包校验](#安装包完整性校验-v162)
 
@@ -18,7 +18,7 @@
 
 ## 快速安装与上手
 
-1. 前往 [GitHub Releases](https://github.com/groele/Zotero-BridgeFlow/releases/latest) 下载 `Zotero-BridgeFlow-1.8.5.xpi`。
+1. 前往 [GitHub Releases](https://github.com/groele/Zotero-BridgeFlow/releases/latest) 下载 `Zotero-BridgeFlow-1.9.0.xpi`。
 2. 打开 Zotero，进入 **工具 (Tools) → 插件 (Plugins)**，点击右上角齿轮图标选择 **Install Plugin From File…** 并选取 `.xpi` 文件。
 3. 安装后即可直接使用：
    - **`Ctrl+P` / `Cmd+P`**：呼出 Spotlight 全局快速查找与命令面板；
@@ -132,14 +132,14 @@ npm run build   # 编译产物 + 架构守卫 + 确定性打包 dist/Zotero-Brid
 
 ---
 
-## 安装包完整性校验 (`v1.8.5`)
+## 安装包完整性校验 (`v1.9.0`)
 
-- 文件名：`Zotero-BridgeFlow-1.8.5.xpi`（`407,687` 字节，19 个运行时文件，确定性构建）
-- SHA-256：`1CB9EF72F733BF091D389FDE2226D1CFB1F78F790E4C81BDBBE12148B6177C0A`
-- SHA-512：`F0E037E08E58AF3BF05562F9DE0BBF00BE5D8778941360949F7D0AA7289EA5ECDB0539F96EF35AFAFD42DA82456153C71F3E4C8E667DF8241834CDB578FD184C`
+- 文件名：`Zotero-BridgeFlow-1.9.0.xpi`（`421,405` 字节，19 个运行时文件，确定性构建）
+- SHA-256：`47D71936D9BCB67E2EDA71B6AFA9C55535E9ECD0E738F70B2CA11038F9499019`
+- SHA-512：`DADC5A2A8349E758D424F1F18B09FC9D37963E8695E7F13E25E54CCCC20E49E1F12D7AFE183C3BB3EECEF7DD7F43457C1CA1E430B8C3DF4E29ACF6CA0E70E8FA`
 
 ---
 
 ## 开源协议与致谢
 
-本项目采用 **GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)** 协议，致谢原 Zotero TabFlow、Zotero ViewFlow（基于 ZoteroPreview）、Zotero CiteFlow（基于 Easier Citation）以及 Tab Enhance、Tab Manager、Weavero 等上游开源社区贡献者。
+本项目采用 **GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)** 协议，致谢原 Zotero TabFlow、Zotero ViewFlow（基于 ZoteroPreview）、Zotero CiteFlow（基于 Easier Citation）以及 Tab Enhance、Tab Manager、Weavero、daily-folder-for-zotero（MIT）等上游开源社区贡献者。
