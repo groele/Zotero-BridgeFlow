@@ -2,20 +2,25 @@ import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import { isChineseLocale } from '../../../kernel/locale.ts';
 import type { Disposable } from '../../../kernel/types.ts';
 import { mergeAnnotationsByIDs } from '../../../services/annotation-utils.ts';
+import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
 import { ReaderPopupLabelsController } from './annotation-popup-labels.ts';
+import { ReaderCitationPreviewController } from './citation-preview-controller.ts';
 
 export class ReaderAnnotationTools {
 	private unregisterListener: Disposable | null = null;
 	private readonly kernel: PluginKernel;
 	public readonly popupLabels: ReaderPopupLabelsController;
+	public readonly citationPreview: ReaderCitationPreviewController;
 
-	constructor(kernel: PluginKernel) {
+	constructor(kernel: PluginKernel, clipboard?: UnifiedClipboardService) {
 		this.kernel = kernel;
 		this.popupLabels = new ReaderPopupLabelsController(kernel);
+		this.citationPreview = new ReaderCitationPreviewController(kernel, clipboard);
 	}
 
 	register(): void {
 		this.popupLabels.start();
+		this.citationPreview.start();
 		if (this.unregisterListener) return;
 		const readerApi = (globalThis as any).Zotero?.Reader;
 		if (typeof readerApi?.registerEventListener !== 'function') return;
@@ -61,6 +66,7 @@ export class ReaderAnnotationTools {
 
 	unregister(): void {
 		this.popupLabels.stop();
+		this.citationPreview.stop();
 		this.unregisterListener?.();
 		this.unregisterListener = null;
 	}

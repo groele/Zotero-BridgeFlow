@@ -286,6 +286,12 @@ export class WorkspaceTabController {
 		return this.clipboard.copyItems([item], { source: 'tab-menu' });
 	}
 
+	async copyTabPdfFile(win: Window, itemID: number): Promise<boolean> {
+		if (!(itemID > 0)) return false;
+		const res = await this.clipboard.copyPdfAttachment(itemID, { win, showToast: true });
+		return res.ok;
+	}
+
 	async copyItemsCitations(itemIDs: readonly number[]): Promise<boolean> {
 		const hostItems = (globalThis as any).Zotero?.Items;
 		const items = itemIDs.map((id) => hostItems?.get?.(id)).filter(Boolean);

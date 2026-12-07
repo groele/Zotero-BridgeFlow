@@ -2,13 +2,27 @@ import type { TypedEventBus } from '../kernel/event-bus.ts';
 import type { CitationCopiedPayload } from '../kernel/types.ts';
 import type { CslFormattingEngine } from './csl-engine.ts';
 import { sanitizeCitationHtml } from './html-sanitizer.ts';
-import { deduplicateRegularItems } from './item-resolution.ts';
+import { deduplicateRegularItems, isItemTrashedOrDeleted } from './item-resolution.ts';
+import { choosePdfAttachmentDialog, showPdfCopyToast } from './pdf-attachment-chooser.ts';
+import { resolvePdfAttachments, type ResolvedPdfAttachment } from './pdf-attachment-utils.ts';
 
 export interface ClipboardCopyOptions {
 	readonly styleID?: string;
 	readonly asCitation?: boolean;
 	readonly plainOnly?: boolean;
 	readonly source: CitationCopiedPayload['source'];
+}
+
+export interface CopyPdfAttachmentOptions {
+	readonly win?: Window | null;
+	readonly showToast?: boolean;
+	readonly chooseAttachment?: (attachments: readonly ResolvedPdfAttachment[]) => Promise<ResolvedPdfAttachment | null>;
+}
+
+export interface CopyPdfAttachmentResult {
+	readonly ok: boolean;
+	readonly filename?: string;
+	readonly reason?: 'no-pdf' | 'missing-file' | 'cancelled' | 'clipboard-error';
 }
 
 /**
@@ -120,6 +134,86 @@ export class UnifiedClipboardService {
 			html,
 			text,
 			source,
+		});
+	}
+
+	copyFileToClipboard(filePath: string): boolean {
+		const cleanPath = String(filePath || '').trim();
+		if (!cleanPath) return false;
+		const zotero = (globalThis as any).Zotero;
+		const hostCc = (globalThis as any).Cc;
+		const hostCi = (globalThis as any).Ci;
+		if (!hostCc || !hostCi) return false;
+		try {
+			const nsFile = zotero?.File?.pathToFile?.(cleanPath);
+			if (!nsFile || (typeof nsFile.exists === 'function' && !nsFile.exists())) return false;
+			const transferable = hostCc['@mozilla.org/widget/transferable;1'].createInstance(hostCi.nsITransferable);
+			transferable.init?.(null);
+			transferable.addDataFlavor('application/x-moz-file');
+			transferable.setTransferData('application/x-moz-file', nsFile);
+			const clipboard = hostCc['@mozilla.org/widget/clipboard;1'].getService(hostCi.nsIClipboard);
+			clipboard.setData(transferable, null, hostCi.nsIClipboard.kGlobalClipboard);
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
+	async copyPdfAttachment(
+		itemOrID: any,
+		options: CopyPdfAttachmentOptions = {},
+	): Promise<CopyPdfAttachmentResult> {
+		const hostItems = (globalThis as any).Zotero?.Items;
+		const rawItem = typeof itemOrID === 'number'
+			? (hostItems?.get?.(itemOrID) || await hostItems?.getAsync?.(itemOrID)?.catch(() => null))
+			: itemOrID;
+		const win = options.win ?? (globalThis as any).Zotero?.getMainWindow?.() ?? null;
+		const doc = win?.document ?? null;
+		const notify = (res: CopyPdfAttachmentResult): CopyPdfAttachmentResult => {
+			if (options.showToast && res.reason !== 'cancelled') {
+				showPdfCopyToast(doc, res.ok, res.filename, res.reason);
+			}
+			return res;
+		};
+
+		if (!rawItem || isItemTrashedOrDeleted(rawItem)) {
+			return notify({ ok: false, reason: 'no-pdf' });
+		}
+
+		let chosen: ResolvedPdfAttachment | null = null;
+		if (rawItem.isPDFAttachment?.()) {
+			chosen = {
+				item: rawItem,
+				id: Number(rawItem.id || 0),
+				title: String(rawItem.getField?.('title') || rawItem.attachmentFilename || 'PDF'),
+				filename: String(rawItem.attachmentFilename || ''),
+			};
+		} else {
+			const pdfs = await resolvePdfAttachments(rawItem);
+			if (!pdfs.length) return notify({ ok: false, reason: 'no-pdf' });
+			if (pdfs.length === 1) {
+				chosen = pdfs[0];
+			} else {
+				const chooser = options.chooseAttachment ?? ((list) => choosePdfAttachmentDialog(win, list));
+				chosen = await chooser(pdfs);
+				if (!chosen) return { ok: false, reason: 'cancelled' };
+			}
+		}
+
+		const att = chosen.item;
+		const exists = typeof att.fileExists === 'function' ? await att.fileExists().catch(() => false) : true;
+		if (!exists) return notify({ ok: false, filename: chosen.filename, reason: 'missing-file' });
+
+		const filePath = typeof att.getFilePathAsync === 'function'
+			? await att.getFilePathAsync().catch(() => '')
+			: String(att.getFilePath?.() || '');
+		if (!filePath) return notify({ ok: false, filename: chosen.filename, reason: 'missing-file' });
+
+		const ok = this.copyFileToClipboard(filePath);
+		return notify({
+			ok,
+			filename: chosen.filename || chosen.title,
+			reason: ok ? undefined : 'clipboard-error',
 		});
 	}
 }

@@ -604,3 +604,6 @@ zbf-prefs-status-notes-imported = ✓ 已导入条目简记备份（自动匹配
 zbf-prefs-status-notes-import-failed = ✕ 简记备份文件格式无效
 zbf-prefs-status-notes-extra-cleaned = ✓ 已从 Extra 提取至本地缓存并清理 Extra 字段
 zbf-prefs-status-notes-extra-synced = ✓ 已将本地简记同步至可编辑条目 Extra 字段
+zbf-pref-vn-cite-preview =
+    .label = PDF 引文悬停预览与本地文献库关联（Reference Linker）
+zbf-desc-vn-cite-preview = 悬停 PDF 内文引用链接或划词点击「引文」时，自动提取目标参考文献并匹配本地 Zotero 文献库，支持一键打开阅读、定位或复制引文。

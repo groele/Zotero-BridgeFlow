@@ -43,8 +43,20 @@ export interface VisualNotesPort {
 	refreshLibraryViews(affectedIDs?: Iterable<number>, readingOnly?: boolean): void;
 }
 
+export interface InspectorLookupCandidate {
+	readonly itemID: number;
+	readonly title: string;
+	readonly score: number;
+	readonly source: string;
+	readonly item?: unknown;
+}
+
 export interface InspectorPort {
 	clearCache(target: 'memory' | 'disk' | 'all'): void;
+	lookupCitation?(
+		query: string,
+		options?: { libraryID?: number; signal?: AbortSignal },
+	): Promise<{ readonly candidates: readonly InspectorLookupCandidate[] }>;
 }
 
 export interface DomainPortMap {

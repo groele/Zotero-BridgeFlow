@@ -21,7 +21,7 @@ export const VISUAL_NOTES_WATCHED_PREFS: readonly PrefKey[] = [
 	'workspace.annotationColumn.enable', 'inspector.annotations.popupLabelsEnable', 'inspector.annotations.colorLabels',
 	'inspector.annotations.enabledColors', 'wordCite.citationTags.text',
 	'visualNotes.marginComments.enable', 'visualNotes.marginComments.cleanDisplayText',
-	'visualNotes.annotationLinks.enable', 'visualNotes.minimap.enable', 'visualNotes.figurePin.enable',
+	'visualNotes.annotationLinks.enable', 'visualNotes.citationPreview.enable', 'visualNotes.minimap.enable', 'visualNotes.figurePin.enable',
 	'visualNotes.marginNotes.enable', 'visualNotes.marginNotes.avoidWidenedRight',
 ];
 
@@ -52,6 +52,9 @@ export function handleVisualNotesPrefChange(ctx: VisualNotesPrefContext, key: Pr
 	if (key === 'inspector.annotations.popupLabelsEnable' || key === 'inspector.annotations.colorLabels' || key === 'inspector.annotations.enabledColors') {
 		ctx.annotationTools.popupLabels.sync();
 		ctx.marginController?.sync();
+	}
+	if (key === 'visualNotes.citationPreview.enable') {
+		ctx.annotationTools.citationPreview.sync();
 	}
 	if (
 		key === 'visualNotes.marginComments.enable'

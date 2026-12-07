@@ -119,6 +119,10 @@ export class InspectorDomainModule implements DomainModule {
 		this.disposables.add(
 			this.kernel.ports.register('inspector', {
 				clearCache: (target) => this.clearCache(target),
+				lookupCitation: async (query, options) => {
+					const outcome = await this.lookupEngine.resolveRich(query, options);
+					return { candidates: outcome.candidates };
+				},
 			}),
 		);
 

@@ -604,3 +604,6 @@ zbf-prefs-status-notes-imported = ✓ Imported brief notes backup (matched to lo
 zbf-prefs-status-notes-import-failed = ✕ Invalid brief notes backup JSON
 zbf-prefs-status-notes-extra-cleaned = ✓ Extracted brief notes from Extra into local cache and cleaned Extra
 zbf-prefs-status-notes-extra-synced = ✓ Synced local brief notes into writable items' Extra fields
+zbf-pref-vn-cite-preview =
+    .label = PDF Citation Hover Preview & Local Reference Linker
+zbf-desc-vn-cite-preview = Hover internal PDF reference links or select citation text to preview the cited entry, detect whether it is already in your Zotero library, and open or copy it in one click.

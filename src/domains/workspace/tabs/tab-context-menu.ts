@@ -114,6 +114,9 @@ export class WorkspaceTabContextMenu {
 			if (this.prefs.get('workspace.enableCopyReference')) {
 				menu.addItem(this.t('复制引文', 'Copy Citation'), () => { void this.tabs.copyTabCitation(this.win, tab.tabID); }, { icon: 'copy' });
 			}
+			if (tab.itemID > 0 && this.prefs.get('workspace.enableCopyReference')) {
+				menu.addItem(this.t('复制 PDF 文件', 'Copy PDF File'), () => { void this.tabs.copyTabPdfFile(this.win, tab.itemID); }, { icon: 'copy' });
+			}
 			if (tab.itemID > 0 && this.prefs.get('modules.wordCite.enable') && this.prefs.get('wordCite.tabContextMenu.enable')) {
 				menu.addItem(this.t('插入引文到 Word', 'Insert Citation in Word'), () => {
 					this.tabs.citeItemsInWord(this.win, [tab.parentItemID || tab.itemID]);

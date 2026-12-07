@@ -1,3 +1,12 @@
+## v1.6.4 - 2026-12-07
+
+### Added & Improved
+- **Quick Copy PDF (`copyPdfAttachment`)**: Added one-click copying of the original PDF file (`application/x-moz-file`) to the OS clipboard from reader tab context menus (`Copy PDF File` / `复制 PDF 文件`) and Spotlight (`> Copy active or selected PDF file`), complete with a multi-attachment chooser dialog when an item has multiple PDFs (e.g., Main Paper vs. Supplementary Information).
+- **PDF Reader Citation Preview & Local Reference Linker**: Added an interactive, resizable (`260..560px` × `120..420px`) floating citation preview card in the PDF reader triggered by hovering internal reference/DOI/arXiv links (filtering out figure/table/section links) or clicking the `Cite` / `引文` button in `.selection-popup`. Automatically extracts target reference entries from PDF.js destinations, queries `InspectorPort.lookupCitation` to detect local Zotero library matches, and provides one-click `Open PDF`, `Show in Library`, and `Copy Citation` actions.
+
+### Verification
+`npm test` passed with `tsc --noEmit`, 21 architecture guards, 261 Node unit tests, and 6/6 Zotero 10.0.10 host contract checks.
+
 ## v1.6.2 - 2026-12-06
 
 ### Added & Improved

@@ -266,6 +266,30 @@ export class WorkspaceSpotlightEngine {
 				},
 			},
 			{
+				id: 'cmd:copy-active-pdf',
+				category: 'command',
+				title: tLocale('> 复制当前或选中 PDF 原文件', '> Copy active or selected PDF file', win.document),
+				subtitle: tLocale('将当前阅读标签或文献库选中条目的 PDF 原文件复制到系统剪贴板', 'Copy the active reader or selected library item PDF file to the OS clipboard', win.document),
+				badge: tLocale('命令', 'Command', win.document),
+				action: () => {
+					const hostWin = win as unknown as {
+						Zotero_Tabs?: { selectedID?: string };
+						ZoteroPane?: { getSelectedItems?: () => Array<{ id?: number }> };
+					};
+					const selID = String(hostWin.Zotero_Tabs?.selectedID || '');
+					const tracked = selID && selID !== 'zotero-pane'
+						? this.tabs.buildTrackedTabs(win).find((t) => !t.virtual && t.tabID === selID)
+						: undefined;
+					if (tracked && tracked.itemID > 0) {
+						void this.tabs.copyTabPdfFile(win, tracked.itemID);
+						return;
+					}
+					const selected = hostWin.ZoteroPane?.getSelectedItems?.() || [];
+					const firstID = Number(selected[0]?.id || 0);
+					if (firstID > 0) void this.tabs.copyTabPdfFile(win, firstID);
+				},
+			},
+			{
 				id: 'cmd:undo-close',
 				category: 'command',
 				title: tLocale('> 恢复最近关闭的标签页', '> Reopen last closed tab', win.document),

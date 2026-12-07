@@ -80,7 +80,7 @@ export class VisualNotesDomainModule implements DomainModule {
 			onOpenHub: (win) => this.openCollectionHub(win),
 			onMutated: (ids) => { clearGalleryCardCache(ids); this.statusRatingColumns.refreshColumns(ids); this.remarkColumn.refresh(); },
 		});
-		this.annotationTools = new ReaderAnnotationTools(kernel);
+		this.annotationTools = new ReaderAnnotationTools(kernel, services?.clipboard);
 		this.marginController = new ReaderMarginController(kernel, services?.clipboard, services?.csl);
 		this.setDataSource(undefined);
 	}
