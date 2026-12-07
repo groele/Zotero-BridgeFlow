@@ -1,0 +1,191 @@
+import { tLocale } from '../../../kernel/locale.ts';
+import type { FigureThumbnail, FigureThumbnailTarget } from '../../../services/host/reader-figure-thumbnail.ts';
+import { makeAbortController } from '../../../services/pdf-cover-queue.ts';
+
+const HTML_NS = 'http://www.w3.org/1999/xhtml';
+const SVG_NS = 'http://www.w3.org/2000/svg';
+export const FIG_INSPECTOR_PANEL_ID = 'zbf-fig-inspector-panel';
+export const FIG_INSPECTOR_BTN_CLASS = 'zbf-fig-inspector-btn';
+export type FigureThumbnailRenderer = (target: FigureThumbnailTarget, signal: AbortSignal) => Promise<FigureThumbnail | null>;
+
+export function summarizeCaptionLead(raw: string): string {
+	let text = String(raw || '').replace(/\s+/g, ' ').trim();
+	if (!text) return '';
+	text = text.replace(/^(?:\([a-zA-Z0-9,\s-]{1,5}\)|[a-zA-Z]\))\s*/, '');
+	const subIdx = text.search(/\s+\([a-zA-Z0-9]\)\s+/);
+	if (subIdx >= 8) text = text.slice(0, subIdx).replace(/[.;:,\s]+$/, '');
+	const dotMatch = /^(.{8,96}?)[.。](?:\s|$)/.exec(text);
+	if (dotMatch) return dotMatch[1].trim();
+	return text;
+}
+
+export function findReaderSidebarTablist(chromeDoc: Document): Element | null {
+	return chromeDoc.getElementById?.('viewOutline')?.parentElement
+		|| chromeDoc.getElementById?.('viewThumbnail')?.parentElement
+		|| chromeDoc.querySelector?.('.start[role="tablist"]')
+		|| null;
+}
+
+export function buildFigureInspectorIcon(doc: Document): SVGSVGElement {
+	const svg = doc.createElementNS(SVG_NS, 'svg') as unknown as SVGSVGElement;
+	svg.setAttribute('width', '20');
+	svg.setAttribute('height', '20');
+	svg.setAttribute('viewBox', '0 0 20 20');
+	svg.setAttribute('fill', 'none');
+	svg.setAttribute('aria-hidden', 'true');
+	const frame = doc.createElementNS(SVG_NS, 'rect');
+	frame.setAttribute('x', '2.75');
+	frame.setAttribute('y', '3.5');
+	frame.setAttribute('width', '14.5');
+	frame.setAttribute('height', '13');
+	frame.setAttribute('rx', '1.75');
+	frame.setAttribute('stroke', 'currentColor');
+	frame.setAttribute('stroke-width', '1.35');
+	const dot = doc.createElementNS(SVG_NS, 'circle');
+	dot.setAttribute('cx', '7');
+	dot.setAttribute('cy', '7.75');
+	dot.setAttribute('r', '1.25');
+	dot.setAttribute('fill', 'currentColor');
+	const wave = doc.createElementNS(SVG_NS, 'path');
+	wave.setAttribute('d', 'M3.5 14.25 L7.75 10.25 L10.75 13 L13.25 10.75 L16.5 14.25');
+	wave.setAttribute('stroke', 'currentColor');
+	wave.setAttribute('stroke-width', '1.35');
+	wave.setAttribute('stroke-linecap', 'round');
+	wave.setAttribute('stroke-linejoin', 'round');
+	svg.append(frame, dot, wave);
+	return svg;
+}
+
+export function mountFigureInspectorButton(
+	chromeDoc: Document,
+	onClick: () => void,
+	toolbarAppend?: (...els: Element[]) => void,
+): HTMLButtonElement | null {
+	chromeDoc.querySelectorAll?.(`.${FIG_INSPECTOR_BTN_CLASS}`).forEach((el) => {
+		const sec = el.parentElement;
+		el.remove();
+		if (sec?.classList?.contains?.('section') && sec.childElementCount === 0) sec.remove();
+	});
+	const btn = chromeDoc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
+	btn.type = 'button';
+	btn.className = `toolbar-button ${FIG_INSPECTOR_BTN_CLASS}`;
+	btn.id = FIG_INSPECTOR_BTN_CLASS;
+	btn.title = tLocale('图表目录（按需解析 PDF 图表）', 'Figures & Tables (Lazy PDF Inspector)', chromeDoc);
+	btn.setAttribute('aria-label', btn.title);
+	btn.setAttribute('aria-controls', FIG_INSPECTOR_PANEL_ID);
+	btn.setAttribute('aria-expanded', 'false');
+	btn.appendChild(buildFigureInspectorIcon(chromeDoc) as unknown as Node);
+	btn.addEventListener('click', (ev) => {
+		ev.preventDefault();
+		ev.stopPropagation();
+		onClick();
+	});
+	const sidebarTablist = findReaderSidebarTablist(chromeDoc);
+	if (sidebarTablist) {
+		btn.setAttribute('role', 'tab');
+		btn.setAttribute('aria-selected', 'false');
+		btn.tabIndex = -1;
+		sidebarTablist.appendChild(btn);
+		return btn;
+	}
+	if (typeof toolbarAppend === 'function') {
+		toolbarAppend(btn);
+		return btn;
+	}
+	const container = chromeDoc.querySelector?.('.toolbar .custom-sections') || chromeDoc.querySelector?.('.toolbar .end');
+	if (!container) return null;
+	if (container.classList?.contains?.('custom-sections')) {
+		const sec = chromeDoc.createElementNS(HTML_NS, 'div') as HTMLDivElement;
+		sec.className = 'section';
+		sec.appendChild(btn);
+		container.appendChild(sec);
+	} else {
+		container.appendChild(btn);
+	}
+	return btn;
+}
+
+export interface FigureThumbnailSlot {
+	readonly id: string;
+	readonly target: FigureThumbnailTarget;
+	readonly frame: HTMLElement;
+	readonly note: HTMLElement;
+}
+
+export function bindFigureThumbnailList(
+	list: HTMLElement,
+	slots: readonly FigureThumbnailSlot[],
+	render: FigureThumbnailRenderer,
+	cache: Map<string, FigureThumbnail>,
+): () => void {
+	const doc = list.ownerDocument;
+	const win = doc.defaultView;
+	const lifetime = makeAbortController(win);
+	const pending = new Set(slots);
+	let busy = false;
+	let scheduled: ReturnType<typeof setTimeout> | undefined;
+
+	const show = ({ frame, note }: FigureThumbnailSlot, image: FigureThumbnail | null) => {
+		frame.setAttribute('aria-busy', 'false');
+		if (!image) {
+			frame.hidden = true;
+			note.textContent = tLocale('无预览', 'No preview', doc);
+			return;
+		}
+		frame.setAttribute('data-crop', image.cropped ? 'crop' : 'page');
+		const thumbnail = doc.createElementNS(HTML_NS, 'img') as HTMLImageElement;
+		thumbnail.alt = '';
+		thumbnail.src = image.url;
+		frame.replaceChildren(thumbnail);
+		note.textContent = '';
+	};
+
+	const pump = async () => {
+		if (busy || lifetime.signal.aborted || !list.isConnected || list.clientHeight === 0) return;
+		const viewport = list.getBoundingClientRect();
+		for (const slot of pending) {
+			const rect = slot.frame.getBoundingClientRect();
+			if (rect.bottom < viewport.top - 160 || rect.top > viewport.bottom + 240) continue;
+			pending.delete(slot);
+			const cached = cache.get(slot.id);
+			if (cached) {
+				show(slot, cached);
+				continue;
+			}
+			busy = true;
+			try {
+				const image = await render(slot.target, lifetime.signal);
+				if (lifetime.signal.aborted) return;
+				if (image) {
+					cache.set(slot.id, image);
+					if (cache.size > 48) cache.delete(cache.keys().next().value!);
+				}
+				show(slot, image);
+			} catch {
+				if (!lifetime.signal.aborted) show(slot, null);
+			} finally {
+				busy = false;
+			}
+			schedule();
+			return;
+		}
+	};
+
+	function schedule() {
+		if (scheduled !== undefined || lifetime.signal.aborted) return;
+		scheduled = setTimeout(() => {
+			scheduled = undefined;
+			void pump();
+		}, 0);
+	}
+
+	list.addEventListener('scroll', schedule, { passive: true });
+	win?.addEventListener?.('resize', schedule);
+	schedule();
+	return () => {
+		lifetime.abort();
+		if (scheduled !== undefined) clearTimeout(scheduled);
+		list.removeEventListener('scroll', schedule);
+		win?.removeEventListener?.('resize', schedule);
+	};
+}

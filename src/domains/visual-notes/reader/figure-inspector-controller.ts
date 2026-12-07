@@ -1,6 +1,7 @@
 import { tLocale } from '../../../kernel/locale.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import type { Disposable } from '../../../kernel/types.ts';
+import { makeAbortController } from '../../../services/pdf-cover-queue.ts';
 import {
 	cloneIntoWindow,
 	ensureXrayDocument,
@@ -9,19 +10,19 @@ import {
 	resolveReaderOwnerWindow,
 	scanPendingReaders,
 	unwrapXray,
+	waitForReaderPageLabels,
 } from '../../../services/host/host-queries.ts';
 import { getReaderPdfSurface } from '../../../services/host/reader-margin-adapter.ts';
+import { createReaderFigureThumbnailRenderer } from '../../../services/host/reader-figure-thumbnail.ts';
 import { extractPdfFiguresIndex, type PdfFigureEntry, type PdfIndexDocLike } from './figure-index-extract.ts';
 import {
 	FIG_INSPECTOR_BTN_CLASS,
-	FIG_INSPECTOR_PANEL_ID,
 	FigureInspectorPanel,
 	findReaderSidebarTablist,
 	mountFigureInspectorButton,
 } from './figure-inspector-panel.ts';
 
 export { FIG_INSPECTOR_BTN_CLASS };
-
 interface PdfViewerAppWindow extends Window {
 	PDFViewerApplication?: {
 		page?: number;
@@ -164,9 +165,14 @@ export class ReaderFigureInspectorController {
 		chromeDoc: Document,
 		toolbarAppend?: (...els: Element[]) => void,
 	): { btn: HTMLButtonElement | null; dispose: () => void } {
-		let savedReturnPage: number | null = null;
+		let returnToReading: (() => void) | null = null;
 		let scanAbort: AbortController | null = null;
 		let btn: HTMLButtonElement | null = null;
+		const syncButton = (open: boolean) => {
+			btn?.classList.toggle('active', open);
+			btn?.setAttribute('aria-expanded', String(open));
+			if (btn?.getAttribute('role') === 'tab') btn.setAttribute('aria-selected', String(open));
+		};
 
 		const navigateTo = (pageNumber: number, y?: number) => {
 			const { viewWin } = this.resolvePdfContext(reader);
@@ -190,72 +196,85 @@ export class ReaderFigureInspectorController {
 			onJump: (entry: PdfFigureEntry) => {
 				const { viewWin } = this.resolvePdfContext(reader);
 				const app = unwrapXray(viewWin?.PDFViewerApplication);
-				if (savedReturnPage === null && typeof app?.page === 'number' && app.page > 0) {
-					savedReturnPage = app.page;
+				if (!returnToReading && typeof app?.page === 'number' && app.page > 0) {
+					const page = app.page;
+					const container = getReaderPdfSurface(reader)?.viewerContainer;
+					const left = container?.scrollLeft ?? 0;
+					const top = container?.scrollTop ?? 0;
+					returnToReading = () => {
+						if (container?.isConnected && getReaderPdfSurface(reader)?.viewerContainer === container) {
+							container.scrollTo(left, top);
+						} else navigateTo(page);
+					};
 				}
 				navigateTo(entry.pageNumber, entry.y);
-				panel.setCanReturn(savedReturnPage !== null);
+				panel.setCanReturn(Boolean(returnToReading));
 			},
 			onBack: () => {
-				if (savedReturnPage !== null) {
-					const target = savedReturnPage;
-					savedReturnPage = null;
-					panel.setCanReturn(false);
-					navigateTo(target);
-				}
+				returnToReading?.();
+				returnToReading = null;
+				panel.setCanReturn(false);
 			},
 			onClose: () => {
-				btn?.classList?.remove?.('active');
+				scanAbort?.abort();
+				syncButton(false);
 			},
 		});
 
 		const onKeyDown = (ev: Event) => {
 			if ((ev as KeyboardEvent).key === 'Escape' && panel.isOpen()) {
-				scanAbort?.abort();
+				ev.preventDefault();
+				ev.stopPropagation();
+				panel.hide();
+				btn?.focus?.();
+			}
+		};
+		const onClick = (ev: Event) => {
+			if (!panel.isOpen()) return;
+			const hit = (ev.target as Element | null)?.closest?.('button');
+			if (hit?.id === 'sidebarToggle' || (hit && hit !== btn && hit.parentElement === findReaderSidebarTablist(chromeDoc))) {
 				panel.hide();
 			}
 		};
-		const onPointerDown = (ev: Event) => {
-			if (!panel.isOpen()) return;
-			const target = ev.target as Node | null;
-			const panelEl = chromeDoc.getElementById?.(FIG_INSPECTOR_PANEL_ID);
-			if (panelEl && target && panelEl.contains(target)) return;
-			if (btn && target && btn.contains(target)) return;
-			panel.hide();
-		};
 		chromeDoc.addEventListener?.('keydown', onKeyDown, true);
-		chromeDoc.addEventListener?.('pointerdown', onPointerDown, true);
+		chromeDoc.addEventListener?.('click', onClick, true);
 
 		const togglePanel = async () => {
 			if (panel.isOpen()) {
-				scanAbort?.abort();
 				panel.hide();
-				btn?.classList?.remove?.('active');
 				return;
 			}
 			scanAbort?.abort();
-			const controller = new AbortController();
+			const controller = makeAbortController(chromeDoc.defaultView);
 			scanAbort = controller;
-			btn?.classList?.add?.('active');
+			const sidebarToggle = chromeDoc.getElementById?.('sidebarToggle');
+			if (!chromeDoc.getElementById?.('sidebarContent') && sidebarToggle) {
+				sidebarToggle.click();
+				for (let i = 0; i < 20 && !controller.signal.aborted && !chromeDoc.getElementById('sidebarContent'); i++) {
+					await new Promise<void>((resolve) => setTimeout(resolve, 20));
+				}
+			}
+			if (controller.signal.aborted || !chromeDoc.getElementById?.('sidebarContent')) return;
 			panel.showLoading();
+			syncButton(true);
 			try {
-				const { attachmentID, pdfDoc } = await this.waitForPdfContext(reader, controller.signal);
+				const { attachmentID, pdfDoc, viewWin } = await this.waitForPdfContext(reader, controller.signal);
 				if (controller.signal.aborted) return;
 				if (!pdfDoc) {
 					panel.showError(tLocale('PDF 文档仍在加载，请稍后再试', 'PDF document is still loading, please retry', chromeDoc));
 					return;
 				}
-				const entries = await extractPdfFiguresIndex(attachmentID, pdfDoc, controller.signal);
-				if (!controller.signal.aborted) panel.setEntries(entries);
+				const labels = await waitForReaderPageLabels(reader, controller.signal);
+				const entries = await extractPdfFiguresIndex(attachmentID, pdfDoc, controller.signal, labels);
+				const renderer = viewWin && createReaderFigureThumbnailRenderer(viewWin, pdfDoc);
+				if (!controller.signal.aborted) panel.setEntries(entries, renderer || undefined);
 			} catch {
 				if (!controller.signal.aborted) {
 					panel.showError(tLocale('无法读取当前 PDF 图表目录', 'Unable to extract figures from this PDF', chromeDoc));
 				}
 			}
 		};
-
 		btn = mountFigureInspectorButton(chromeDoc, () => { void togglePanel(); }, toolbarAppend);
-
 		let obs: MutationObserver | null = null;
 		const ownerWin = resolveReaderOwnerWindow(reader) as (Window & { MutationObserver?: typeof MutationObserver }) | null;
 		const Obs = ownerWin?.MutationObserver || (globalThis as { MutationObserver?: typeof MutationObserver }).MutationObserver;
@@ -264,40 +283,26 @@ export class ReaderFigureInspectorController {
 			try {
 				obs = new Obs(() => {
 					if (!this.active || !this.isEnabled()) return;
+					panel.closeIfDetached();
 					if (btn && btn.isConnected) {
 						this.ensureInSidebarTablist(chromeDoc, btn);
 					} else {
-						btn = mountFigureInspectorButton(chromeDoc, () => { void togglePanel(); }, toolbarAppend);
+						btn = mountFigureInspectorButton(chromeDoc, () => { void togglePanel(); });
 					}
+					syncButton(panel.isOpen());
 				});
 				obs.observe(root, { childList: true, subtree: true });
 			} catch {
 				obs = null;
 			}
 		}
-
-		const sidebarToggle = chromeDoc.getElementById?.('sidebarToggle');
-		let toggleTimer: ReturnType<typeof setTimeout> | null = null;
-		const onSidebarToggle = () => {
-			if (toggleTimer !== null) clearTimeout(toggleTimer);
-			toggleTimer = setTimeout(() => {
-				toggleTimer = null;
-				if (this.active && this.isEnabled() && btn?.isConnected) {
-					this.ensureInSidebarTablist(chromeDoc, btn);
-				}
-			}, 40);
-		};
-		sidebarToggle?.addEventListener?.('click', onSidebarToggle);
-
 		return {
-			btn,
+			get btn() { return btn; },
 			dispose: () => {
-				if (toggleTimer !== null) clearTimeout(toggleTimer);
-				sidebarToggle?.removeEventListener?.('click', onSidebarToggle);
 				obs?.disconnect();
 				scanAbort?.abort();
 				chromeDoc.removeEventListener?.('keydown', onKeyDown, true);
-				chromeDoc.removeEventListener?.('pointerdown', onPointerDown, true);
+				chromeDoc.removeEventListener?.('click', onClick, true);
 				const sec = btn?.parentElement;
 				btn?.remove();
 				if (sec?.classList?.contains?.('section') && sec.childElementCount === 0) sec.remove();

@@ -12,6 +12,7 @@ import {
 } from '../../../services/host/host-queries.ts';
 import { getReaderPdfSurface, type ReaderPdfSurface } from '../../../services/host/reader-margin-adapter.ts';
 import { openLibraryItem } from '../../../services/open-library-item.ts';
+import { makeAbortController } from '../../../services/pdf-cover-queue.ts';
 import { CitationPreviewCard } from './citation-preview-card.ts';
 import {
 	extractReferenceEntryAtDestination,
@@ -154,7 +155,7 @@ export class ReaderCitationPreviewController {
 			destName?: string,
 		) => {
 			lookupAbort?.abort();
-			const controller = new AbortController();
+			const controller = makeAbortController(doc.defaultView);
 			lookupAbort = controller;
 
 			let query = rawQuery;

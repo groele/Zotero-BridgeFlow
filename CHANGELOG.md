@@ -1,3 +1,33 @@
+## v1.8.2 - 2026-12-07
+
+### Improved
+- Enhance PDF figure & table recognition accuracy and rendering speed: preserve intra-word kerning splits (`"Fig" + "ure 1."`), support Elsevier/IEEE/APA two-line standalone headers (`Table 1` / `TABLE II` followed by a title line), scan PDF pages in parallel 4-page batches with a shared `WeakMap` page-text cache to avoid duplicate `getTextContent()` worker calls, skip invisible PDF clipping paths (`OPS.endPath`), rescue embedded Form XObject bounding boxes and fine-stroke vector clusters, and auto-trim rendered canvas whitespace at pixel level while rejecting blank ghost crops.
+
+## v1.8.1 - 2026-12-07
+
+### Improved
+- Upgrade PDF figure & table detection and image cropping accuracy: reject inline body-text mentions (such as `Fig. 1(a–c) shows...`, `Table 1 summarizes...`, and mid-paragraph wrapped references), select the highest-confidence caption candidate across the document instead of first-seen deduplication, support all PDF.js image/mask XObject operators and dense vector pages up to 450k ops, merge multi-panel subplots across axis-label gaps while respecting prose/caption barriers, enclose outer `(a)` panel letters and axis titles, and crop below-caption tables.
+
+## v1.8.0 - 2026-12-07
+
+### Improved
+- Redesign the reader sidebar figure catalog for compact, high-density scanning: condense the top search/filter header into two slim rows, expand cropped figure thumbnails to full card width at natural aspect ratio without fixed-height vertical dead space, prevent caption ascenders from slicing into the bottom of cropped images, place figure label and concise page badge on a single horizontal row, and display a single-line lead caption summary with the full caption on hover tooltip.
+
+## v1.7.9 - 2026-12-07
+
+### Added
+- Show the PDF figure catalog in the native reader sidebar. Render visible figure thumbnails from nearby PDF graphics, and show a labeled page preview when a crop cannot be determined.
+
+## v1.7.8 - 2026-12-07
+
+### Improved
+- Make the PDF figure index easier to scan and search with result counts, keyboard navigation, page labels, and an expanded caption for the active result. Restore the original PDF scroll position when returning from a figure or table.
+
+## v1.7.7 - 2026-12-07
+
+### Fixed
+- Use a window-backed AbortController for the PDF figure index and citation hover preview in Zotero plugin scopes. Cancel figure scans when the panel closes and target the current toolbar button after a rerender.
+
 ## v1.7.6 - 2026-12-07
 
 ### Fixed

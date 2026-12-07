@@ -6,7 +6,7 @@
 
 **面向 Zotero 10 ~ 12 的一体化科研读写工作台**
 
-> 当前版本：**1.7.6** · 兼容范围：**Zotero `10.0` ~ `12.*`** · 开源协议：**AGPL-3.0-or-later**
+> 当前版本：**1.8.2** · 兼容范围：**Zotero `10.0` ~ `12.*`** · 开源协议：**AGPL-3.0-or-later**
 
 [下载最新版本](https://github.com/groele/Zotero-BridgeFlow/releases/latest) · [更新日志](CHANGELOG.md) · [安装包校验](#安装包完整性校验-v162)
 
@@ -18,7 +18,7 @@
 
 ## 快速安装与上手
 
-1. 前往 [GitHub Releases](https://github.com/groele/Zotero-BridgeFlow/releases/latest) 下载 `Zotero-BridgeFlow-1.7.6.xpi`。
+1. 前往 [GitHub Releases](https://github.com/groele/Zotero-BridgeFlow/releases/latest) 下载 `Zotero-BridgeFlow-1.8.2.xpi`。
 2. 打开 Zotero，进入 **工具 (Tools) → 插件 (Plugins)**，点击右上角齿轮图标选择 **Install Plugin From File…** 并选取 `.xpi` 文件。
 3. 安装后即可直接使用：
    - **`Ctrl+P` / `Cmd+P`**：呼出 Spotlight 全局快速查找与命令面板；
@@ -61,6 +61,7 @@
 - **PDF 页边批注、双向互链与科研读图工具**：
   - 在阅读器页边实时渲染并内联编辑批注卡片、一键复制带引文摘录（`❝`，`Shift+Click` 复制 Markdown 引用块）与 SVG 引导线；输入 `[[` 触发光标级模糊检索与键盘快选（`↑/↓/Tab/Enter`），快速建立跨文献/群组库 `zotero://` 双向批注互链；
   - 提供全篇 **批注缩略图导航 (Minimap)**（含实时视口滑块、点击跳页、同色序号 `i/N` 与右键同色循环跳转）、支持缩放（`−`/`+`/`Ctrl+滚轮`）与跨标签悬浮钉图（`⇪`）的 **悬浮图表卡片 (Figure Pin)**、跨页标注右键合并、选词弹窗自定义颜色精简（默认 5 色，支持 3/5/8 色自由勾选）以及无损生成右侧留白 `.margin.pdf` 副本。
+  - **PDF 图表目录**位于阅读器左侧原生侧栏。缩略图随滚动生成，支持按编号、题注和页码筛选，点击可跳转并返回阅读位置。
 
 ### 3. 侧栏检阅、引文反查与 PDF 对照 (`inspector`)
 
@@ -131,11 +132,11 @@ npm run build   # 编译产物 + 架构守卫 + 确定性打包 dist/Zotero-Brid
 
 ---
 
-## 安装包完整性校验 (`v1.7.6`)
+## 安装包完整性校验 (`v1.8.2`)
 
-- 文件名：`Zotero-BridgeFlow-1.7.6.xpi`（`396,792` 字节，19 个运行时文件，确定性构建）
-- SHA-256：`E49BCC4ABB21B8092AEB079EB7992B8E191929F6A2378F5C6BA40BF2449DD90B`
-- SHA-512：`BA7135632521978EB774C5412F1977F6101E8D14FFEF4047D43463DC6284796FAFFDA5CE0FFE2480E0513EFF6F27AC3E1B7F96C7C0657A8DB39726040802B5F2`
+- 文件名：`Zotero-BridgeFlow-1.8.2.xpi`（`407,999` 字节，19 个运行时文件，确定性构建）
+- SHA-256：`E4A96DF516E0940B14FEA63524C9E83BE4962227E481052D2CB0B2D036D49F17`
+- SHA-512：`34EC3E43A554F5517F43B6AE28DC8C66F344027F07F3A7CB629389324C100C53C46533FA9E4C5E88CAE52F7746126190BAC6EABF14CD145072A2E8237B25D5EF`
 
 ---
 

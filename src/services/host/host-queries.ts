@@ -57,6 +57,30 @@ export function getReaderPrimaryDocument(reader: any): Document | null {
 	return (getReaderPrimaryWindow(reader)?.document as Document | undefined) ?? null;
 }
 
+export async function waitForReaderPageLabels(reader: object, signal: AbortSignal): Promise<readonly string[] | undefined> {
+	const typed = reader as { _internalReader?: {
+		_state?: { pageLabels?: unknown };
+		_primaryView?: { _pageLabelsPromise?: unknown };
+	} };
+	const currentLabels = () => unwrapXray(typed._internalReader?._state?.pageLabels);
+	const pending = typed._internalReader?._primaryView?._pageLabelsPromise;
+	const initial = currentLabels();
+	if (pending && (!Array.isArray(initial) || !initial.length) && !signal.aborted) {
+		await new Promise<void>((resolve) => {
+			const finish = () => {
+				clearTimeout(timer);
+				signal.removeEventListener('abort', finish);
+				resolve();
+			};
+			const timer = setTimeout(finish, 1800);
+			signal.addEventListener('abort', finish, { once: true });
+			void awaitCrossCompartment(pending).then(finish, finish);
+		});
+	}
+	const labels = currentLabels();
+	return Array.isArray(labels) ? labels.map((label) => typeof label === 'string' ? label : '') : undefined;
+}
+
 export function isReaderClosedOrUninitialized(reader: any): boolean {
 	return !reader || Boolean(reader._isTabClosed || reader._isUninitialized);
 }
