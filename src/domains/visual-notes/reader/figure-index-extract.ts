@@ -1,5 +1,5 @@
 import { yieldToHost } from '../../../services/cooperative-scheduling.ts';
-import { unwrapXray } from '../../../services/host/host-queries.ts';
+import { awaitCrossCompartment, unwrapXray } from '../../../services/host/host-queries.ts';
 import type { PdfTextItemLike } from './citation-preview-extract.ts';
 
 export interface PdfFigureEntry {
@@ -55,7 +55,7 @@ function groupPageLines(items: readonly PdfTextItemLike[]): Array<{ y: number; t
 		let segParts: string[] = [];
 		let prevEndX = -Infinity;
 		for (const p of bucket.parts) {
-			if (segParts.length > 0 && p.x - prevEndX > 45) {
+			if (segParts.length > 0 && p.x - prevEndX > 14) {
 				const joined = segParts.join(' ').replace(/\s+/g, ' ').trim();
 				if (joined) out.push({ y: bucket.y, text: joined });
 				segParts = [];
@@ -145,10 +145,10 @@ export async function extractPdfFiguresIndex(
 		if (signal?.aborted) return [];
 		if (p > 1 && p % 8 === 1) await yieldToHost();
 		try {
-			const rawPage = await Promise.resolve(pdfDoc.getPage(p));
-			const page = unwrapXray(rawPage);
-			const rawContent = await Promise.resolve(page?.getTextContent?.());
-			const content = unwrapXray(rawContent);
+			const rawPage = await awaitCrossCompartment<unknown>(pdfDoc.getPage(p));
+			const page = unwrapXray(rawPage) as { getTextContent?: () => unknown } | null;
+			const rawContent = await awaitCrossCompartment<unknown>(page?.getTextContent?.());
+			const content = unwrapXray(rawContent) as { items?: readonly PdfTextItemLike[] } | null;
 			if (!content?.items?.length) continue;
 			for (const entry of extractCaptionsFromPageItems(content.items, p)) {
 				const gk = entry.label.toLowerCase();

@@ -197,3 +197,39 @@ export function cloneIntoWindow<T>(val: T, targetWin: unknown): T {
 	} catch { /* ignore */ }
 	return val;
 }
+
+export function awaitCrossCompartment<T>(rawPromise: unknown, contentWin?: unknown): Promise<T> {
+	if (!rawPromise || (typeof rawPromise !== 'object' && typeof rawPromise !== 'function')) {
+		return Promise.resolve(rawPromise as T);
+	}
+	const cu = (globalThis as {
+		Cu?: {
+			unwaiveXrays?: (obj: unknown) => unknown;
+			exportFunction?: (fn: (...args: any[]) => unknown, scope: unknown) => unknown;
+		};
+	}).Cu;
+	try {
+		const unwaived = typeof cu?.unwaiveXrays === 'function' ? cu.unwaiveXrays(rawPromise) : rawPromise;
+		const thenFn = (unwaived as { then?: unknown })?.then;
+		if (typeof thenFn === 'function' && unwaived !== rawPromise) {
+			return new Promise<T>((resolve, reject) => {
+				(thenFn as (onFulfilled: (v: T) => void, onRejected: (e: unknown) => void) => void).call(
+					unwaived,
+					(v) => resolve(v),
+					(e) => reject(e),
+				);
+			});
+		}
+	} catch { /* fallback to exportFunction */ }
+	try {
+		const thenFn = (rawPromise as { then?: unknown })?.then;
+		if (typeof thenFn === 'function' && contentWin && typeof cu?.exportFunction === 'function') {
+			return new Promise<T>((resolve, reject) => {
+				const onRes = cu.exportFunction!((v: T) => resolve(v), contentWin);
+				const onRej = cu.exportFunction!((e: unknown) => reject(e), contentWin);
+				(thenFn as (onFulfilled: unknown, onRejected: unknown) => void).call(rawPromise, onRes, onRej);
+			});
+		}
+	} catch { /* fallback to Promise.resolve */ }
+	return Promise.resolve(rawPromise as T);
+}

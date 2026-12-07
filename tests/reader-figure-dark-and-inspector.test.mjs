@@ -12,7 +12,7 @@ import {
 import { ReaderFigureInspectorController } from '../src/domains/visual-notes/reader/figure-inspector-controller.ts';
 import { FigureInspectorPanel } from '../src/domains/visual-notes/reader/figure-inspector-panel.ts';
 import { PluginKernel } from '../src/kernel/plugin-kernel.ts';
-import { ensureXrayDocument } from '../src/services/host/host-queries.ts';
+import { awaitCrossCompartment, ensureXrayDocument } from '../src/services/host/host-queries.ts';
 
 function makeMockDoc() {
 	const byId = new Map();
@@ -125,9 +125,9 @@ test('extractPdfFiguresIndex extracts figures/tables lazily and caches per attac
 	];
 	// Out-of-order interleaved items on the same page
 	const interleaved = [
-		{ str: 'continued caption text.', transform: [1, 0, 0, 1, 120, 488] },
-		{ str: 'Benchmark', transform: [1, 0, 0, 1, 110, 500] },
-		{ str: 'Fig. 3:', transform: [1, 0, 0, 1, 50, 500] },
+		{ str: 'continued caption text.', width: 120, transform: [1, 0, 0, 1, 110, 488] },
+		{ str: 'Benchmark', width: 60, transform: [1, 0, 0, 1, 110, 500] },
+		{ str: 'Fig. 3:', width: 55, transform: [1, 0, 0, 1, 50, 500] },
 	];
 	const interleavedRes = extractCaptionsFromPageItems(interleaved, 4);
 	assert.equal(interleavedRes.length, 1);
@@ -325,9 +325,9 @@ test('ReaderFigureInspectorController survives throwing cross-compartment chrome
 
 test('Figure inspector handles 2-column captions, Scheme/nature delimiters, wrappedJSObject PDFViewerApplication, and Cu.unwaiveXrays', async () => {
 	clearFigureIndexCache();
-	// 1. 2-column page items at exact same y=420 + Scheme 1 + Fig. 2 |
+	// 1. 2-column ACS/IEEE page items with narrow 18pt gutter (left endX=294, right x=312) at exact same y=420
 	const twoColItems = [
-		{ str: 'Left column body text continues here', width: 160, transform: [1, 0, 0, 1, 48, 420] },
+		{ str: 'Left column body text continues here', width: 246, transform: [1, 0, 0, 1, 48, 420] },
 		{ str: 'Figure 1. Optical anisotropy of MoS2.', width: 150, transform: [1, 0, 0, 1, 312, 420] },
 		{ str: 'Scheme 1. Synthesis pathway.', width: 120, transform: [1, 0, 0, 1, 48, 300] },
 		{ str: 'Fig. 2 | Strain-dependent photoluminescence.', width: 170, transform: [1, 0, 0, 1, 312, 240] },
@@ -340,15 +340,20 @@ test('Figure inspector handles 2-column captions, Scheme/nature delimiters, wrap
 	assert.equal(twoColEntries[1].label, 'Scheme 1');
 	assert.equal(twoColEntries[2].label, 'Fig. 2');
 
-	// 2. Cu.unwaiveXrays + primaryWin.wrappedJSObject.PDFViewerApplication
+	// 2. Cu.unwaiveXrays + awaitCrossCompartment + primaryWin.wrappedJSObject.PDFViewerApplication
 	const prevCu = globalThis.Cu;
 	const xrayChromeDoc = makeMockDoc();
 	const waivedChromeDoc = { wrappedJSObject: true };
+	const waivedPromise = {
+		then: () => { throw new Error('Should unwaive before calling then'); },
+	};
+	const unwaivedPromise = Promise.resolve('unwaived-ok');
 	globalThis.Cu = {
-		unwaiveXrays: (d) => (d === waivedChromeDoc ? xrayChromeDoc : d),
+		unwaiveXrays: (d) => (d === waivedChromeDoc ? xrayChromeDoc : d === waivedPromise ? unwaivedPromise : d),
 	};
 	try {
 		assert.equal(ensureXrayDocument(waivedChromeDoc), xrayChromeDoc);
+		assert.equal(await awaitCrossCompartment(waivedPromise), 'unwaived-ok');
 
 		const tablist = xrayChromeDoc.createElementNS('http://www.w3.org/1999/xhtml', 'div');
 		tablist.className = 'start';

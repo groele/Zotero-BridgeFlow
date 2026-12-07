@@ -1,3 +1,9 @@
+## v1.7.5 - 2026-12-07
+
+### Fixed
+- **ACS/IEEE 18pt 2-Column Gutter Split**: Lowered the column-gutter split threshold in `groupPageLines` (`figure-index-extract.ts`) from `45` to `14` so narrow 2-column gutters (`16..24 pt`) cleanly separate left-column body text from right-column captions.
+- **Cross-Compartment `Promise` Unwaiving (`awaitCrossCompartment`)**: Added `awaitCrossCompartment` in `host-queries.ts` (`Cu.unwaiveXrays` / `Cu.exportFunction`) for awaiting content-compartment `pdfDoc.getPage`, `getTextContent`, and `getDestination` promises safely in Gecko 140.
+
 ## v1.7.4 - 2026-12-07
 
 ### Fixed

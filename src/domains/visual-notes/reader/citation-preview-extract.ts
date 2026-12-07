@@ -1,4 +1,4 @@
-import { unwrapXray } from '../../../services/host/host-queries.ts';
+import { awaitCrossCompartment, unwrapXray } from '../../../services/host/host-queries.ts';
 import { formatCreatorYear, safeGetItemField } from '../../../services/item-resolution.ts';
 
 export interface PdfTextItemLike {
@@ -176,13 +176,13 @@ export async function extractReferenceEntryAtDestination(
 			pageIndex = direct.pageIndex;
 			targetY = direct.y;
 		} else if (typeof pdfDoc.getDestination === 'function') {
-			const rawDest = await Promise.resolve(pdfDoc.getDestination(destName)).catch(() => null);
+			const rawDest = await awaitCrossCompartment<unknown>(pdfDoc.getDestination(destName)).catch(() => null);
 			const dest = unwrapXray(rawDest);
 			if (Array.isArray(dest) && dest.length > 0) {
 				if (typeof dest[0] === 'number') {
 					pageIndex = dest[0];
 				} else if (dest[0] && typeof pdfDoc.getPageIndex === 'function') {
-					pageIndex = await Promise.resolve(pdfDoc.getPageIndex(dest[0])).catch(() => undefined);
+					pageIndex = await awaitCrossCompartment<number>(pdfDoc.getPageIndex(dest[0])).catch(() => undefined);
 				}
 				if (typeof dest[3] === 'number') {
 					targetY = dest[3];
@@ -191,10 +191,10 @@ export async function extractReferenceEntryAtDestination(
 		}
 
 		if (typeof pageIndex !== 'number' || !Number.isFinite(pageIndex) || pageIndex < 0) return '';
-		const rawPage = await Promise.resolve(pdfDoc.getPage(pageIndex + 1)).catch(() => null);
-		const page = unwrapXray(rawPage);
-		const rawContent = await Promise.resolve(page?.getTextContent?.()).catch(() => null);
-		const content = unwrapXray(rawContent);
+		const rawPage = await awaitCrossCompartment<unknown>(pdfDoc.getPage(pageIndex + 1)).catch(() => null);
+		const page = unwrapXray(rawPage) as { getTextContent?: () => unknown } | null;
+		const rawContent = await awaitCrossCompartment<unknown>(page?.getTextContent?.()).catch(() => null);
+		const content = unwrapXray(rawContent) as { items?: readonly PdfTextItemLike[] } | null;
 		if (!content?.items?.length) return '';
 		const safeItems: PdfTextItemLike[] = [];
 		for (const rawItem of content.items) {
