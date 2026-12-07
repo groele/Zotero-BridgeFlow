@@ -249,9 +249,71 @@ test('ReaderFigureInspectorController and ReaderFigureDarkProtectController moun
 
 	assert.equal(tablist.children.length, 2, 'Expected Figure Inspector icon button appended beside #viewOutline');
 	assert.match(tablist.children[1].className, /zbf-fig-inspector-btn/);
+	assert.equal(tablist.children[1].getAttribute('role'), 'tab');
 	assert.equal(customSections.children.length, 1, 'Expected Dark Protect button mounted in .custom-sections');
 
 	figCtrl.stop();
 	darkCtrl.stop();
+	kernel.shutdown();
+});
+
+test('ReaderFigureInspectorController survives throwing cross-compartment chromeDoc.defaultView.MutationObserver and relocates to sidebarTablist', () => {
+	const store = new Map();
+	const kernel = new PluginKernel({
+		prefAdapter: {
+			get: (k) => store.get(k),
+			set: (k, v) => store.set(k, v),
+			clear: (k) => store.delete(k),
+		},
+	});
+
+	const chromeDoc = makeMockDoc();
+	chromeDoc.defaultView = {
+		MutationObserver: class {
+			constructor() {
+				throw new Error('Permission denied to access property "apply"');
+			}
+		},
+	};
+	const customSections = chromeDoc.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+	customSections.className = 'custom-sections';
+	chromeDoc.body.appendChild(customSections);
+
+	let tablist = null;
+	let outlineBtn = null;
+	const origGetById = chromeDoc.getElementById;
+	chromeDoc.getElementById = (id) => (id === 'viewOutline' ? outlineBtn : origGetById(id));
+	chromeDoc.querySelector = (sel) => {
+		if (sel === '.toolbar .custom-sections') return customSections;
+		if (sel === '.start[role="tablist"]') return tablist;
+		if (sel === '.toolbar') return customSections;
+		return null;
+	};
+
+	const reader = {
+		type: 'pdf',
+		_iframeWindow: { document: chromeDoc },
+	};
+
+	const figCtrl = new ReaderFigureInspectorController(kernel);
+	figCtrl.start();
+	// Initial mount before sidebarTablist exists -> mounts in .custom-sections without throwing
+	figCtrl.attachReader(reader, undefined, chromeDoc);
+	assert.equal(customSections.children.length, 1);
+
+	// Now sidebarTablist appears and renderToolbar / attachReader re-runs -> relocates into tablist
+	tablist = chromeDoc.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+	tablist.className = 'start';
+	outlineBtn = chromeDoc.createElementNS('http://www.w3.org/1999/xhtml', 'button');
+	outlineBtn.id = 'viewOutline';
+	outlineBtn.parentElement = tablist;
+	tablist.appendChild(outlineBtn);
+	chromeDoc.body.appendChild(tablist);
+
+	figCtrl.attachReader(reader, undefined, chromeDoc);
+	assert.equal(tablist.children.length, 2);
+	assert.equal(tablist.children[1].getAttribute('role'), 'tab');
+
+	figCtrl.stop();
 	kernel.shutdown();
 });

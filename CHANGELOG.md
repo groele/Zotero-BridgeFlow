@@ -1,3 +1,8 @@
+## v1.7.3 - 2026-12-07
+
+### Fixed
+- **Gecko 140 Cross-Compartment `MutationObserver` & Sidebar Tablist Relocation**: Replaced unprivileged `chromeDoc.defaultView.MutationObserver` with privileged `resolveReaderOwnerWindow(reader)?.MutationObserver || globalThis.MutationObserver` (wrapped in `try/catch`) across `ReaderFigureInspectorController`, `ReaderFigureDarkProtectController`, and `ReaderCitationPreviewController`, preventing XrayWrapper `Permission denied` errors during Zotero 10 reader attachment. Also wired `event.doc`, `role="tab"`, `#sidebarToggle` re-check, and relocation into `.start[role="tablist"]` when the sidebar mounts after `renderToolbar`.
+
 ## v1.7.2 - 2026-12-07
 
 ### Fixed

@@ -4,6 +4,7 @@ import type { Disposable } from '../../../kernel/types.ts';
 import {
 	getReaderDocument,
 	isReaderClosedOrUninitialized,
+	resolveReaderOwnerWindow,
 	scanPendingReaders,
 } from '../../../services/host/host-queries.ts';
 import { getReaderPdfSurface } from '../../../services/host/reader-margin-adapter.ts';
@@ -125,7 +126,7 @@ export class ReaderFigureDarkProtectController {
 		for (const entry of this.attached.values()) entry.sync();
 	}
 
-	attachReader(reader: object, toolbarAppend?: (...els: Element[]) => void): void {
+	attachReader(reader: object, toolbarAppend?: (...els: Element[]) => void, eventDoc?: Document): void {
 		if (!this.active || !this.isEnabled() || isReaderClosedOrUninitialized(reader)) return;
 		const typed = reader as { type?: string };
 		if (typed.type && typed.type !== 'pdf') return;
@@ -135,25 +136,29 @@ export class ReaderFigureDarkProtectController {
 			prev.dispose();
 			this.attached.delete(reader);
 		}
-		const chromeDoc = getReaderDocument(reader);
+		const chromeDoc = eventDoc || getReaderDocument(reader);
 		if (!chromeDoc) return;
 
 		let primaryObs: MutationObserver | null = null;
 		let observedPrimaryDoc: Document | null = null;
+		const ownerWin = resolveReaderOwnerWindow(reader) as (Window & { MutationObserver?: typeof MutationObserver }) | null;
 
 		const applyState = () => {
 			const primaryDoc = getReaderPdfSurface(reader)?.primaryDoc ?? null;
 			if (primaryDoc && primaryDoc !== observedPrimaryDoc) {
 				primaryObs?.disconnect();
 				observedPrimaryDoc = primaryDoc;
-				const Obs = (primaryDoc.defaultView as (Window & { MutationObserver?: typeof MutationObserver }) | null)?.MutationObserver
-					|| (globalThis as { MutationObserver?: typeof MutationObserver }).MutationObserver;
+				const Obs = ownerWin?.MutationObserver || (globalThis as { MutationObserver?: typeof MutationObserver }).MutationObserver;
 				if (Obs && primaryDoc.documentElement) {
-					primaryObs = new Obs(() => { applyState(); });
-					primaryObs.observe(primaryDoc.documentElement, {
-						attributes: true,
-						attributeFilter: ['data-color-scheme', 'data-theme', 'class', 'style'],
-					});
+					try {
+						primaryObs = new Obs(() => { applyState(); });
+						primaryObs.observe(primaryDoc.documentElement, {
+							attributes: true,
+							attributeFilter: ['data-color-scheme', 'data-theme', 'class', 'style'],
+						});
+					} catch {
+						primaryObs = null;
+					}
 				}
 			}
 			const dark = isReaderDarkModeActive(primaryDoc, chromeDoc);
@@ -206,15 +211,15 @@ export class ReaderFigureDarkProtectController {
 		const readerApi = (globalThis as {
 			Zotero?: {
 				Reader?: {
-					registerEventListener?: (ev: string, fn: (e: { reader?: object; append?: (...els: Element[]) => void }) => void, id: string) => void;
+					registerEventListener?: (ev: string, fn: (e: { reader?: object; doc?: Document; append?: (...els: Element[]) => void }) => void, id: string) => void;
 					unregisterEventListener?: (ev: string, fn: (e: { reader?: object }) => void) => void;
 				};
 			};
 		}).Zotero?.Reader;
 		if (typeof readerApi?.registerEventListener !== 'function') return;
-		const handler = (event: { reader?: object; append?: (...els: Element[]) => void }) => {
+		const handler = (event: { reader?: object; doc?: Document; append?: (...els: Element[]) => void }) => {
 			if (!this.active || !this.isEnabled() || !event?.reader) return;
-			this.attachReader(event.reader, event.append);
+			this.attachReader(event.reader, event.append, event.doc);
 		};
 		try {
 			readerApi.registerEventListener('renderToolbar', handler, this.kernel.info.id);

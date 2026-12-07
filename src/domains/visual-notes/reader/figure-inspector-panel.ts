@@ -2,8 +2,92 @@ import { tLocale } from '../../../kernel/locale.ts';
 import type { PdfFigureEntry } from './figure-index-extract.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
+const SVG_NS = 'http://www.w3.org/2000/svg';
 export const FIG_INSPECTOR_STYLE_ID = 'zbf-fig-inspector-style';
 export const FIG_INSPECTOR_PANEL_ID = 'zbf-fig-inspector-panel';
+export const FIG_INSPECTOR_BTN_CLASS = 'zbf-fig-inspector-btn';
+
+export function findReaderSidebarTablist(chromeDoc: Document): Element | null {
+	return chromeDoc.getElementById?.('viewOutline')?.parentElement
+		|| chromeDoc.getElementById?.('viewThumbnail')?.parentElement
+		|| chromeDoc.querySelector?.('.start[role="tablist"]')
+		|| null;
+}
+
+export function buildFigureInspectorIcon(doc: Document): SVGSVGElement {
+	const svg = doc.createElementNS(SVG_NS, 'svg') as unknown as SVGSVGElement;
+	svg.setAttribute('width', '20');
+	svg.setAttribute('height', '20');
+	svg.setAttribute('viewBox', '0 0 20 20');
+	svg.setAttribute('fill', 'none');
+	svg.setAttribute('aria-hidden', 'true');
+	const frame = doc.createElementNS(SVG_NS, 'rect');
+	frame.setAttribute('x', '2.75');
+	frame.setAttribute('y', '3.5');
+	frame.setAttribute('width', '14.5');
+	frame.setAttribute('height', '13');
+	frame.setAttribute('rx', '1.75');
+	frame.setAttribute('stroke', 'currentColor');
+	frame.setAttribute('stroke-width', '1.35');
+	const dot = doc.createElementNS(SVG_NS, 'circle');
+	dot.setAttribute('cx', '7');
+	dot.setAttribute('cy', '7.75');
+	dot.setAttribute('r', '1.25');
+	dot.setAttribute('fill', 'currentColor');
+	const wave = doc.createElementNS(SVG_NS, 'path');
+	wave.setAttribute('d', 'M3.5 14.25 L7.75 10.25 L10.75 13 L13.25 10.75 L16.5 14.25');
+	wave.setAttribute('stroke', 'currentColor');
+	wave.setAttribute('stroke-width', '1.35');
+	wave.setAttribute('stroke-linecap', 'round');
+	wave.setAttribute('stroke-linejoin', 'round');
+	svg.append(frame, dot, wave);
+	return svg;
+}
+
+export function mountFigureInspectorButton(
+	chromeDoc: Document,
+	onClick: () => void,
+	toolbarAppend?: (...els: Element[]) => void,
+): HTMLButtonElement | null {
+	chromeDoc.querySelectorAll?.(`.${FIG_INSPECTOR_BTN_CLASS}`).forEach((el) => {
+		const sec = el.parentElement;
+		el.remove();
+		if (sec?.classList?.contains?.('section') && sec.childElementCount === 0) sec.remove();
+	});
+	const btn = chromeDoc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
+	btn.type = 'button';
+	btn.className = `toolbar-button ${FIG_INSPECTOR_BTN_CLASS}`;
+	btn.title = tLocale('图表目录（按需解析 PDF 图表）', 'Figures & Tables (Lazy PDF Inspector)', chromeDoc);
+	btn.setAttribute('aria-label', btn.title);
+	btn.appendChild(buildFigureInspectorIcon(chromeDoc) as unknown as Node);
+	btn.addEventListener('click', (ev) => {
+		ev.preventDefault();
+		ev.stopPropagation();
+		onClick();
+	});
+	const sidebarTablist = findReaderSidebarTablist(chromeDoc);
+	if (sidebarTablist) {
+		btn.setAttribute('role', 'tab');
+		btn.tabIndex = -1;
+		sidebarTablist.appendChild(btn);
+		return btn;
+	}
+	if (typeof toolbarAppend === 'function') {
+		toolbarAppend(btn);
+		return btn;
+	}
+	const container = chromeDoc.querySelector?.('.toolbar .custom-sections') || chromeDoc.querySelector?.('.toolbar .end');
+	if (!container) return null;
+	if (container.classList?.contains?.('custom-sections')) {
+		const sec = chromeDoc.createElementNS(HTML_NS, 'div') as HTMLDivElement;
+		sec.className = 'section';
+		sec.appendChild(btn);
+		container.appendChild(sec);
+	} else {
+		container.appendChild(btn);
+	}
+	return btn;
+}
 
 const PANEL_CSS = `
 #${FIG_INSPECTOR_PANEL_ID}{position:fixed;top:14px;left:14px;z-index:2147483641;width:320px;max-width:calc(100vw - 24px);max-height:min(480px,74vh);display:flex;flex-direction:column;gap:8px;padding:11px 12px;border-radius:10px;background:var(--material-background,#fff);color:var(--fill-primary,#0f172a);border:1px solid var(--fill-quinary,rgba(15,23,42,0.16));box-shadow:0 14px 36px rgba(15,23,42,0.2);font-family:system-ui,"Microsoft YaHei UI",sans-serif;font-size:12.5px;box-sizing:border-box}

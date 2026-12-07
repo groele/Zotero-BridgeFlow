@@ -5,6 +5,7 @@ import type { UnifiedClipboardService } from '../../../services/clipboard-servic
 import {
 	getReaderDocument,
 	isReaderClosedOrUninitialized,
+	resolveReaderOwnerWindow,
 	scanPendingReaders,
 } from '../../../services/host/host-queries.ts';
 import { getReaderPdfSurface, type ReaderPdfSurface } from '../../../services/host/reader-margin-adapter.ts';
@@ -238,7 +239,7 @@ export class ReaderCitationPreviewController {
 		doc.addEventListener('keydown', onKeyDown, true);
 		doc.addEventListener('pointerdown', onPointerDown, true);
 
-		const disposePopupBtn = this.bindSelectionPopupButton(chromeDoc, surface, (rect, text) => {
+		const disposePopupBtn = this.bindSelectionPopupButton(surface.reader, chromeDoc, surface, (rect, text) => {
 			void runPreview(rect, text);
 		});
 
@@ -255,12 +256,14 @@ export class ReaderCitationPreviewController {
 	}
 
 	private bindSelectionPopupButton(
+		reader: object,
 		chromeDoc: Document | null,
 		surface: ReaderPdfSurface,
 		onTrigger: (rect: Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>, selectedText: string) => void,
 	): () => void {
 		if (!chromeDoc) return () => {};
-		const Obs = (chromeDoc.defaultView as (Window & { MutationObserver?: typeof MutationObserver }) | null)?.MutationObserver
+		const ownerWin = resolveReaderOwnerWindow(reader) as (Window & { MutationObserver?: typeof MutationObserver }) | null;
+		const Obs = ownerWin?.MutationObserver
 			|| (globalThis as { MutationObserver?: typeof MutationObserver }).MutationObserver;
 		const root = chromeDoc.body || chromeDoc.documentElement;
 		if (!Obs || !root) return () => {};
@@ -290,10 +293,15 @@ export class ReaderCitationPreviewController {
 		};
 
 		decorate();
-		const obs = new Obs(() => { decorate(); });
-		obs.observe(root, { childList: true, subtree: true });
+		let obs: MutationObserver | null = null;
+		try {
+			obs = new Obs(() => { decorate(); });
+			obs.observe(root, { childList: true, subtree: true });
+		} catch {
+			obs = null;
+		}
 		return () => {
-			obs.disconnect();
+			obs?.disconnect();
 			chromeDoc.querySelectorAll?.(`.${POPUP_PREVIEW_BTN_CLASS}`).forEach((el) => el.remove());
 		};
 	}
