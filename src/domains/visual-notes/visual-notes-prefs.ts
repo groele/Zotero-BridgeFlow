@@ -22,7 +22,7 @@ export const VISUAL_NOTES_WATCHED_PREFS: readonly PrefKey[] = [
 	'inspector.annotations.enabledColors', 'wordCite.citationTags.text',
 	'visualNotes.marginComments.enable', 'visualNotes.marginComments.cleanDisplayText',
 	'visualNotes.annotationLinks.enable', 'visualNotes.citationPreview.enable',
-	'visualNotes.readerFigureDarkProtect.enable', 'visualNotes.figureInspector.enable',
+	'visualNotes.figureInspector.enable',
 	'visualNotes.minimap.enable', 'visualNotes.figurePin.enable',
 	'visualNotes.marginNotes.enable', 'visualNotes.marginNotes.avoidWidenedRight',
 ];
@@ -57,9 +57,6 @@ export function handleVisualNotesPrefChange(ctx: VisualNotesPrefContext, key: Pr
 	}
 	if (key === 'visualNotes.citationPreview.enable') {
 		ctx.annotationTools.citationPreview.sync();
-	}
-	if (key === 'visualNotes.readerFigureDarkProtect.enable') {
-		ctx.annotationTools.figureDarkProtect.sync();
 	}
 	if (key === 'visualNotes.figureInspector.enable') {
 		ctx.annotationTools.figureInspector.sync();

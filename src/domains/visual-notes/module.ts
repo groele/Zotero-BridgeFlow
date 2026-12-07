@@ -154,7 +154,6 @@ export class VisualNotesDomainModule implements DomainModule {
 				toggleGalleryBoard: (targetWin) => this.toggleGalleryBoard(targetWin),
 				openCollectionHub: (targetWin) => this.openCollectionHub(targetWin),
 				toggleFigureInspector: (tabID) => { this.annotationTools.figureInspector.toggleActiveReader(tabID); },
-				toggleFigureDarkProtect: (tabID) => { this.annotationTools.figureDarkProtect.toggleActiveReader(tabID); },
 			}),
 		}));
 

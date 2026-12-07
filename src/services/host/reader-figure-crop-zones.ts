@@ -16,7 +16,31 @@ export interface PageTextZones {
 	readonly tableRules: readonly Rect[];
 }
 
-const CAPTION_HEAD_RE = /^(?:Fig(?:ure|\.)?|Scheme|Chart|Plate|Box|Algorithm|Table|Tab\.|图|表|算法)\s*(?:S?\d+(?:\.\d+)?[A-Za-z]?|[IVX]{1,4})(?:\s*[:：.|—\-]|\s+[A-Z\u4e00-\u9fa5(]|$)/i;
+const CAPTION_HEAD_RE = /^(?:Fig(?:ure|\.)?|Scheme|Chart|Plate|Box|Algorithm|Table|Tab\.|图|表|算法)\s*(?:[SA]?\d+(?:\.\d+)?[A-Za-z]?|[IVX]{1,4})(?:\s*[:：.|—\-]|\s+[A-Z\u4e00-\u9fa5(]|$)/i;
+
+function isInsideTableRuleBand(
+	left: number,
+	bottom: number,
+	right: number,
+	top: number,
+	tableRules: readonly Rect[],
+): boolean {
+	if (tableRules.length < 2) return false;
+	for (let i = 0; i < tableRules.length; i++) {
+		const rTop = tableRules[i];
+		if (!overlapsHorizontally(left, right, rTop[0] - 12, rTop[2] + 12)) continue;
+		for (let j = i + 1; j < tableRules.length; j++) {
+			const rBot = tableRules[j];
+			if (!overlapsHorizontally(rTop[0], rTop[2], rBot[0] - 24, rBot[2] + 24)) continue;
+			const bandTop = Math.max(rTop[3], rBot[3]) + 4;
+			const bandBot = Math.min(rTop[1], rBot[1]) - 4;
+			if (bandTop - bandBot <= 420 && bottom >= bandBot && top <= bandTop) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
 
 const pageTextCache = new WeakMap<object, Map<number, readonly RawPdfTextItem[]>>();
 
@@ -93,7 +117,8 @@ export function buildPageTextZones(
 			&& (o.right - o.left) >= 135
 			&& o.text.trim().length >= 32,
 		);
-		const isProse = !isCaption && width >= 135 && clean.length >= 34 && hasProseNeighbor;
+		const isProse = !isCaption && width >= 135 && clean.length >= 34 && hasProseNeighbor
+			&& !isInsideTableRuleBand(r.left, r.bottom, r.right, r.top, tableRules);
 		if (isHeaderFooter || isCaption || isProse) {
 			barriers.push([r.left, r.bottom, r.right, r.top]);
 		} else if (clean.length <= 46 && width <= 240) {

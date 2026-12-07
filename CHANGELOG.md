@@ -1,3 +1,16 @@
+## v1.8.4 - 2026-12-07
+
+### Improved
+- Enhance scientific paper figure & table matching accuracy and throughput: isolate single-column figures across the two-column gutter, bridge wider multi-panel subplot gaps with axis labels while guarding vertically unaligned stacked figures, support side-caption and below-caption figure layouts with multi-line `bottomY` tracking, prevent booktabs table data rows from being misclassified as prose barriers, raise dense vector page operator limits to 1.2M ops / 5,000 graphics with adjacent micro-box coalescing, and add `Appendix` / `Supplemental` caption variant prefixes (`Fig. A1`, `Supplemental Table S3`).
+
+### Removed
+- Remove the PDF reader dark-mode figure inversion protection toggle (`ReaderFigureDarkProtectController`) and its preference/command entries.
+
+## v1.8.3 - 2026-12-07
+
+### Improved
+- Recognize captions that were previously missed: space-delimited styles (Figure 1 Title, 图 2 标题) when the label uses bold or a distinct font, Chinese captions with no punctuation, and `Supplementary` / `Supporting` / `Extended Data` figures. Reject Chinese inline mentions such as `图3显示了…`. Skip pages that contain no caption keywords before line grouping.
+
 ## v1.8.2 - 2026-12-07
 
 ### Improved

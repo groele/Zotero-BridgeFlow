@@ -1,10 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-	isReaderDarkModeActive,
-	ReaderFigureDarkProtectController,
-} from '../src/domains/visual-notes/reader/figure-dark-protect.ts';
-import {
 	clearFigureIndexCache,
 	extractCaptionsFromPageItems,
 	extractPdfFiguresIndex,
@@ -147,13 +143,6 @@ test('Figure thumbnails locate adjacent PDF graphics and leave unrecognized regi
 	assert.equal(findPdfFigureCrop(graphics, page, { kind: 'table', pageNumber: 1, x: 40, y: 225 }), null);
 });
 
-test('isReaderDarkModeActive detects dark theme attributes, classes, and invert filter', () => {
-	assert.equal(isReaderDarkModeActive({ documentElement: { getAttribute: () => 'light', classList: { contains: () => false }, style: {} } }), false);
-	assert.equal(isReaderDarkModeActive({ documentElement: { getAttribute: (k) => (k === 'data-color-scheme' ? 'dark' : ''), classList: { contains: () => false }, style: {} } }), true);
-	assert.equal(isReaderDarkModeActive({ documentElement: { getAttribute: () => '', classList: { contains: (c) => c === 'dark-mode' }, style: {} } }), true);
-	assert.equal(isReaderDarkModeActive({ documentElement: { getAttribute: () => '', classList: { contains: () => false }, style: { filter: 'invert(90%)' } } }), true);
-});
-
 test('extractPdfFiguresIndex extracts figures/tables lazily and caches per attachment', async () => {
 	clearFigureIndexCache();
 	const page1Items = [
@@ -286,7 +275,7 @@ test('FigureInspectorPanel only mounts in the reader sidebar', () => {
 	assert.equal(doc.getElementById('zbf-fig-inspector-panel'), null);
 });
 
-test('ReaderFigureInspectorController and ReaderFigureDarkProtectController mount buttons before primaryDoc is ready', () => {
+test('ReaderFigureInspectorController mounts button before primaryDoc is ready', () => {
 	const store = new Map();
 	const kernel = new PluginKernel({
 		prefAdapter: {
@@ -326,20 +315,15 @@ test('ReaderFigureInspectorController and ReaderFigureDarkProtectController moun
 	};
 
 	const figCtrl = new ReaderFigureInspectorController(kernel);
-	const darkCtrl = new ReaderFigureDarkProtectController(kernel);
 	figCtrl.start();
-	darkCtrl.start();
 
 	figCtrl.attachReader(reader);
-	darkCtrl.attachReader(reader);
 
 	assert.equal(tablist.children.length, 2, 'Expected Figure Inspector icon button appended beside #viewOutline');
 	assert.match(tablist.children[1].className, /zbf-fig-inspector-btn/);
 	assert.equal(tablist.children[1].getAttribute('role'), 'tab');
-	assert.equal(customSections.children.length, 1, 'Expected Dark Protect button mounted in .custom-sections');
 
 	figCtrl.stop();
-	darkCtrl.stop();
 	kernel.shutdown();
 });
 
@@ -672,4 +656,83 @@ test('Handles kerned word splits, Elsevier/IEEE 2-line Table I headers, clipping
 
 	const blankSample = makePixelCanvas(80, 80, false);
 	assert.equal(trimCanvasWhitespace(mockWin, blankSample.canvas, blankSample.ctx).blank, true);
+});
+
+test('Recognizes space-delimited, Chinese, and Supplementary/Extended Data captions while rejecting Chinese inline mentions', () => {
+	const items = [
+		// Bold label + plain title, no punctuation (ACS/Cell style "Figure 1 Title")
+		{ str: 'Figure 1', width: 34, height: 8.5, fontName: 'Arial-BoldMT', transform: [8.5, 0, 0, 8.5, 48, 600] },
+		{ str: 'Schematic of the device stack.', width: 130, height: 8.5, fontName: 'ArialMT', transform: [8.5, 0, 0, 8.5, 86, 600] },
+		// Chinese caption without delimiter
+		{ str: '图 2 钙钛矿薄膜的形貌表征', width: 120, height: 9, fontName: 'SimSun', transform: [9, 0, 0, 9, 48, 420] },
+		// Chinese inline mention at line start must be rejected
+		{ str: '图3显示了不同温度下的衰减曲线', width: 140, height: 9, fontName: 'SimSun', transform: [9, 0, 0, 9, 48, 300] },
+		// Nature supplementary and extended data
+		{ str: 'Supplementary Fig. 1 | Raman spectra of flakes.', width: 200, height: 8.5, fontName: 'Arial-BoldMT', transform: [8.5, 0, 0, 8.5, 312, 200] },
+		{ str: 'Extended Data Fig. 2 | Switching statistics.', width: 190, height: 8.5, fontName: 'Arial-BoldMT', transform: [8.5, 0, 0, 8.5, 312, 120] },
+	];
+	const out = extractCaptionsFromPageItems(items, 1);
+	const labels = out.map((e) => e.label);
+	assert.deepEqual(labels, ['Fig. 1', '图 2', 'Supplementary Fig. 1', 'Extended Data Fig. 2']);
+	assert.equal(out.some((e) => e.label.includes('3')), false);
+	assert.deepEqual(extractCaptionsFromPageItems([{ str: 'Plain body paragraph without captions.', width: 150, transform: [1, 0, 0, 1, 48, 300] }], 1), []);
+});
+
+test('Scientific paper figure/table matching handles 2-col isolation, wide subplot gaps, side captions, booktabs tables, and appendix labels', () => {
+	const page = [0, 0, 612, 792];
+	// 1. Two-column gutter isolation: Fig. 1 in left column must not merge Fig. 2 in right column (18pt gutter across x=306)
+	const leftFig = [48, 520, 294, 650];
+	const rightFig = [312, 520, 564, 650];
+	const zonesEmpty = buildPageTextZones([], page, []);
+	const cropLeft = findPdfFigureCrop([leftFig, rightFig], page, { kind: 'figure', pageNumber: 1, x: 48, endX: 290, y: 500 }, zonesEmpty);
+	assert.deepEqual(cropLeft, [42, 514, 300, 656]);
+
+	// 2. Multi-panel figure with 64pt gap bridged by axis label + Appendix caption extraction
+	const panelA = [48, 520, 220, 660];
+	const panelB = [284, 520, 460, 660];
+	const zonesPanel = buildPageTextZones([
+		{ str: 'Intensity (a.u.)', width: 52, height: 8, transform: [8, 0, 0, 8, 226, 585] },
+	], page, []);
+	const cropMulti = findPdfFigureCrop([panelA, panelB], page, { kind: 'figure', pageNumber: 1, x: 48, endX: 460, y: 500 }, zonesPanel);
+	assert.deepEqual(cropMulti, [42, 514, 466, 666]);
+
+	const appendixItems = [
+		{ str: 'Fig. A1: Supplemental XRD patterns.', width: 160, height: 8.5, fontName: 'Times-Bold', transform: [8.5, 0, 0, 8.5, 48, 495] },
+		{ str: 'Additional line of caption.', width: 110, height: 8.5, fontName: 'Times-Roman', transform: [8.5, 0, 0, 8.5, 48, 482] },
+	];
+	const appOut = extractCaptionsFromPageItems(appendixItems, 1);
+	assert.equal(appOut.length, 1);
+	assert.equal(appOut[0].label, 'Fig. A1');
+	assert.equal(appOut[0].bottomY, 482);
+
+	// 3. Side-caption layout (figure on left, caption in right column at same Y)
+	const sideFig = [48, 340, 310, 520];
+	const cropSide = findPdfFigureCrop([sideFig], page, { kind: 'figure', pageNumber: 1, x: 330, endX: 550, y: 460 }, zonesEmpty);
+	assert.deepEqual(cropSide, [42, 334, 316, 526]);
+
+	// 4. Booktabs table with wide data rows inside rules (must NOT become prose barriers) and narrower spanner midrule
+	const topRule = [48, 620, 560, 621];
+	const midRule = [210, 595, 560, 596];
+	const botRule = [48, 440, 560, 441];
+	const tableText = [
+		{ str: 'Table 1. Performance comparison across benchmarks.', width: 230, height: 9, transform: [9, 0, 0, 9, 48, 636] },
+		{ str: 'Method A baseline with full configuration and metrics', width: 220, height: 8.5, transform: [8.5, 0, 0, 8.5, 52, 560] },
+		{ str: 'Method B proposed with full configuration and metrics', width: 220, height: 8.5, transform: [8.5, 0, 0, 8.5, 52, 548] },
+	];
+	const tableZones = buildPageTextZones(tableText, page, [topRule, midRule, botRule]);
+	const tableCrop = findPdfFigureCrop([], page, { kind: 'table', pageNumber: 1, x: 48, endX: 280, y: 636 }, tableZones);
+	assert.deepEqual(tableCrop, [42, 434, 566, 627]);
+
+	// 5. Appendix/Supplemental variant prefixes + vertically unaligned separate figures with 52pt gap do not merge
+	const varItems = [
+		{ str: 'Appendix Fig. A2: Calibration curves.', width: 160, height: 8.5, fontName: 'Times-Bold', transform: [8.5, 0, 0, 8.5, 48, 520] },
+		{ str: 'Supplemental Table S3. Hyperparameters.', width: 170, height: 8.5, fontName: 'Times-Bold', transform: [8.5, 0, 0, 8.5, 48, 320] },
+	];
+	const varOut = extractCaptionsFromPageItems(varItems, 2);
+	assert.deepEqual(varOut.map((e) => e.label), ['Appendix Fig. A2', 'Supplemental Table S3']);
+
+	const lowerFig = [48, 250, 290, 380];
+	const upperUnalignedFig = [140, 432, 540, 580];
+	const stackedCrop = findPdfFigureCrop([lowerFig, upperUnalignedFig], page, { kind: 'figure', pageNumber: 2, x: 48, endX: 290, y: 230 }, zonesEmpty);
+	assert.deepEqual(stackedCrop, [42, 244, 296, 386]);
 });

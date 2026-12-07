@@ -72,10 +72,10 @@ export function collectPdfGraphics(rawOperators: OperatorList, page: Rect, table
 	const pageWidth = page[2] - page[0];
 	const pageHeight = page[3] - page[1];
 	const totalOps = fnArr?.length ?? 0;
-	if (!totalOps || totalOps > 500_000) return graphics;
+	if (!totalOps || totalOps > 1_200_000) return graphics;
 	const densePage = totalOps > 85_000;
-	const minW = densePage ? 32 : 20;
-	const minH = densePage ? 26 : 16;
+	const minW = densePage ? 24 : 20;
+	const minH = densePage ? 20 : 16;
 
 	for (let i = 0; i < totalOps; i++) {
 		const op = fnArr[i];
@@ -126,8 +126,18 @@ export function collectPdfGraphics(rawOperators: OperatorList, page: Rect, table
 			}
 			const isAxisSegment = inBodyBand && ((width >= 48 && height <= 4.5) || (height >= 40 && width <= 4.5));
 			if (isAxisSegment || (width >= minW && height >= minH)) {
-				if (graphics.length < 2800) graphics.push(box);
-			} else if (!densePage && inBodyBand && (width >= 1.5 || height >= 1.5) && microGrid.size < 400) {
+				if (graphics.length < 5000) {
+					graphics.push(box);
+				} else if (width < 90 && height < 90) {
+					const last = graphics[graphics.length - 1];
+					if (last && Math.min(last[2], box[2]) - Math.max(last[0], box[0]) >= -6 && Math.min(last[3], box[3]) - Math.max(last[1], box[1]) >= -6) {
+						last[0] = Math.min(last[0], box[0]);
+						last[1] = Math.min(last[1], box[1]);
+						last[2] = Math.max(last[2], box[2]);
+						last[3] = Math.max(last[3], box[3]);
+					}
+				}
+			} else if (inBodyBand && (width >= 1.5 || height >= 1.5) && microGrid.size < 450) {
 				const gx = Math.floor(((box[0] + box[2]) * 0.5) / 28);
 				const gy = Math.floor(((box[1] + box[3]) * 0.5) / 28);
 				const key = (gy << 12) ^ (gx & 0xfff);
@@ -146,7 +156,7 @@ export function collectPdfGraphics(rawOperators: OperatorList, page: Rect, table
 	}
 
 	for (const { count, box } of microGrid.values()) {
-		if (count >= 5 && (box[2] - box[0] >= 14 || box[3] - box[1] >= 14) && graphics.length < 2800) {
+		if (count >= 5 && (box[2] - box[0] >= 14 || box[3] - box[1] >= 14) && graphics.length < 5200) {
 			graphics.push(box);
 		}
 	}

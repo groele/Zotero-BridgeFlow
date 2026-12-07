@@ -11,7 +11,6 @@ export function buildVisualNotesCommands(
 		toggleGalleryBoard: (win: Window) => void;
 		openCollectionHub: (win: Window) => void;
 		toggleFigureInspector?: (tabID: string) => void;
-		toggleFigureDarkProtect?: (tabID: string) => void;
 	},
 ): CommandDefinition[] {
 	const activeTabID = String((win as { Zotero_Tabs?: { selectedID?: string } }).Zotero_Tabs?.selectedID || '');
@@ -40,14 +39,6 @@ export function buildVisualNotesCommands(
 			badge: tLocale('图表', 'Figs', doc),
 			keywords: 'figure table figs 图表 目录',
 			action: () => handlers.toggleFigureInspector?.(activeTabID),
-		}] : []),
-		...(isReaderTab && kernel.prefs.get('visualNotes.readerFigureDarkProtect.enable') && handlers.toggleFigureDarkProtect ? [{
-			id: 'cmd:toggle-figure-dark-protect',
-			title: tLocale('> 切换深色模式图表反色保护', '> Toggle PDF Dark-Mode Figure Protection', doc),
-			subtitle: tLocale('在深色阅读模式下保持 PDF 内嵌插图与悬浮图窗原色', 'Keep embedded PDF figures un-inverted in dark reading mode', doc),
-			badge: tLocale('深色', 'Dark', doc),
-			keywords: 'dark mode figure invert noir 深色 图表 反色',
-			action: () => handlers.toggleFigureDarkProtect?.(activeTabID),
 		}] : []),
 	];
 }

@@ -2,6 +2,7 @@ import { yieldToHost } from '../../../services/cooperative-scheduling.ts';
 import { awaitCrossCompartment, unwrapXray } from '../../../services/host/host-queries.ts';
 import { cachePdfPageTextItems, type RawPdfTextItem } from '../../../services/host/reader-figure-crop-zones.ts';
 import type { PdfTextItemLike } from './citation-preview-extract.ts';
+import { groupPageLines } from './figure-line-grouping.ts';
 import {
 	findPrevSameColumnLine,
 	scoreCaptionCandidate,
@@ -18,6 +19,7 @@ export interface PdfFigureEntry {
 	readonly x?: number;
 	readonly endX?: number;
 	readonly y?: number;
+	readonly bottomY?: number;
 }
 
 export interface PdfIndexDocLike {
@@ -33,7 +35,17 @@ interface ScoredFigureEntry {
 	readonly score: number;
 }
 
-const CAPTION_RE = /^(?:(Fig(?:ure|s\.?|\.)?|Scheme|Chart|Plate|Box|Algorithm|图|算法)\s*(S?(?:\d+(?:\.\d+)?[A-Za-z]?|[IVX]{1,4}))|(Table|Tab\.|Tables|表)\s*(S?(?:\d+(?:\.\d+)?[A-Za-z]?|[IVX]{1,4})))(\s*[:：.|—\-]\s*|\s+(?=[A-Z\u4e00-\u9fa5(])|(?=\()|\s*$)(.*)$/i;
+const CAPTION_RE = /^(?:(Fig(?:ure|s\.?|\.)?|Scheme|Chart|Plate|Box|Algorithm|图|算法)\s*([SA]?(?:\d+(?:\.\d+)?[A-Za-z]?|[IVX]{1,4}))|(Table|Tab\.|Tables|表)\s*([SA]?(?:\d+(?:\.\d+)?[A-Za-z]?|[IVX]{1,4})))(\s*[:：.|—\-]\s*|\s+(?=[A-Z\u4e00-\u9fa5(])|(?=[(\u4e00-\u9fa5])|\s*$)(.*)$/i;
+const VARIANT_PREFIX_RE = /^(Supplementary|Supplemental|Supporting|Extended\s+Data|Appendix)\s+/i;
+const CAPTION_HINT_RE = /fig|tab|scheme|chart|plate|box|algorithm|图|表|算法/i;
+
+function pageMayHaveCaptions(items: readonly PdfTextItemLike[]): boolean {
+	for (const raw of items) {
+		const str = (unwrapXray(raw) as { str?: string } | null)?.str;
+		if (str && CAPTION_HINT_RE.test(str)) return true;
+	}
+	return false;
+}
 const ROMAN_ONLY_RE = /^[IVX]{1,4}$/i;
 const VALID_ROMAN_RE = /^(?:I|II|III|IV|V|VI|VII|VIII|IX|X)$/i;
 const MAX_CACHED_ATTACHMENTS = 32;
@@ -46,95 +58,6 @@ export function clearFigureIndexCache(attachmentID?: number): void {
 		return;
 	}
 	figureIndexCache.clear();
-}
-
-interface RawLinePart {
-	readonly x: number;
-	readonly endX: number;
-	readonly hasWidth: boolean;
-	readonly str: string;
-	readonly fontSize: number;
-	readonly fontName: string;
-}
-
-function groupPageLines(items: readonly PdfTextItemLike[]): { lines: GroupedPdfLine[]; medianFontSize: number } {
-	const buckets: Array<{ y: number; parts: RawLinePart[] }> = [];
-	const fontSizes: number[] = [];
-	for (const rawItem of items) {
-		const item = unwrapXray(rawItem) as PdfTextItemLike & { height?: number; fontName?: string };
-		const str = String(item?.str || '');
-		if (!str.trim()) continue;
-		const x = Number(item.transform?.[4] ?? 0);
-		const y = Number(item.transform?.[5] ?? 0);
-		const scaleY = Math.hypot(Number(item.transform?.[0] ?? 0), Number(item.transform?.[1] ?? 0));
-		const fontSize = Number(item.height || scaleY || 0);
-		if (fontSize > 4 && str.length >= 4) fontSizes.push(fontSize);
-		const fontName = String(item.fontName || '');
-		const w = Number(item.width ?? 0);
-		const hasWidth = w > 0;
-		const endX = x + (hasWidth ? w : str.length * 4.2);
-		const match = buckets.find((l) => Math.abs(l.y - y) <= 4.5);
-		if (match) {
-			match.parts.push({ x, endX, hasWidth, str, fontSize, fontName });
-		} else {
-			buckets.push({ y, parts: [{ x, endX, hasWidth, str, fontSize, fontName }] });
-		}
-	}
-	buckets.sort((a, b) => b.y - a.y);
-	fontSizes.sort((a, b) => a - b);
-	const medianFontSize = fontSizes.length ? fontSizes[Math.floor(fontSizes.length / 2)] : 0;
-
-	const lines: GroupedPdfLine[] = [];
-	for (const bucket of buckets) {
-		bucket.parts.sort((a, b) => a.x - b.x);
-		let accText = '';
-		let startX = 0;
-		let prevEndX = -Infinity;
-		let prevHasWidth = false;
-		let firstFont = '';
-		let hasFontSwitch = false;
-		let lineFontSize = 0;
-
-		const flush = () => {
-			const cleaned = accText.replace(/\s+/g, ' ').trim();
-			if (cleaned) {
-				lines.push({
-					x: startX,
-					endX: prevEndX,
-					y: bucket.y,
-					text: cleaned,
-					fontSize: lineFontSize,
-					firstFont,
-					hasFontSwitch,
-				});
-			}
-			accText = '';
-			hasFontSwitch = false;
-			firstFont = '';
-			lineFontSize = 0;
-		};
-
-		for (const p of bucket.parts) {
-			if (accText && p.x - prevEndX > 14) flush();
-			if (!accText) {
-				startX = p.x;
-				firstFont = p.fontName;
-				lineFontSize = p.fontSize;
-				accText = p.str;
-			} else {
-				if (firstFont && p.fontName && p.fontName !== firstFont) hasFontSwitch = true;
-				const gap = p.x - prevEndX;
-				// When exact glyph width is reported, intra-word kerning splits ("Fig"+"ure", "1"+".", "Fig. 1"+"(a)") have gap <= 1.35pt
-				const intraWordKern = prevHasWidth && gap <= 1.35 && !/:$/.test(accText);
-				const punctGlue = gap <= 1.1 && (/^[(),.:;\[\]–—\-]/.test(p.str) || /[(\[–—\-]$/.test(accText));
-				accText += intraWordKern || punctGlue || /\s$/.test(accText) || /^\s/.test(p.str) ? p.str : ` ${p.str}`;
-			}
-			prevEndX = Math.max(prevEndX, p.endX);
-			prevHasWidth = p.hasWidth;
-		}
-		if (accText) flush();
-	}
-	return { lines, medianFontSize };
 }
 
 function normalizePrefix(rawPrefix: string, isFig: boolean): string {
@@ -170,12 +93,15 @@ function extractScoredPageCaptions(
 	items: readonly PdfTextItemLike[],
 	pageNumber: number,
 ): ScoredFigureEntry[] {
+	if (!pageMayHaveCaptions(items)) return [];
 	const { lines, medianFontSize } = groupPageLines(items);
 	const bestOnPage = new Map<string, ScoredFigureEntry>();
 
 	for (let i = 0; i < lines.length; i++) {
 		const line = lines[i];
-		const m = CAPTION_RE.exec(line.text);
+		const variantMatch = VARIANT_PREFIX_RE.exec(line.text);
+		const variant = variantMatch ? variantMatch[1].replace(/\s+/g, ' ').replace(/^./, (c) => c.toUpperCase()) : '';
+		const m = CAPTION_RE.exec(variantMatch ? line.text.slice(variantMatch[0].length) : line.text);
 		if (!m) continue;
 		if ((m[1] && /^figs/i.test(m[1])) || (m[3] && /^tables$/i.test(m[3]))) continue;
 
@@ -227,6 +153,15 @@ function extractScoredPageCaptions(
 			lookIdx = nextIdx;
 			mergedLines++;
 		}
+		let bottomY = lines[lookIdx].y;
+		for (let extra = 0; extra < 4; extra++) {
+			const nextIdx = findNextColumnLineIndex(lines, lookIdx, minStartX, maxEndX, false);
+			if (nextIdx === -1) break;
+			const nextLine = lines[nextIdx];
+			if (CAPTION_RE.test(nextLine.text)) break;
+			bottomY = nextLine.y;
+			lookIdx = nextIdx;
+		}
 
 		const prevSameCol = findPrevSameColumnLine(lines, i);
 		const score = scoreCaptionCandidate({
@@ -240,12 +175,12 @@ function extractScoredPageCaptions(
 		});
 		if (score < 0) continue;
 
-		const label = `${prefix} ${num}`;
-		const dedupKey = `${prefix.toLowerCase()}:${num.toLowerCase()}`;
+		const label = `${variant ? `${variant} ` : ''}${prefix} ${num}`;
+		const dedupKey = `${variant.toLowerCase()}|${prefix.toLowerCase()}:${num.toLowerCase()}`;
 		const candidate: ScoredFigureEntry = {
 			score,
 			entry: {
-				id: `p${pageNumber}-${prefix.toLowerCase()}-${num.toLowerCase()}`,
+				id: `p${pageNumber}-${variant ? `${variant.toLowerCase().replace(/\s+/g, '')}-` : ''}${prefix.toLowerCase()}-${num.toLowerCase()}`,
 				kind,
 				label,
 				caption,
@@ -253,6 +188,7 @@ function extractScoredPageCaptions(
 				x: minStartX,
 				endX: maxEndX,
 				y: anchorY,
+				bottomY,
 			},
 		};
 		const prev = bestOnPage.get(dedupKey);
