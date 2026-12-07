@@ -167,10 +167,19 @@ export function resolveActivePaneLibraryID(pane: any): number | undefined {
 	return (globalThis as any).Zotero?.Libraries?.userLibraryID;
 }
 
+function getCu(): {
+	unwaiveXrays?: (obj: unknown) => unknown;
+	cloneInto?: (obj: unknown, scope: unknown, opts?: Record<string, boolean>) => unknown;
+	exportFunction?: (fn: (...args: any[]) => unknown, scope: unknown) => unknown;
+} | undefined {
+	const g = globalThis as { Cu?: any; Components?: { utils?: any } };
+	return g.Cu ?? g.Components?.utils;
+}
+
 export function ensureXrayDocument(doc: Document | null | undefined): Document | null {
 	if (!doc) return null;
 	try {
-		const cu = (globalThis as { Cu?: { unwaiveXrays?: (obj: unknown) => unknown } }).Cu;
+		const cu = getCu();
 		if (typeof cu?.unwaiveXrays === 'function') {
 			return cu.unwaiveXrays(doc) as Document;
 		}
@@ -190,7 +199,7 @@ export function unwrapXray<T>(val: T): T {
 export function cloneIntoWindow<T>(val: T, targetWin: unknown): T {
 	if (!targetWin || val === null || typeof val !== 'object') return val;
 	try {
-		const cu = (globalThis as { Cu?: { cloneInto?: (obj: unknown, win: unknown) => unknown } }).Cu;
+		const cu = getCu();
 		if (typeof cu?.cloneInto === 'function') {
 			return cu.cloneInto(val, targetWin) as T;
 		}
@@ -202,12 +211,7 @@ export function awaitCrossCompartment<T>(rawPromise: unknown, contentWin?: unkno
 	if (!rawPromise || (typeof rawPromise !== 'object' && typeof rawPromise !== 'function')) {
 		return Promise.resolve(rawPromise as T);
 	}
-	const cu = (globalThis as {
-		Cu?: {
-			unwaiveXrays?: (obj: unknown) => unknown;
-			exportFunction?: (fn: (...args: any[]) => unknown, scope: unknown) => unknown;
-		};
-	}).Cu;
+	const cu = getCu();
 	try {
 		const unwaived = typeof cu?.unwaiveXrays === 'function' ? cu.unwaiveXrays(rawPromise) : rawPromise;
 		const thenFn = (unwaived as { then?: unknown })?.then;

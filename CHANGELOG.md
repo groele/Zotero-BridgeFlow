@@ -1,3 +1,8 @@
+## v1.7.6 - 2026-12-07
+
+### Fixed
+- **Bootstrap-Scope `Components.utils` Fallback (`getCu`)**: Added `getCu()` in `host-queries.ts` (`g.Cu ?? g.Components?.utils`) so `ensureXrayDocument`, `cloneIntoWindow`, and `awaitCrossCompartment` work reliably even in AddonManager bootstrap scopes where `Cu` is not exposed on `globalThis`.
+
 ## v1.7.5 - 2026-12-07
 
 ### Fixed

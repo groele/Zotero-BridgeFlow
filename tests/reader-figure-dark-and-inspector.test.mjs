@@ -413,4 +413,19 @@ test('Figure inspector handles 2-column captions, Scheme/nature delimiters, wrap
 	} finally {
 		globalThis.Cu = prevCu;
 	}
+
+	// 3. Fallback to globalThis.Components.utils when globalThis.Cu is undefined
+	const prevComponents = globalThis.Components;
+	globalThis.Cu = undefined;
+	globalThis.Components = {
+		utils: {
+			unwaiveXrays: (d) => (d === waivedChromeDoc ? xrayChromeDoc : d),
+		},
+	};
+	try {
+		assert.equal(ensureXrayDocument(waivedChromeDoc), xrayChromeDoc);
+	} finally {
+		globalThis.Cu = prevCu;
+		globalThis.Components = prevComponents;
+	}
 });
