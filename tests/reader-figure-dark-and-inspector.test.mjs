@@ -1,0 +1,186 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { isReaderDarkModeActive } from '../src/domains/visual-notes/reader/figure-dark-protect.ts';
+import {
+	clearFigureIndexCache,
+	extractCaptionsFromPageItems,
+	extractPdfFiguresIndex,
+} from '../src/domains/visual-notes/reader/figure-index-extract.ts';
+import { FigureInspectorPanel } from '../src/domains/visual-notes/reader/figure-inspector-panel.ts';
+
+function makeMockDoc() {
+	const byId = new Map();
+	const makeEl = (tag = 'div') => {
+		const attrs = new Map();
+		const listeners = new Map();
+		const children = [];
+		const classes = new Set();
+		const el = {
+			tagName: tag.toUpperCase(),
+			id: '',
+			className: '',
+			textContent: '',
+			value: '',
+			hidden: false,
+			isConnected: true,
+			children,
+			style: {},
+			classList: {
+				add: (c) => classes.add(c),
+				remove: (c) => classes.delete(c),
+				contains: (c) => classes.has(c),
+			},
+			setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'id') { el.id = String(v); byId.set(el.id, el); } },
+			getAttribute(k) { return attrs.get(k) ?? null; },
+			append(...nodes) {
+				for (const n of nodes) {
+					children.push(n);
+					if (n?.id) byId.set(n.id, n);
+				}
+			},
+			appendChild(n) {
+				children.push(n);
+				if (n?.id) byId.set(n.id, n);
+				return n;
+			},
+			remove() { el.isConnected = false; if (el.id) byId.delete(el.id); },
+			querySelector(sel) {
+				if (sel.startsWith('.')) {
+					const cls = sel.slice(1);
+					let found = null;
+					const walk = (n) => {
+						if (found || !n) return;
+						if (String(n.className || '').split(/\s+/).includes(cls)) { found = n; return; }
+						for (const c of n.children || []) walk(c);
+					};
+					walk(el);
+					return found;
+				}
+				return null;
+			},
+			querySelectorAll(sel) {
+				const out = [];
+				if (sel.startsWith('.')) {
+					const cls = sel.slice(1);
+					const walk = (n) => {
+						if (!n) return;
+						if (String(n.className || '').split(/\s+/).includes(cls)) out.push(n);
+						for (const c of n.children || []) walk(c);
+					};
+					walk(el);
+				}
+				return out;
+			},
+			addEventListener(type, fn) {
+				if (!listeners.has(type)) listeners.set(type, []);
+				listeners.get(type).push(fn);
+			},
+			click() {
+				for (const fn of listeners.get('click') || []) fn({ stopPropagation() {}, preventDefault() {} });
+			},
+		};
+		return new Proxy(el, {
+			set(target, prop, value) {
+				target[prop] = value;
+				if (prop === 'id' && value) byId.set(String(value), target);
+				return true;
+			},
+		});
+	};
+	const head = makeEl('head');
+	const body = makeEl('body');
+	return {
+		head,
+		body,
+		documentElement: body,
+		getElementById: (id) => byId.get(id) || null,
+		createElementNS: (_ns, tag) => makeEl(tag),
+	};
+}
+
+test('isReaderDarkModeActive detects dark theme attributes, classes, and invert filter', () => {
+	assert.equal(isReaderDarkModeActive({ documentElement: { getAttribute: () => 'light', classList: { contains: () => false }, style: {} } }), false);
+	assert.equal(isReaderDarkModeActive({ documentElement: { getAttribute: (k) => (k === 'data-color-scheme' ? 'dark' : ''), classList: { contains: () => false }, style: {} } }), true);
+	assert.equal(isReaderDarkModeActive({ documentElement: { getAttribute: () => '', classList: { contains: (c) => c === 'dark-mode' }, style: {} } }), true);
+	assert.equal(isReaderDarkModeActive({ documentElement: { getAttribute: () => '', classList: { contains: () => false }, style: { filter: 'invert(90%)' } } }), true);
+});
+
+test('extractPdfFiguresIndex extracts figures/tables lazily and caches per attachment', async () => {
+	clearFigureIndexCache();
+	const page1Items = [
+		{ str: 'Fig. 1: System architecture overview across', transform: [1, 0, 0, 1, 50, 400] },
+		{ str: 'five microkernel layers.', transform: [1, 0, 0, 1, 50, 388] },
+		{ str: 'Table 1. Benchmark results on Zotero 10.', transform: [1, 0, 0, 1, 50, 220] },
+		{ str: 'Fig. 2', transform: [1, 0, 0, 1, 50, 140] }, // inline mention without caption/colon -> skipped
+	];
+	const page2Items = [
+		{ str: '图 2：跨文献引文反查延迟分布', transform: [1, 0, 0, 1, 50, 500] },
+	];
+
+	const direct = extractCaptionsFromPageItems(page1Items, 1);
+	assert.equal(direct.length, 2);
+	assert.equal(direct[0].kind, 'figure');
+	assert.equal(direct[0].label, 'Fig. 1');
+	assert.match(direct[0].caption, /five microkernel layers/);
+	assert.equal(direct[1].kind, 'table');
+	assert.equal(direct[1].label, 'Table 1');
+
+	let getPageCalls = 0;
+	const mockPdfDoc = {
+		numPages: 2,
+		getPage: async (p) => {
+			getPageCalls++;
+			return { getTextContent: async () => ({ items: p === 1 ? page1Items : page2Items }) };
+		},
+	};
+
+	const first = await extractPdfFiguresIndex(777, mockPdfDoc);
+	assert.equal(first.length, 3);
+	assert.equal(getPageCalls, 2);
+
+	// Second call hits cache without touching pdfDoc.getPage
+	const second = await extractPdfFiguresIndex(777, mockPdfDoc);
+	assert.equal(second.length, 3);
+	assert.equal(getPageCalls, 2);
+
+	clearFigureIndexCache(777);
+	await extractPdfFiguresIndex(777, mockPdfDoc);
+	assert.equal(getPageCalls, 4);
+});
+
+test('FigureInspectorPanel filters entries and tracks return-to-reading state', () => {
+	const doc = makeMockDoc();
+	const jumped = [];
+	let backed = 0;
+	const panel = new FigureInspectorPanel(doc, {
+		onJump: (entry) => {
+			jumped.push(entry.id);
+			panel.setCanReturn(true);
+		},
+		onBack: () => {
+			backed++;
+			panel.setCanReturn(false);
+		},
+	});
+
+	panel.setEntries([
+		{ id: 'f1', kind: 'figure', label: 'Fig. 1', caption: 'Architecture', pageNumber: 2 },
+		{ id: 't1', kind: 'table', label: 'Table 1', caption: 'Latency', pageNumber: 5 },
+	]);
+	assert.equal(panel.isOpen(), true);
+
+	const panelEl = doc.getElementById('zbf-fig-inspector-panel');
+	const items = panelEl.querySelectorAll('.zbf-fi-item');
+	assert.equal(items.length, 2);
+
+	const backBtn = panelEl.querySelector('.zbf-fi-back');
+	assert.equal(backBtn.hidden, true);
+
+	items[1].click();
+	assert.deepEqual(jumped, ['t1']);
+	assert.equal(backBtn.hidden, false);
+
+	backBtn.click();
+	assert.equal(backed, 1);
+	assert.equal(backBtn.hidden, true);
+});

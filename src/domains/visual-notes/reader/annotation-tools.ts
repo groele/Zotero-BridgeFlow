@@ -5,22 +5,30 @@ import { mergeAnnotationsByIDs } from '../../../services/annotation-utils.ts';
 import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
 import { ReaderPopupLabelsController } from './annotation-popup-labels.ts';
 import { ReaderCitationPreviewController } from './citation-preview-controller.ts';
+import { ReaderFigureDarkProtectController } from './figure-dark-protect.ts';
+import { ReaderFigureInspectorController } from './figure-inspector-controller.ts';
 
 export class ReaderAnnotationTools {
 	private unregisterListener: Disposable | null = null;
 	private readonly kernel: PluginKernel;
 	public readonly popupLabels: ReaderPopupLabelsController;
 	public readonly citationPreview: ReaderCitationPreviewController;
+	public readonly figureDarkProtect: ReaderFigureDarkProtectController;
+	public readonly figureInspector: ReaderFigureInspectorController;
 
 	constructor(kernel: PluginKernel, clipboard?: UnifiedClipboardService) {
 		this.kernel = kernel;
 		this.popupLabels = new ReaderPopupLabelsController(kernel);
 		this.citationPreview = new ReaderCitationPreviewController(kernel, clipboard);
+		this.figureDarkProtect = new ReaderFigureDarkProtectController(kernel);
+		this.figureInspector = new ReaderFigureInspectorController(kernel);
 	}
 
 	register(): void {
 		this.popupLabels.start();
 		this.citationPreview.start();
+		this.figureDarkProtect.start();
+		this.figureInspector.start();
 		if (this.unregisterListener) return;
 		const readerApi = (globalThis as any).Zotero?.Reader;
 		if (typeof readerApi?.registerEventListener !== 'function') return;
@@ -67,6 +75,8 @@ export class ReaderAnnotationTools {
 	unregister(): void {
 		this.popupLabels.stop();
 		this.citationPreview.stop();
+		this.figureDarkProtect.stop();
+		this.figureInspector.stop();
 		this.unregisterListener?.();
 		this.unregisterListener = null;
 	}

@@ -97,6 +97,8 @@ export const PREF_SCHEMA = {
 	'visualNotes.marginComments.cleanDisplayText': { defaultValue: true },
 	'visualNotes.annotationLinks.enable': { defaultValue: true },
 	'visualNotes.citationPreview.enable': { defaultValue: true },
+	'visualNotes.readerFigureDarkProtect.enable': { defaultValue: true },
+	'visualNotes.figureInspector.enable': { defaultValue: true },
 	'visualNotes.minimap.enable': { defaultValue: false },
 	'visualNotes.figurePin.enable': { defaultValue: true },
 	'visualNotes.marginNotes.enable': { defaultValue: true },

@@ -1,3 +1,13 @@
+## v1.7.0 - 2026-12-07
+
+### Added & Improved
+- **PDF Reader Dark-Mode Figure Protection**: Automatically detects dark/inverted reader themes (`data-color-scheme="dark"`, `.dark`, or `invert(...)` filters) and un-inverts embedded PDF figures, SVG image layers, and pinned figure cards, with a one-click `🌓` toolbar toggle and zero overhead when disabled.
+- **PDF Figures & Tables Quick Inspector**: Added a lazy, on-demand `Figs` / `图表` toolbar button in the PDF reader that extracts `Figure` / `Table` captions cooperatively with a bounded 32-attachment LRU cache, filter/search controls, and a `← Back` button to return to the user's reading scroll position.
+- **Collection-Based Tab Grouping in Workspace Hub**: Added a one-click `Group by Collection` / `按集合分组` action directly in the Workspace & Session Snapshots Hub.
+
+### Verification
+`npm test` passed with `tsc --noEmit`, 21 architecture guards, 264 Node unit tests, and 6/6 Zotero 10.0.10 host contract checks.
+
 ## v1.6.4 - 2026-12-07
 
 ### Added & Improved

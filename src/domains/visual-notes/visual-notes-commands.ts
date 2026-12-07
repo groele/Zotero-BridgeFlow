@@ -10,8 +10,12 @@ export function buildVisualNotesCommands(
 	handlers: {
 		toggleGalleryBoard: (win: Window) => void;
 		openCollectionHub: (win: Window) => void;
+		toggleFigureInspector?: (tabID: string) => void;
+		toggleFigureDarkProtect?: (tabID: string) => void;
 	},
 ): CommandDefinition[] {
+	const activeTabID = String((win as { Zotero_Tabs?: { selectedID?: string } }).Zotero_Tabs?.selectedID || '');
+	const isReaderTab = Boolean(activeTabID && activeTabID !== 'zotero-pane');
 	return [
 		...(kernel.prefs.get('visualNotes.gallery.enable') ? [{
 			id: 'cmd:toggle-gallery-board',
@@ -28,6 +32,22 @@ export function buildVisualNotesCommands(
 			badge: tLocale('汇总', 'Hub', doc),
 			keywords: 'notes hub annotations 笔记 标注 汇总 简记',
 			action: () => handlers.openCollectionHub(win),
+		}] : []),
+		...(isReaderTab && kernel.prefs.get('visualNotes.figureInspector.enable') && handlers.toggleFigureInspector ? [{
+			id: 'cmd:toggle-figure-inspector',
+			title: tLocale('> 打开当前 PDF 图表目录', '> Browse PDF Figures & Tables', doc),
+			subtitle: tLocale('按需提取当前 PDF 的 Figure / Table 题注并支持快速跳转', 'Extract Figure / Table captions in the active PDF for quick jump', doc),
+			badge: tLocale('图表', 'Figs', doc),
+			keywords: 'figure table figs 图表 目录',
+			action: () => handlers.toggleFigureInspector?.(activeTabID),
+		}] : []),
+		...(isReaderTab && kernel.prefs.get('visualNotes.readerFigureDarkProtect.enable') && handlers.toggleFigureDarkProtect ? [{
+			id: 'cmd:toggle-figure-dark-protect',
+			title: tLocale('> 切换深色模式图表反色保护', '> Toggle PDF Dark-Mode Figure Protection', doc),
+			subtitle: tLocale('在深色阅读模式下保持 PDF 内嵌插图与悬浮图窗原色', 'Keep embedded PDF figures un-inverted in dark reading mode', doc),
+			badge: tLocale('深色', 'Dark', doc),
+			keywords: 'dark mode figure invert noir 深色 图表 反色',
+			action: () => handlers.toggleFigureDarkProtect?.(activeTabID),
 		}] : []),
 	];
 }

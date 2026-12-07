@@ -13,6 +13,7 @@ import type { ServiceContainer } from '../../services/service-container.ts';
 import { bindCustomStatusColorPersistence, loadCustomStatusColors } from '../../services/status-tag-colors.ts';
 import { buildVisualNotesCommands, collectCurrentMatrixItemIDs } from './visual-notes-commands.ts';
 import { openAnnotationMatrixModal } from './hub/annotation-matrix-modal.ts';
+import { clearFigureIndexCache } from './reader/figure-index-extract.ts';
 import { ReaderAnnotationTools } from './reader/annotation-tools.ts';
 import { ReaderMarginController } from './reader/margin-controller.ts';
 import { openCollectionNotesHubModal } from './hub/collection-notes-hub.ts';
@@ -152,6 +153,8 @@ export class VisualNotesDomainModule implements DomainModule {
 			build: (win, doc) => buildVisualNotesCommands(this.kernel, win, doc, {
 				toggleGalleryBoard: (targetWin) => this.toggleGalleryBoard(targetWin),
 				openCollectionHub: (targetWin) => this.openCollectionHub(targetWin),
+				toggleFigureInspector: (tabID) => { this.annotationTools.figureInspector.toggleActiveReader(tabID); },
+				toggleFigureDarkProtect: (tabID) => { this.annotationTools.figureDarkProtect.toggleActiveReader(tabID); },
 			}),
 		}));
 
@@ -169,7 +172,7 @@ export class VisualNotesDomainModule implements DomainModule {
 					return;
 				}
 				if (event === 'modify' || event === 'trash' || event === 'delete') {
-					for (const raw of ids) { const n = Number(raw); if (n > 0) invalidatePdfCover(n); }
+					for (const raw of ids) { const n = Number(raw); if (n > 0) { invalidatePdfCover(n); clearFigureIndexCache(n); } }
 				}
 				if (event === 'modify' && this.dataSource && this.kernel.prefs.get('workspace.syncRemarkToExtra')) {
 					const hostItems = (globalThis as { Zotero?: { Items?: { get?: (id: number) => unknown } } }).Zotero?.Items;
@@ -325,7 +328,7 @@ export class VisualNotesDomainModule implements DomainModule {
 		this.statusRatingColumns.unregisterAll();
 		this.galleryBoard.disposeAll();
 		this.titleHeatmap.disposeAll();
-		this.annotationTools.unregister();
+		this.annotationTools.unregister(); clearFigureIndexCache();
 		this.marginController.stop();
 		for (const win of this.windows) closeHubPage(win);
 		this.windows.clear();
@@ -340,12 +343,8 @@ export class VisualNotesDomainModule implements DomainModule {
 	}
 
 	private syncFeatureStates(): void {
-		if (this.kernel.prefs.get('visualNotes.infoBriefNote.enable')) this.infoBriefNote.register();
-		else this.infoBriefNote.unregister();
-
-		if (this.kernel.prefs.get('workspace.remarkColumn.enable')) this.remarkColumn.register();
-		else this.remarkColumn.unregister();
-
+		if (this.kernel.prefs.get('visualNotes.infoBriefNote.enable')) this.infoBriefNote.register(); else this.infoBriefNote.unregister();
+		if (this.kernel.prefs.get('workspace.remarkColumn.enable')) this.remarkColumn.register(); else this.remarkColumn.unregister();
 		this.readingColumns.syncColumns();
 		this.statusRatingColumns.syncColumns();
 		this.titleHeatmap.sync(this.windows);
@@ -353,7 +352,6 @@ export class VisualNotesDomainModule implements DomainModule {
 	}
 
 	private getMainWindows(): Window[] {
-		const wins = (globalThis as any).Zotero?.getMainWindows?.();
-		return Array.isArray(wins) ? wins : [];
+		const wins = (globalThis as any).Zotero?.getMainWindows?.(); return Array.isArray(wins) ? wins : [];
 	}
 }

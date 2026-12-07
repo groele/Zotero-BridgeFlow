@@ -143,7 +143,20 @@ export class WorkspacePopover {
 			);
 		});
 
-		actions.append(saveBtn, tplBtn, exportBtn, importBtn);
+		const groupColBtn = createWorkspaceElement(this.doc, 'button');
+		groupColBtn.type = 'button';
+		groupColBtn.className = 'zbf-hub-btn';
+		groupColBtn.textContent = this.t('按集合分组', 'Group by Collection');
+		groupColBtn.addEventListener('click', () => {
+			const grouped = this.tabs.autoGroupByCollection(this.win);
+			statusEl.textContent = grouped > 0
+				? this.t(`已按 Zotero 集合归组 ${grouped} 个标签页`, `Grouped ${grouped} tabs by Zotero collection`)
+				: this.t('当前没有可按集合归组的未分组标签页', 'No ungrouped tabs to group by collection');
+			renderLists();
+			this.onRefresh();
+		});
+
+		actions.append(saveBtn, tplBtn, groupColBtn, exportBtn, importBtn);
 
 		const listsWrap = createWorkspaceElement(this.doc, 'div');
 		listsWrap.className = 'zbf-hub-lists';

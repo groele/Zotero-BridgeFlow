@@ -192,6 +192,7 @@ export class ReaderCitationPreviewController {
 
 		const onKeyDown = (ev: Event) => {
 			if ((ev as KeyboardEvent).key === 'Escape' && card.isOpen()) {
+				ev.stopPropagation();
 				lookupAbort?.abort();
 				card.hide();
 			}
