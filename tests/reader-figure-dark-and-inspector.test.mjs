@@ -1,12 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isReaderDarkModeActive } from '../src/domains/visual-notes/reader/figure-dark-protect.ts';
+import {
+	isReaderDarkModeActive,
+	ReaderFigureDarkProtectController,
+} from '../src/domains/visual-notes/reader/figure-dark-protect.ts';
 import {
 	clearFigureIndexCache,
 	extractCaptionsFromPageItems,
 	extractPdfFiguresIndex,
 } from '../src/domains/visual-notes/reader/figure-index-extract.ts';
+import { ReaderFigureInspectorController } from '../src/domains/visual-notes/reader/figure-inspector-controller.ts';
 import { FigureInspectorPanel } from '../src/domains/visual-notes/reader/figure-inspector-panel.ts';
+import { PluginKernel } from '../src/kernel/plugin-kernel.ts';
 
 function makeMockDoc() {
 	const byId = new Map();
@@ -183,4 +188,60 @@ test('FigureInspectorPanel filters entries and tracks return-to-reading state', 
 	backBtn.click();
 	assert.equal(backed, 1);
 	assert.equal(backBtn.hidden, true);
+});
+
+test('ReaderFigureInspectorController and ReaderFigureDarkProtectController mount buttons before primaryDoc is ready', () => {
+	const store = new Map();
+	const kernel = new PluginKernel({
+		prefAdapter: {
+			get: (k) => store.get(k),
+			set: (k, v) => store.set(k, v),
+			clear: (k) => store.delete(k),
+		},
+	});
+
+	const chromeDoc = makeMockDoc();
+	const tablist = chromeDoc.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+	tablist.setAttribute('role', 'tablist');
+	tablist.className = 'start';
+	const outlineBtn = chromeDoc.createElementNS('http://www.w3.org/1999/xhtml', 'button');
+	outlineBtn.id = 'viewOutline';
+	outlineBtn.parentElement = tablist;
+	tablist.appendChild(outlineBtn);
+	chromeDoc.body.appendChild(tablist);
+
+	const customSections = chromeDoc.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+	customSections.className = 'custom-sections';
+	chromeDoc.body.appendChild(customSections);
+
+	const origGetById = chromeDoc.getElementById;
+	chromeDoc.getElementById = (id) => (id === 'viewOutline' ? outlineBtn : origGetById(id));
+	chromeDoc.querySelector = (sel) => {
+		if (sel === '.toolbar .custom-sections') return customSections;
+		if (sel === '.start[role="tablist"]') return tablist;
+		if (sel === '.toolbar') return customSections;
+		return null;
+	};
+
+	// Mock reader WITHOUT _internalReader._primaryView._iframeWindow (primaryDoc not ready yet)
+	const reader = {
+		type: 'pdf',
+		_iframeWindow: { document: chromeDoc },
+	};
+
+	const figCtrl = new ReaderFigureInspectorController(kernel);
+	const darkCtrl = new ReaderFigureDarkProtectController(kernel);
+	figCtrl.start();
+	darkCtrl.start();
+
+	figCtrl.attachReader(reader);
+	darkCtrl.attachReader(reader);
+
+	assert.equal(tablist.children.length, 2, 'Expected Figure Inspector icon button appended beside #viewOutline');
+	assert.match(tablist.children[1].className, /zbf-fig-inspector-btn/);
+	assert.equal(customSections.children.length, 1, 'Expected Dark Protect button mounted in .custom-sections');
+
+	figCtrl.stop();
+	darkCtrl.stop();
+	kernel.shutdown();
 });

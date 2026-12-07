@@ -1,8 +1,12 @@
 import { tLocale } from '../../../kernel/locale.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import type { Disposable } from '../../../kernel/types.ts';
-import { getReaderDocument, scanPendingReaders } from '../../../services/host/host-queries.ts';
-import { getReaderPdfSurface, type ReaderPdfSurface } from '../../../services/host/reader-margin-adapter.ts';
+import {
+	getReaderDocument,
+	isReaderClosedOrUninitialized,
+	scanPendingReaders,
+} from '../../../services/host/host-queries.ts';
+import { getReaderPdfSurface } from '../../../services/host/reader-margin-adapter.ts';
 import { extractPdfFiguresIndex, type PdfFigureEntry, type PdfIndexDocLike } from './figure-index-extract.ts';
 import { FigureInspectorPanel } from './figure-inspector-panel.ts';
 
@@ -18,6 +22,10 @@ interface PdfViewerAppWindow extends Window {
 			scrollPageIntoView?(params: { pageNumber: number; destArray?: unknown[] }): void;
 		};
 	};
+}
+
+interface ReaderLike {
+	type?: string;
 }
 
 export class ReaderFigureInspectorController {
@@ -87,30 +95,35 @@ export class ReaderFigureInspectorController {
 	}
 
 	attachReader(reader: object, toolbarAppend?: (...els: Element[]) => void): void {
-		if (!this.active || !this.isEnabled()) return;
+		if (!this.active || !this.isEnabled() || isReaderClosedOrUninitialized(reader)) return;
+		const typed = reader as ReaderLike;
+		if (typed.type && typed.type !== 'pdf') return;
 		const prev = this.attached.get(reader);
 		if (prev) {
 			if (prev.btn?.isConnected) return;
 			prev.dispose();
 			this.attached.delete(reader);
 		}
-		const surface = getReaderPdfSurface(reader);
-		if (!surface) return;
 		const chromeDoc = getReaderDocument(reader);
-		const entry = this.bindSurface(surface, chromeDoc, toolbarAppend);
+		if (!chromeDoc) return;
+		const entry = this.bindReaderChrome(reader, chromeDoc, toolbarAppend);
 		this.attached.set(reader, entry);
 	}
 
-	private bindSurface(
-		surface: ReaderPdfSurface,
-		chromeDoc: Document | null,
+	private bindReaderChrome(
+		reader: object,
+		chromeDoc: Document,
 		toolbarAppend?: (...els: Element[]) => void,
 	): { btn: HTMLButtonElement | null; dispose: () => void } {
 		let savedReturnPage: number | null = null;
 		let scanAbort: AbortController | null = null;
+		let activePanel: FigureInspectorPanel | null = null;
+		let boundPrimaryDoc: Document | null = null;
+		let btn: HTMLButtonElement | null = null;
 
 		const navigateTo = (pageNumber: number, y?: number) => {
-			const app = (surface.primaryWin as PdfViewerAppWindow).PDFViewerApplication;
+			const surface = getReaderPdfSurface(reader);
+			const app = (surface?.primaryWin as PdfViewerAppWindow | undefined)?.PDFViewerApplication;
 			if (!app) return;
 			if (app.pdfViewer?.scrollPageIntoView) {
 				app.pdfViewer.scrollPageIntoView({
@@ -122,44 +135,57 @@ export class ReaderFigureInspectorController {
 			}
 		};
 
-		let btn: HTMLButtonElement | null = null;
-		const panel = new FigureInspectorPanel(surface.primaryDoc, {
-			onJump: (entry: PdfFigureEntry) => {
-				const app = (surface.primaryWin as PdfViewerAppWindow).PDFViewerApplication;
-				if (savedReturnPage === null && typeof app?.page === 'number' && app.page > 0) {
-					savedReturnPage = app.page;
-				}
-				navigateTo(entry.pageNumber, entry.y);
-				panel.setCanReturn(savedReturnPage !== null);
-			},
-			onBack: () => {
-				if (savedReturnPage !== null) {
-					const target = savedReturnPage;
-					savedReturnPage = null;
-					panel.setCanReturn(false);
-					navigateTo(target);
-				}
-			},
-			onClose: () => {
-				btn?.classList?.remove?.('active');
-			},
-		});
-
 		const onKeyDown = (ev: Event) => {
-			if ((ev as KeyboardEvent).key === 'Escape' && panel.isOpen()) {
+			if ((ev as KeyboardEvent).key === 'Escape' && activePanel?.isOpen()) {
 				scanAbort?.abort();
-				panel.hide();
+				activePanel.hide();
 			}
 		};
-		surface.primaryDoc.addEventListener('keydown', onKeyDown, true);
+
+		const ensurePanel = (): FigureInspectorPanel | null => {
+			const surface = getReaderPdfSurface(reader);
+			const targetDoc = surface?.primaryDoc ?? chromeDoc;
+			if (activePanel && boundPrimaryDoc === targetDoc) return activePanel;
+			activePanel?.hide();
+			if (boundPrimaryDoc) boundPrimaryDoc.removeEventListener('keydown', onKeyDown, true);
+			boundPrimaryDoc = targetDoc;
+			boundPrimaryDoc.addEventListener('keydown', onKeyDown, true);
+			activePanel = new FigureInspectorPanel(targetDoc, {
+				onJump: (entry: PdfFigureEntry) => {
+					const curSurface = getReaderPdfSurface(reader);
+					const app = (curSurface?.primaryWin as PdfViewerAppWindow | undefined)?.PDFViewerApplication;
+					if (savedReturnPage === null && typeof app?.page === 'number' && app.page > 0) {
+						savedReturnPage = app.page;
+					}
+					navigateTo(entry.pageNumber, entry.y);
+					activePanel?.setCanReturn(savedReturnPage !== null);
+				},
+				onBack: () => {
+					if (savedReturnPage !== null) {
+						const target = savedReturnPage;
+						savedReturnPage = null;
+						activePanel?.setCanReturn(false);
+						navigateTo(target);
+					}
+				},
+				onClose: () => {
+					btn?.classList?.remove?.('active');
+				},
+			});
+			return activePanel;
+		};
 
 		const togglePanel = async () => {
+			const panel = ensurePanel();
+			if (!panel) return;
 			if (panel.isOpen()) {
 				scanAbort?.abort();
 				panel.hide();
 				btn?.classList?.remove?.('active');
 				return;
 			}
+			const surface = getReaderPdfSurface(reader);
+			if (!surface) return;
 			scanAbort?.abort();
 			const controller = new AbortController();
 			scanAbort = controller;
@@ -173,17 +199,44 @@ export class ReaderFigureInspectorController {
 
 		btn = this.mountToolbarButton(chromeDoc, () => { void togglePanel(); }, toolbarAppend);
 
+		const Obs = (chromeDoc.defaultView as (Window & { MutationObserver?: typeof MutationObserver }) | null)?.MutationObserver
+			|| (globalThis as { MutationObserver?: typeof MutationObserver }).MutationObserver;
+		let obs: MutationObserver | null = null;
+		const root = chromeDoc.body || chromeDoc.documentElement;
+		if (Obs && root) {
+			obs = new Obs(() => {
+				if (!this.active || !this.isEnabled()) return;
+				const tablist = this.findSidebarTablist(chromeDoc);
+				if (tablist && btn && btn.parentElement !== tablist) {
+					const oldSec = btn.parentElement;
+					tablist.appendChild(btn);
+					if (oldSec?.classList?.contains?.('section') && oldSec.childElementCount === 0) oldSec.remove();
+				} else if (!btn || !btn.isConnected) {
+					btn = this.mountToolbarButton(chromeDoc, () => { void togglePanel(); }, toolbarAppend);
+				}
+			});
+			obs.observe(root, { childList: true, subtree: true });
+		}
+
 		return {
 			btn,
 			dispose: () => {
+				obs?.disconnect();
 				scanAbort?.abort();
-				surface.primaryDoc.removeEventListener('keydown', onKeyDown, true);
+				boundPrimaryDoc?.removeEventListener('keydown', onKeyDown, true);
 				const sec = btn?.parentElement;
 				btn?.remove();
 				if (sec?.classList?.contains?.('section') && sec.childElementCount === 0) sec.remove();
-				panel.hide();
+				activePanel?.hide();
 			},
 		};
+	}
+
+	private findSidebarTablist(chromeDoc: Document): Element | null {
+		return chromeDoc.getElementById?.('viewOutline')?.parentElement
+			|| chromeDoc.getElementById?.('viewThumbnail')?.parentElement
+			|| chromeDoc.querySelector?.('.start[role="tablist"]')
+			|| null;
 	}
 
 	private registerToolbarHook(): void {
@@ -242,11 +295,10 @@ export class ReaderFigureInspectorController {
 	}
 
 	private mountToolbarButton(
-		chromeDoc: Document | null,
+		chromeDoc: Document,
 		onClick: () => void,
 		toolbarAppend?: (...els: Element[]) => void,
 	): HTMLButtonElement | null {
-		if (!chromeDoc) return null;
 		chromeDoc.querySelectorAll?.(`.${FIG_INSPECTOR_BTN_CLASS}`).forEach((el) => {
 			const sec = el.parentElement;
 			el.remove();
@@ -263,9 +315,7 @@ export class ReaderFigureInspectorController {
 			ev.stopPropagation();
 			onClick();
 		});
-		const sidebarTablist = chromeDoc.getElementById?.('viewOutline')?.parentElement
-			|| chromeDoc.getElementById?.('viewThumbnail')?.parentElement
-			|| chromeDoc.querySelector?.('.start[role="tablist"]');
+		const sidebarTablist = this.findSidebarTablist(chromeDoc);
 		if (sidebarTablist) {
 			sidebarTablist.appendChild(btn);
 			return btn;
@@ -291,7 +341,7 @@ export class ReaderFigureInspectorController {
 		scanPendingReaders(
 			this.pendingReaders,
 			() => this.active && this.isEnabled(),
-			(doc) => Boolean(doc.querySelector?.('.toolbar')),
+			(doc) => Boolean(doc.querySelector?.('.toolbar') || this.findSidebarTablist(doc)),
 			(reader) => {
 				this.attachReader(reader);
 			},
@@ -300,7 +350,7 @@ export class ReaderFigureInspectorController {
 
 	private pruneClosed(): void {
 		for (const [reader, entry] of [...this.attached.entries()]) {
-			if (!getReaderPdfSurface(reader)) {
+			if (isReaderClosedOrUninitialized(reader)) {
 				entry.dispose();
 				this.attached.delete(reader);
 			}

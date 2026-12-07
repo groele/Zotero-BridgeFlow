@@ -1,7 +1,11 @@
 import { tLocale } from '../../../kernel/locale.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import type { Disposable } from '../../../kernel/types.ts';
-import { getReaderDocument, scanPendingReaders } from '../../../services/host/host-queries.ts';
+import {
+	getReaderDocument,
+	isReaderClosedOrUninitialized,
+	scanPendingReaders,
+} from '../../../services/host/host-queries.ts';
 import { getReaderPdfSurface } from '../../../services/host/reader-margin-adapter.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
@@ -122,67 +126,77 @@ export class ReaderFigureDarkProtectController {
 	}
 
 	attachReader(reader: object, toolbarAppend?: (...els: Element[]) => void): void {
-		if (!this.active || !this.isEnabled()) return;
+		if (!this.active || !this.isEnabled() || isReaderClosedOrUninitialized(reader)) return;
+		const typed = reader as { type?: string };
+		if (typed.type && typed.type !== 'pdf') return;
 		const prev = this.attached.get(reader);
 		if (prev) {
 			if (prev.btn?.isConnected) { prev.sync(); return; }
 			prev.dispose();
 			this.attached.delete(reader);
 		}
-		const surface = getReaderPdfSurface(reader);
-		if (!surface) return;
 		const chromeDoc = getReaderDocument(reader);
-		const primaryDoc = surface.primaryDoc;
+		if (!chromeDoc) return;
+
+		let primaryObs: MutationObserver | null = null;
+		let observedPrimaryDoc: Document | null = null;
 
 		const applyState = () => {
+			const primaryDoc = getReaderPdfSurface(reader)?.primaryDoc ?? null;
+			if (primaryDoc && primaryDoc !== observedPrimaryDoc) {
+				primaryObs?.disconnect();
+				observedPrimaryDoc = primaryDoc;
+				const Obs = (primaryDoc.defaultView as (Window & { MutationObserver?: typeof MutationObserver }) | null)?.MutationObserver
+					|| (globalThis as { MutationObserver?: typeof MutationObserver }).MutationObserver;
+				if (Obs && primaryDoc.documentElement) {
+					primaryObs = new Obs(() => { applyState(); });
+					primaryObs.observe(primaryDoc.documentElement, {
+						attributes: true,
+						attributeFilter: ['data-color-scheme', 'data-theme', 'class', 'style'],
+					});
+				}
+			}
 			const dark = isReaderDarkModeActive(primaryDoc, chromeDoc);
 			const override = this.perReaderOverride.get(reader);
 			const protectOn = override !== undefined ? override : dark;
-			const root = primaryDoc.documentElement;
-			if (protectOn) {
-				this.ensureStyle(primaryDoc);
-				root?.setAttribute?.('data-zbf-fig-protect', 'true');
-				root?.setAttribute?.('data-zbf-dark-inverted', dark ? 'true' : 'false');
-			} else {
-				root?.removeAttribute?.('data-zbf-fig-protect');
-				root?.removeAttribute?.('data-zbf-dark-inverted');
+			const root = primaryDoc?.documentElement;
+			if (primaryDoc && root) {
+				if (protectOn) {
+					this.ensureStyle(primaryDoc);
+					root.setAttribute?.('data-zbf-fig-protect', 'true');
+					root.setAttribute?.('data-zbf-dark-inverted', dark ? 'true' : 'false');
+				} else {
+					root.removeAttribute?.('data-zbf-fig-protect');
+					root.removeAttribute?.('data-zbf-dark-inverted');
+				}
 			}
-			const btn = chromeDoc?.querySelector?.(`.${FIGURE_DARK_BTN_CLASS}`) as HTMLButtonElement | null;
-			if (btn) {
-				btn.setAttribute('aria-pressed', protectOn ? 'true' : 'false');
-				btn.style.opacity = protectOn ? '1' : '0.58';
+			const btnEl = chromeDoc.querySelector?.(`.${FIGURE_DARK_BTN_CLASS}`) as HTMLButtonElement | null;
+			if (btnEl) {
+				btnEl.setAttribute('aria-pressed', protectOn ? 'true' : 'false');
+				btnEl.style.opacity = protectOn ? '1' : '0.58';
 			}
 		};
 
 		const btn = this.mountToolbarButton(chromeDoc, () => {
-			const cur = primaryDoc.documentElement?.getAttribute?.('data-zbf-fig-protect') === 'true';
+			const primaryDoc = getReaderPdfSurface(reader)?.primaryDoc ?? null;
+			const cur = primaryDoc?.documentElement?.getAttribute?.('data-zbf-fig-protect') === 'true'
+				|| this.perReaderOverride.get(reader) === true;
 			this.perReaderOverride.set(reader, !cur);
 			applyState();
 		}, toolbarAppend);
-
-		const Obs = (primaryDoc.defaultView as (Window & { MutationObserver?: typeof MutationObserver }) | null)?.MutationObserver
-			|| (globalThis as { MutationObserver?: typeof MutationObserver }).MutationObserver;
-		let obs: MutationObserver | null = null;
-		if (Obs && primaryDoc.documentElement) {
-			obs = new Obs(() => { applyState(); });
-			obs.observe(primaryDoc.documentElement, {
-				attributes: true,
-				attributeFilter: ['data-color-scheme', 'data-theme', 'class', 'style'],
-			});
-		}
 
 		applyState();
 		this.attached.set(reader, {
 			btn,
 			sync: applyState,
 			dispose: () => {
-				obs?.disconnect();
+				primaryObs?.disconnect();
 				const sec = btn?.parentElement;
 				btn?.remove();
 				if (sec?.classList?.contains?.('section') && sec.childElementCount === 0) sec.remove();
-				primaryDoc.getElementById?.(FIGURE_DARK_STYLE_ID)?.remove?.();
-				primaryDoc.documentElement?.removeAttribute?.('data-zbf-fig-protect');
-				primaryDoc.documentElement?.removeAttribute?.('data-zbf-dark-inverted');
+				observedPrimaryDoc?.getElementById?.(FIGURE_DARK_STYLE_ID)?.remove?.();
+				observedPrimaryDoc?.documentElement?.removeAttribute?.('data-zbf-fig-protect');
+				observedPrimaryDoc?.documentElement?.removeAttribute?.('data-zbf-dark-inverted');
 			},
 		});
 	}
@@ -222,11 +236,10 @@ export class ReaderFigureDarkProtectController {
 	}
 
 	private mountToolbarButton(
-		chromeDoc: Document | null,
+		chromeDoc: Document,
 		onClick: () => void,
 		toolbarAppend?: (...els: Element[]) => void,
 	): HTMLButtonElement | null {
-		if (!chromeDoc) return null;
 		chromeDoc.querySelectorAll?.(`.${FIGURE_DARK_BTN_CLASS}`).forEach((el) => {
 			const sec = el.parentElement;
 			el.remove();
@@ -273,7 +286,7 @@ export class ReaderFigureDarkProtectController {
 
 	private pruneClosed(): void {
 		for (const [reader, entry] of [...this.attached.entries()]) {
-			if (!getReaderPdfSurface(reader)) {
+			if (isReaderClosedOrUninitialized(reader)) {
 				entry.dispose();
 				this.attached.delete(reader);
 			}

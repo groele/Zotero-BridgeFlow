@@ -1,3 +1,8 @@
+## v1.7.1 - 2026-12-07
+
+### Fixed
+- **Reader Toolbar & Sidebar Icon Mounting Timing**: Fixed a Zotero 10 initialization race where `renderToolbar` and `scanPendingReaders` ran before `_internalReader._primaryView._iframeWindow` (`primaryDoc`) was ready, causing `ReaderFigureInspectorController` and `ReaderFigureDarkProtectController` to skip mounting their icons. Both controllers now mount directly on `chromeDoc` immediately and bind `primaryDoc` lazily.
+
 ## v1.7.0 - 2026-12-07
 
 ### Added & Improved
