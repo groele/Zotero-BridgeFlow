@@ -1,3 +1,8 @@
+## v1.9.1 - 2026-12-07
+
+### Fixed
+- Fix `DailyFolderDomainModule` lifecycle method names (`onMainWindowLoad` / `onMainWindowUnload`) and add `modules.dailyFolder.enable` to `PluginKernel` watched keys so the Daily Folder calendar toolbar icon, `Alt+D` shortcut, and `#zotero-itemmenu` action mount and hot-toggle properly in Zotero 10–12.
+
 ## v1.9.0 - 2026-12-07
 
 ### Added

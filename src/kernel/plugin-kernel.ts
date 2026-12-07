@@ -71,6 +71,7 @@ export class PluginKernel {
 			'modules.visualNotes.enable',
 			'modules.inspector.enable',
 			'modules.wordCite.enable',
+			'modules.dailyFolder.enable',
 		];
 		this.disposables.add(
 			this.prefs.observeKeys(watchedKeys, (key) => {

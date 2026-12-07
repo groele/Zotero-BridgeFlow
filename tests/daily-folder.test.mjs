@@ -191,8 +191,9 @@ test('DailyFolderDomainModule mounts toolbar button, registers commands, toggles
 	const { win, toolbar } = makeMockWin();
 	const kernel = new PluginKernel();
 	const mod = new DailyFolderDomainModule(kernel);
-	await mod.start();
-	mod.onWindowLoad(win);
+	kernel.registerDomain(mod);
+	await kernel.start();
+	kernel.onMainWindowLoad(win);
 
 	const btn = win.document.getElementById(DAILY_FOLDER_BUTTON_ID);
 	assert.ok(btn, 'Expected toolbar button mounted');

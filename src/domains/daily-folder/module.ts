@@ -189,7 +189,7 @@ export class DailyFolderDomainModule implements DomainModule {
 		);
 	}
 
-	onWindowLoad(win: Window): void {
+	onMainWindowLoad(win: Window): void {
 		if (!this.active || this.windows.has(win)) return;
 		const popup = new DailyFolderPopupController(win, () => this.getConfig(), this.kernel, this.clipboard);
 		const onKey = (ev: KeyboardEvent) => {
@@ -213,7 +213,7 @@ export class DailyFolderDomainModule implements DomainModule {
 		this.syncItemMenu(win);
 	}
 
-	onWindowUnload(win: Window): void {
+	onMainWindowUnload(win: Window): void {
 		const entry = this.windows.get(win);
 		if (!entry) return;
 		entry.keyCleanup?.();
@@ -311,7 +311,7 @@ export class DailyFolderDomainModule implements DomainModule {
 	stop(): void {
 		if (!this.active) return;
 		this.active = false;
-		for (const win of [...this.windows.keys()]) this.onWindowUnload(win);
+		for (const win of [...this.windows.keys()]) this.onMainWindowUnload(win);
 		this.life.disposeAll();
 	}
 }
