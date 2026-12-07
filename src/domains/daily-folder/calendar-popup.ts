@@ -27,8 +27,8 @@ function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K): HTMLE
 function positionPopup(win: Window, popup: HTMLElement, anchor: Element | null): void {
 	const vw = win.innerWidth || 1200;
 	const vh = win.innerHeight || 800;
-	const pw = 304;
-	const ph = 340;
+	const pw = 318;
+	const ph = 360;
 	let left = vw - pw - 16;
 	let top = 56;
 	if (anchor && typeof anchor.getBoundingClientRect === 'function') {

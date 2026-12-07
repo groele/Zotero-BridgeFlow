@@ -21,26 +21,22 @@ export const DAILY_FOLDER_MENUITEM_ID = 'zbf-daily-folder-itemmenu';
 
 function createCalendarSvg(doc: Document): Element {
 	const svg = doc.createElementNS(SVG_NS, 'svg');
-	svg.setAttribute('width', '17');
-	svg.setAttribute('height', '17');
+	svg.setAttribute('width', '20');
+	svg.setAttribute('height', '20');
 	svg.setAttribute('viewBox', '0 0 24 24');
-	svg.setAttribute('fill', 'none');
-	svg.setAttribute('stroke', 'currentColor');
-	svg.setAttribute('stroke-width', '2');
-	svg.setAttribute('stroke-linecap', 'round');
-	svg.setAttribute('stroke-linejoin', 'round');
-	const shapes: Array<[string, Record<string, string>]> = [
-		['rect', { x: '3', y: '4', width: '18', height: '18', rx: '2', ry: '2' }],
-		['line', { x1: '16', y1: '2', x2: '16', y2: '6' }],
-		['line', { x1: '8', y1: '2', x2: '8', y2: '6' }],
-		['line', { x1: '3', y1: '10', x2: '21', y2: '10' }],
-		['rect', { x: '7', y: '14', width: '4', height: '4', fill: 'currentColor', stroke: 'none' }],
-	];
-	for (const [tag, attrs] of shapes) {
-		const node = doc.createElementNS(SVG_NS, tag);
-		for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
-		svg.appendChild(node);
-	}
+	svg.setAttribute('aria-hidden', 'true');
+	const shape = (fill: string, d: string) => {
+		const path = doc.createElementNS(SVG_NS, 'path');
+		path.setAttribute('fill', fill);
+		path.setAttribute('d', d);
+		svg.appendChild(path);
+	};
+	// BridgeFlow duotone style (#635BD9 indigo + #169A99 teal + #FABB56 amber + #fff)
+	shape('#635BD9', 'M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4H4V5z');
+	shape('#818CF8', 'M7 1.5h2v3H7z M15 1.5h2v3h-2z');
+	shape('#169A99', 'M4 9h16v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9z');
+	shape('#FABB56', 'M7 12h4.2v4.2H7z');
+	shape('#fff', 'M13.5 12h3.5v1.6h-3.5z M13.5 15.2h3.5v1.6h-3.5z M7 17.6h10v1.3H7z');
 	return svg;
 }
 

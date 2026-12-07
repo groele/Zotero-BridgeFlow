@@ -1,6 +1,7 @@
 export const DAILY_FOLDER_STYLE_ID = 'zbf-daily-folder-style';
 
 export const DAILY_FOLDER_CSS = `
+@keyframes zbfDfPopIn { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .zbf-df-tb-btn {
 	appearance: none;
 	-moz-appearance: none;
@@ -14,38 +15,38 @@ export const DAILY_FOLDER_CSS = `
 	border: 0;
 	border-radius: 7px;
 	background: transparent;
-	color: light-dark(#4f46e5, #818cf8);
 	cursor: pointer;
 	flex: none;
-	transition: background-color 0.16s, color 0.16s, transform 0.14s;
+	transition: background-color 0.16s cubic-bezier(0.22,1,0.36,1), transform 0.14s cubic-bezier(0.22,1,0.36,1);
 }
-.zbf-df-tb-btn:hover { background: light-dark(rgba(79,70,229,0.09), rgba(129,140,248,0.16)); color: light-dark(#3730a3, #c7d2fe); }
+.zbf-df-tb-btn:hover { background: light-dark(rgba(79,70,229,0.08), rgba(129,140,248,0.14)); }
 .zbf-df-tb-btn:active { transform: scale(0.93); }
 .zbf-df-tb-btn[aria-pressed="true"] {
-	background: light-dark(rgba(79,70,229,0.14), rgba(129,140,248,0.22));
-	box-shadow: inset 0 0 0 1px light-dark(rgba(79,70,229,0.25), rgba(129,140,248,0.35));
+	background: light-dark(linear-gradient(135deg, rgba(99,91,217,0.16), rgba(22,154,153,0.12)), rgba(129,140,248,0.22));
+	box-shadow: inset 0 0 0 1px light-dark(rgba(79,70,229,0.22), rgba(129,140,248,0.32));
 }
 .zbf-df-popup {
 	position: fixed;
-	width: 304px;
+	width: 318px;
 	box-sizing: border-box;
-	background: light-dark(#ffffff, #151f31);
+	background: light-dark(#ffffff, #141d2f);
 	color: light-dark(#0f172a, #e2e8f0);
-	border: 1px solid light-dark(rgba(15,23,42,0.12), rgba(148,163,184,0.22));
-	border-radius: 12px;
-	box-shadow: 0 14px 34px rgba(15,23,42,0.2);
+	border: 1px solid light-dark(rgba(15,23,42,0.1), rgba(148,163,184,0.2));
+	border-radius: 14px;
+	box-shadow: 0 18px 42px rgba(15,23,42,0.18), 0 4px 12px rgba(99,91,217,0.08);
 	z-index: 999999;
 	user-select: none;
 	overflow: hidden;
+	animation: zbfDfPopIn 0.16s cubic-bezier(0.22,1,0.36,1);
 	font: 13px/1.4 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei UI", sans-serif;
 }
 .zbf-df-header {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	padding: 9px 11px;
-	border-bottom: 1px solid light-dark(rgba(15,23,42,0.08), rgba(148,163,184,0.16));
-	background: light-dark(#f8fafc, #111a2c);
+	padding: 10px 12px;
+	border-bottom: 1px solid light-dark(rgba(15,23,42,0.07), rgba(148,163,184,0.14));
+	background: light-dark(linear-gradient(180deg, #ffffff 0%, #f8fafc 100%), linear-gradient(180deg, #172236 0%, #131c2e 100%));
 }
 .zbf-df-nav-btn {
 	appearance: none;
@@ -97,30 +98,33 @@ export const DAILY_FOLDER_CSS = `
 .zbf-df-cell {
 	appearance: none;
 	-moz-appearance: none;
+	position: relative;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	height: 30px;
+	height: 32px;
 	padding: 0;
-	border: 1px solid light-dark(rgba(15,23,42,0.08), rgba(148,163,184,0.16));
-	border-radius: 7px;
+	border: 1px solid light-dark(rgba(15,23,42,0.07), rgba(148,163,184,0.14));
+	border-radius: 8px;
 	background: light-dark(#ffffff, #1a2438);
 	color: light-dark(#334155, #cbd5e1);
 	font: 500 12.5px/1 system-ui, sans-serif;
+	font-variant-numeric: tabular-nums;
 	cursor: pointer;
-	transition: background-color 0.12s, border-color 0.12s, color 0.12s;
+	transition: background-color 0.14s, border-color 0.14s, color 0.14s, transform 0.1s;
 }
-.zbf-df-cell:hover { background: light-dark(#f1f5f9, #24324c); border-color: light-dark(rgba(79,70,229,0.35), rgba(129,140,248,0.45)); }
+.zbf-df-cell:hover { background: light-dark(#f1f5f9, #24324c); border-color: light-dark(rgba(99,91,217,0.35), rgba(129,140,248,0.45)); }
+.zbf-df-cell:active { transform: scale(0.94); }
 .zbf-df-cell[data-exists="true"] {
-	background: light-dark(#eef2ff, rgba(79,70,229,0.2));
+	background: light-dark(#eef2ff, rgba(99,91,217,0.2));
 	border-color: light-dark(#c7d2fe, rgba(129,140,248,0.4));
 	color: light-dark(#4338ca, #c7d2fe);
 	font-weight: 700;
 }
-.zbf-df-cell[data-heat="1"] { background: light-dark(#eef2ff, rgba(79,70,229,0.22)); }
-.zbf-df-cell[data-heat="2"] { background: light-dark(#dbeafe, rgba(59,130,246,0.32)); border-color: light-dark(#93c5fd, rgba(96,165,250,0.5)); }
-.zbf-df-cell[data-heat="3"] { background: light-dark(#c7d2fe, rgba(79,70,229,0.44)); border-color: light-dark(#818cf8, rgba(129,140,248,0.65)); }
-.zbf-df-cell[data-heat="4"] { background: light-dark(#a5b4fc, rgba(67,56,202,0.58)); border-color: light-dark(#6366f1, rgba(165,180,252,0.8)); color: light-dark(#1e1b4b, #ffffff); }
+.zbf-df-cell[data-heat="1"] { background: light-dark(#eef2ff, rgba(99,91,217,0.22)); }
+.zbf-df-cell[data-heat="2"] { background: light-dark(#e0f2fe, rgba(22,154,153,0.28)); border-color: light-dark(#7dd3fc, rgba(45,212,191,0.45)); color: light-dark(#0f766e, #99f6e4); }
+.zbf-df-cell[data-heat="3"] { background: light-dark(#ccfbf1, rgba(22,154,153,0.42)); border-color: light-dark(#5eead4, rgba(45,212,191,0.65)); color: light-dark(#115e59, #ffffff); }
+.zbf-df-cell[data-heat="4"] { background: light-dark(linear-gradient(135deg, #635bd9 0%, #169a99 100%), linear-gradient(135deg, #4f46e5 0%, #0d9488 100%)); border-color: transparent; color: #ffffff; }
 .zbf-df-ctx-menu {
 	position: fixed;
 	min-width: 178px;
@@ -150,13 +154,8 @@ export const DAILY_FOLDER_CSS = `
 .zbf-df-ctx-item:hover:not(:disabled) { background: light-dark(#eef2ff, rgba(99,102,241,0.22)); color: light-dark(#4338ca, #c7d2fe); }
 .zbf-df-ctx-item:disabled { opacity: 0.45; cursor: not-allowed; }
 .zbf-df-cell[data-today="true"] {
-	border-color: #2563eb;
-	box-shadow: inset 0 0 0 1px #2563eb;
-	color: light-dark(#1d4ed8, #93c5fd);
-	font-weight: 700;
-}
-.zbf-df-cell {
-	position: relative;
+	border-color: #635bd9;
+	box-shadow: inset 0 0 0 1.5px #635bd9;
 }
 .zbf-df-dot {
 	position: absolute;
@@ -164,7 +163,8 @@ export const DAILY_FOLDER_CSS = `
 	width: 4px;
 	height: 4px;
 	border-radius: 50%;
-	background: light-dark(#4f46e5, #818cf8);
+	background: currentColor;
+	opacity: 0.78;
 	pointer-events: none;
 }
 .zbf-df-footer {
@@ -184,11 +184,12 @@ export const DAILY_FOLDER_CSS = `
 	padding: 7px 10px;
 	border: 0;
 	border-radius: 8px;
-	background: linear-gradient(135deg, #4f46e5 0%, #2563eb 100%);
+	background: linear-gradient(135deg, #635bd9 0%, #169a99 100%);
 	color: #ffffff;
 	font: 600 12.2px/1.3 system-ui, sans-serif;
 	cursor: pointer;
-	box-shadow: 0 2px 8px rgba(79,70,229,0.26);
+	box-shadow: 0 2px 8px rgba(99,91,217,0.28);
+	transition: filter 0.14s, transform 0.12s;
 }
 .zbf-df-today-btn:hover { filter: brightness(1.06); }
 .zbf-df-file-btn {

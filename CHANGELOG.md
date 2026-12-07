@@ -1,3 +1,8 @@
+## v1.9.2 - 2026-12-07
+
+### Improved
+- Redesign the Daily Folder toolbar icon and calendar popup UI to match BridgeFlow's editorial duotone design language: `20x20` indigo/teal/amber (`#635BD9` / `#169A99` / `#FABB56`) filled calendar icon matching the Gallery and Notes Hub icons, `318px` popup with entrance animation, harmonized indigo-to-teal 4-level activity heatmap, and gradient primary action button.
+
 ## v1.9.1 - 2026-12-07
 
 ### Fixed
