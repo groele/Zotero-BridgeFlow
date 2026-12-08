@@ -43,7 +43,9 @@ export const WORKSPACE_CSS = `
   display: inline-flex; align-items: center; gap: 4px; height: 28px; max-width: 116px; padding: 0 9px;
   border: 0; border-radius: 6px; background: color-mix(in srgb, #f59e0b 12%, transparent);
   color: var(--zbf-text); font: 12px system-ui, "Microsoft YaHei UI", sans-serif; cursor: pointer; flex: none;
+  transition: background-color .14s ease, box-shadow .14s ease, transform .1s ease;
 }
+.zbf-pinned-chip:active { transform: scale(0.97); }
 .zbf-pinned-chip.icon-only { max-width: 28px; padding: 0 7px; }
 .zbf-pinned-chip.selected { background: var(--zbf-card); box-shadow: 0 0 0 1px var(--zbf-border); font-weight: 600; }
 .zbf-pinned-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -68,9 +70,10 @@ export const WORKSPACE_CSS = `
 .zbf-htab {
   display: inline-flex; align-items: center; gap: 4px; height: 28px; max-width: 185px; padding-inline: 10px 6px;
   border: 0; border-radius: 6px; background: transparent; color: var(--zbf-muted);
-  font: 12px system-ui, "Microsoft YaHei UI", sans-serif; cursor: pointer; flex: none; transition: background .12s, color .12s;
+  font: 12px system-ui, "Microsoft YaHei UI", sans-serif; cursor: pointer; flex: none; transition: background-color .12s ease, color .12s ease, transform .1s ease;
 }
 .zbf-htab:hover { background: var(--zbf-hover); color: var(--zbf-text); }
+.zbf-htab:active { transform: scale(0.98); }
 .zbf-htab:focus-visible, .zbf-vtab-row:focus-visible { outline: 2px solid var(--zbf-accent); outline-offset: -2px; }
 .zbf-htab.selected { background: var(--zbf-card); color: var(--zbf-text); box-shadow: 0 0 0 1px var(--zbf-border), 0 1px 2px rgba(0,0,0,0.06); font-weight: 600; }
 .zbf-htab.sleeping { opacity: 0.65; }

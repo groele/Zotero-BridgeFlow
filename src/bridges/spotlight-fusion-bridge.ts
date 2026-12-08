@@ -85,16 +85,16 @@ export class SpotlightFusionBridge implements BridgeModule {
 				query: (term: string, win: Window, mode?: 'commands'): readonly SpotlightItemResult[] => {
 					if (!this.kernel.prefs.get('fusion.spotlightCrossDomain')) return [];
 					const snap = this.readSnapshot();
-					if (!snap) return [];
 					const doc = win?.document ?? null;
 					const out: SpotlightItemResult[] = [];
 
-					const clean = term.trim().toLowerCase();
-					const activeID = snap.activeSessionID;
-					const activeDocName = snap.activeDocumentName;
-					const activeByItem = snap.byItemID;
+					const rawTrimmed = term.trim();
+					const clean = rawTrimmed.toLowerCase();
+					const activeID = snap?.activeSessionID || '';
+					const activeDocName = snap?.activeDocumentName || '';
+					const activeByItem = snap?.byItemID;
 
-					if (mode !== 'commands' && activeID && activeByItem.size > 0 && !clean.startsWith('>')) {
+					if (snap && mode !== 'commands' && activeID && activeByItem && activeByItem.size > 0 && !clean.startsWith('>')) {
 						const ordMatch = clean.match(/^(?:#|\[)(\d+)\]?$/);
 						const targetOrd = ordMatch ? Number(ordMatch[1]) : 0;
 						if (targetOrd > 0 || clean.length >= 2) {
@@ -129,7 +129,7 @@ export class SpotlightFusionBridge implements BridgeModule {
 						}
 					}
 
-					for (const ses of snap.sessions ?? []) {
+					for (const ses of snap?.sessions ?? []) {
 						const orphans = ses.orphans ?? [];
 						if (!orphans.length) continue;
 						const ordPreview = orphans.slice(0, 4).map((o) => `[${o.ordinal}]`).join(' ') + (orphans.length > 4 ? '…' : '');
@@ -166,7 +166,7 @@ export class SpotlightFusionBridge implements BridgeModule {
 						}
 					}
 
-					if (activeID) {
+					if (activeID && activeByItem) {
 						const groupCmdTitle = tLocale(
 							`> 将当前 Word 引用文献归入工作区分组：${activeDocName}`,
 							`> Group Open Tabs Cited in Word: ${activeDocName}`,
@@ -244,6 +244,29 @@ export class SpotlightFusionBridge implements BridgeModule {
 									},
 								});
 							}
+						}
+					}
+
+					if (
+						mode !== 'commands'
+						&& rawTrimmed.length >= 2
+						&& !rawTrimmed.startsWith('>')
+						&& !rawTrimmed.startsWith('@')
+						&& !rawTrimmed.startsWith('#')
+						&& this.kernel.prefs.get('inspector.lookup.enable')
+					) {
+						const inspectorPort = this.kernel.ports.get('inspector');
+						if (inspectorPort?.openLookup) {
+							out.push({
+								id: 'cmd:spotlight-lookup-query',
+								category: 'command',
+								title: tLocale(`> 在右侧引文反查面板中查找：${rawTrimmed}`, `> Lookup in Citation Panel: ${rawTrimmed}`, doc),
+								subtitle: tLocale('将当前查询词直达右侧「引文反查」面板并立即检索', 'Send query directly to the right-side Citation Lookup panel', doc),
+								badge: tLocale('反查', 'Lookup', doc),
+								action: () => {
+									inspectorPort.openLookup?.(rawTrimmed, win);
+								},
+							});
 						}
 					}
 

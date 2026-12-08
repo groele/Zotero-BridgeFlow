@@ -1,4 +1,7 @@
 import { decodeRemarkFromExtra } from '../../services/brief-note-codec.ts';
+import { getItemStatus } from '../../services/item-status-rating.ts';
+import { formatReadingProgress } from '../../services/reading-stats.ts';
+import type { SharedReadingNotesFacade } from '../../services/shared-reading-notes.ts';
 import {
 	ensureDailyCollectionOnly,
 	formatIsoDateKey,
@@ -65,10 +68,13 @@ export async function backfillDailyCollectionsByDateAdded(
 	return { scanned, filed, collectionsCreated };
 }
 
+export type DailyDigestReadingNotes = Pick<SharedReadingNotesFacade, 'getRemark' | 'getReadingProgress'>;
+
 export async function buildDailyReadingDigestMarkdown(
 	win: Window,
 	date: Date,
 	options: DailyCollectionOptions,
+	readingNotes?: DailyDigestReadingNotes,
 ): Promise<{ markdown: string; count: number }> {
 	const items = await getDailyCollectionItems(win, date, options);
 	const dateKey = formatIsoDateKey(date);
@@ -78,12 +84,18 @@ export async function buildDailyReadingDigestMarkdown(
 	const lines: string[] = [`## 📅 ${dateKey} (${items.length})`, ''];
 	for (let i = 0; i < items.length; i++) {
 		const it = items[i];
+		const itemID = Number(it?.id || 0);
 		const title = String(it.getField?.('title') || 'Untitled').replace(/\s+/g, ' ').trim();
 		const creator = String(it.firstCreator || '');
 		const year = String(it.getField?.('year') || it.getField?.('date') || '').slice(0, 4);
 		const meta = [creator, year].filter(Boolean).join(', ');
 		lines.push(`${i + 1}. **${title}**${meta ? ` (${meta})` : ''}`);
-		const brief = String(decodeRemarkFromExtra(it.getField?.('extra')) || '').trim();
+		const status = getItemStatus(it)?.label || '';
+		const progText = formatReadingProgress(itemID > 0 ? readingNotes?.getReadingProgress?.(itemID) : undefined).text;
+		const statusSummary = [status, progText].filter(Boolean).join(' · ');
+		if (statusSummary) lines.push(`   - Status: ${statusSummary}`);
+		const facadeRemark = itemID > 0 ? String(readingNotes?.getRemark?.(itemID) || '').trim() : '';
+		const brief = facadeRemark || String(decodeRemarkFromExtra(it.getField?.('extra')) || '').trim();
 		if (brief) lines.push(`   - Note: ${brief.replace(/\s+/g, ' ')}`);
 	}
 	return { markdown: lines.join('\n'), count: items.length };

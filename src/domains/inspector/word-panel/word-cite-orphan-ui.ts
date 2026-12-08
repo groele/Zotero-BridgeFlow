@@ -7,6 +7,7 @@ export interface OrphanDomCallbacks {
 	onToggleAccordion(): void;
 	onToggleItem(key: string): void;
 	onToggleExpand(): void;
+	onLookupOrphan?(query: string): void;
 	onReceiptAction(action: ReceiptAction): void;
 	onDismissReceipt(): void;
 }
@@ -65,6 +66,8 @@ export const ORPHAN_AND_RECEIPT_CSS = `
 .zbf-wc-orphan-item-title { font-size: 11.5px; font-weight: 500; line-height: 1.38; color: var(--zbf-wc-fg, light-dark(#1f2328, #e6e8eb)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zbf-wc-orphan-item-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; font-size: 10px; color: var(--zbf-wc-fg-muted, light-dark(#6e7781, #8b949e)); min-width: 0; }
 .zbf-wc-orphan-author { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px; }
+.zbf-wc-orphan-lookup { margin-inline-start: auto; background: none; border: 1px solid var(--zbf-wc-line, rgba(128,128,128,0.28)); border-radius: 4px; padding: 0 5px; font-size: 9.5px; line-height: 1.45; color: light-dark(#2873c8, #60a5fa); cursor: pointer; white-space: nowrap; }
+.zbf-wc-orphan-lookup:hover { background: light-dark(rgba(40,115,200,0.08), rgba(96,165,250,0.14)); }
 .zbf-wc-orphan-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 6px; border-top: 1px solid var(--zbf-wc-divider, light-dark(rgba(0,0,0,0.06), rgba(255,255,255,0.07))); }
 .zbf-wc-orphan-hint { font-size: 10px; color: var(--zbf-wc-fg-muted, light-dark(#6e7781, #8b949e)); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zbf-wc-receipt { margin: 0; display: grid; gap: 5px; font-size: 11px; padding: 6px 9px; border-radius: 6px; line-height: 1.4; border: 1px solid transparent; }
@@ -124,7 +127,7 @@ export function renderOrphanCardDom(
 	refs: OrphanAccordionDomRefs,
 	model: OrphanCardViewModel,
 	disabled: boolean,
-	cb: Pick<OrphanDomCallbacks, 'onToggleItem'>,
+	cb: Pick<OrphanDomCallbacks, 'onToggleItem' | 'onLookupOrphan'>,
 ): void {
 	refs.box.hidden = !model.visible;
 	if (!model.visible) return;
@@ -172,11 +175,23 @@ export function renderOrphanCardDom(
 		const tag = createEl(doc, 'span', `zbf-wc-orphan-tag is-${rowVm.tagVariant}`);
 		tag.textContent = rowVm.tagText;
 		meta.appendChild(tag);
+		if (rowVm.lookupQuery) {
+			const lookupBtn = createEl(doc, 'button', 'zbf-wc-orphan-lookup');
+			lookupBtn.type = 'button';
+			lookupBtn.textContent = model.lookupLabel || 'Lookup';
+			lookupBtn.title = model.lookupTitle || '';
+			lookupBtn.addEventListener('click', (ev: Event) => {
+				ev.stopPropagation?.();
+				cb.onLookupOrphan?.(rowVm.lookupQuery);
+			});
+			meta.appendChild(lookupBtn);
+		}
 		main.append(t, meta);
 
 		row.append(chk, ord, main);
 		if (rowVm.recoverable && !disabled) {
 			row.addEventListener('click', (ev: Event) => {
+				if ((ev.target as HTMLElement | null)?.closest?.('button')) return;
 				if (ev.target !== chk) ev.preventDefault?.();
 				cb.onToggleItem(rowVm.key);
 			});

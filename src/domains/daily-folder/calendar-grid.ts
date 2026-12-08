@@ -8,6 +8,7 @@ import {
 	type DailyCollectionOptions,
 } from './collection-tree.ts';
 import { buildDateCellContextMenu } from './date-context-menu.ts';
+import type { DailyDigestReadingNotes } from './daily-digest.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 
@@ -48,6 +49,7 @@ export function renderCalendarDaysGrid(opts: {
 	readonly cfg: DailyCollectionOptions & { readonly createOnDateClick: boolean };
 	readonly kernel?: PluginKernel;
 	readonly clipboard?: UnifiedClipboardService;
+	readonly readingNotes?: DailyDigestReadingNotes;
 	readonly onOpenCtxMenu: (menu: HTMLElement) => void;
 	readonly onCloseCtxMenu: () => void;
 	readonly onClosePopup: () => void;
@@ -55,7 +57,7 @@ export function renderCalendarDaysGrid(opts: {
 }): void {
 	const {
 		win, doc, grid, statsEl, titleBtn, resetBtn, current, existingMap,
-		cfg, kernel, clipboard, onOpenCtxMenu, onCloseCtxMenu, onClosePopup, onHint,
+		cfg, kernel, clipboard, readingNotes, onOpenCtxMenu, onCloseCtxMenu, onClosePopup, onHint,
 	} = opts;
 	grid.textContent = '';
 	const y = current.getFullYear();
@@ -64,12 +66,13 @@ export function renderCalendarDaysGrid(opts: {
 
 	const zh = isChineseLocale(doc);
 	const weeks = zh ? ['一', '二', '三', '四', '五', '六', '日'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-	for (const w of weeks) {
+	weeks.forEach((w, idx) => {
 		const wk = el(doc, 'div');
 		wk.className = 'zbf-df-wk';
+		if (idx >= 5) wk.setAttribute('data-weekend', 'true');
 		wk.textContent = w;
 		grid.appendChild(wk);
-	}
+	});
 
 	const first = new Date(y, m, 1).getDay();
 	const offset = first === 0 ? 6 : first - 1;
@@ -115,9 +118,12 @@ export function renderCalendarDaysGrid(opts: {
 				? tLocale(`${key} · ${cnt} 篇文献（右键更多操作）`, `${key} · ${cnt} items (Right-click for actions)`, doc)
 				: tLocale(`${key} · 空文件夹（右键更多操作）`, `${key} · empty folder (Right-click for actions)`, doc);
 			if (cnt > 0) {
+				const badge = el(doc, 'span');
+				badge.className = 'zbf-df-badge';
+				badge.textContent = cnt > 99 ? '99+' : String(cnt);
 				const dot = el(doc, 'span');
 				dot.className = 'zbf-df-dot';
-				cell.appendChild(dot);
+				cell.append(badge, dot);
 			}
 		}
 		cell.addEventListener('contextmenu', (ev) => {
@@ -125,7 +131,7 @@ export function renderCalendarDaysGrid(opts: {
 			ev.stopPropagation();
 			onCloseCtxMenu();
 			onOpenCtxMenu(buildDateCellContextMenu({
-				win, doc, ev, cellDate, key, itemCount: cnt, exists, cfg, kernel, clipboard,
+				win, doc, ev, cellDate, key, itemCount: cnt, exists, cfg, kernel, clipboard, readingNotes,
 				onCloseMenu: onCloseCtxMenu, onClosePopup, onHint,
 			}));
 		});

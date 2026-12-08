@@ -96,6 +96,7 @@ export interface WordCiteBodyState {
 	groupBtn: HTMLButtonElement;
 	uncitedGroupBtn: HTMLButtonElement;
 	groupMatrixBtn: HTMLButtonElement;
+	openWorkspaceBtn: HTMLButtonElement;
 	actionsEl: HTMLElement;
 	insertBtn: HTMLButtonElement;
 	refreshBtn: HTMLButtonElement;
@@ -204,7 +205,9 @@ export function createWordCiteBodyState(
 	uncitedGroupBtn.type = 'button';
 	const groupMatrixBtn = el('button', 'zbf-wc-link zbf-word-matrix-action');
 	groupMatrixBtn.type = 'button';
-	synergyEl.append(groupBtn, uncitedGroupBtn, groupMatrixBtn);
+	const openWorkspaceBtn = el('button', 'zbf-wc-link zbf-word-open-ws-action');
+	openWorkspaceBtn.type = 'button';
+	synergyEl.append(groupBtn, uncitedGroupBtn, groupMatrixBtn, openWorkspaceBtn);
 	citeCard.append(citeHeadEl, citeTitleRow, citeSubEl, synergyEl);
 
 	// 4. Standalone Action Bar
@@ -238,7 +241,7 @@ export function createWordCiteBodyState(
 		root, mainView, docCard, docRow, wBadge, docNameEl, docStemEl, docExtEl, docDot, docStatusEl, colSepEl, colBtn, docSwitchBtn, docSwitchLbl,
 		statStrip, citedCell: c1.cell, citedValEl: c1.val, citedLblEl: c1.lbl, inTextValEl: c2.val, inTextLblEl: c2.lbl,
 		orphanCell: c3.cell, orphanValEl: c3.val, orphanLblEl: c3.lbl,
-		citeCard, citeKickerEl, citeFreqEl, ordBadgeEl, citeTitleEl, citeSubEl, synergyEl, groupBtn, uncitedGroupBtn, groupMatrixBtn,
+		citeCard, citeKickerEl, citeFreqEl, ordBadgeEl, citeTitleEl, citeSubEl, synergyEl, groupBtn, uncitedGroupBtn, groupMatrixBtn, openWorkspaceBtn,
 		actionsEl, insertBtn, refreshBtn, receiptEl, orphanRefs, reminderRefs,
 		activeItem: null, lastItemIDs: [], lastGroup: null, lastUncitedGroupIDs: [],
 	};
@@ -248,7 +251,7 @@ export function renderWordCitePanel(
 	st: WordCiteBodyState,
 	vm: WordCiteViewModel,
 	orphanCb: OrphanDomCallbacks,
-	reminderCb: Pick<ReminderDomCallbacks, 'onLocateItem' | 'onIgnoreItem' | 'onRestoreItem'>,
+	reminderCb: Pick<ReminderDomCallbacks, 'onLocateItem' | 'onOpenItem' | 'onIgnoreItem' | 'onRestoreItem'>,
 ): void {
 	const doc = st.root.ownerDocument!;
 
@@ -256,11 +259,14 @@ export function renderWordCitePanel(
 	st.docCard.hidden = !vm.showDocSwitcher;
 	st.docCard.classList.toggle('is-live', vm.hasWordSession);
 	st.wBadge.classList.toggle('is-live', vm.hasWordSession);
-	st.docDot.classList.toggle('is-live', vm.hasWordSession);
+	st.docDot.classList.toggle('is-live', vm.hasWordSession && !vm.isDelayedUpdates);
+	st.docDot.classList.toggle('is-delayed', vm.isDelayedUpdates);
 	st.docStemEl.textContent = vm.docStem;
 	st.docExtEl.textContent = vm.docExt;
 	st.docNameEl.title = vm.docSwitchTitle;
 	st.docStatusEl.textContent = vm.docStatusText;
+	st.docStatusEl.title = vm.docStatusTitle;
+	st.docStatusEl.classList.toggle('is-delayed', vm.isDelayedUpdates);
 	st.colSepEl.hidden = !vm.showCollectionButton;
 	st.colBtn.hidden = !vm.showCollectionButton;
 	st.colBtn.textContent = vm.colButtonText;
@@ -323,7 +329,10 @@ export function renderWordCitePanel(
 	st.groupMatrixBtn.hidden = !vm.showGroupMatrixButton;
 	st.groupMatrixBtn.textContent = vm.zh ? '对比矩阵' : 'Matrix';
 	st.groupMatrixBtn.title = vm.groupMatrixTitle;
-	st.synergyEl.hidden = st.groupBtn.hidden && st.uncitedGroupBtn.hidden && st.groupMatrixBtn.hidden;
+	st.openWorkspaceBtn.hidden = !vm.showOpenWorkspaceButton;
+	st.openWorkspaceBtn.textContent = vm.zh ? '打开阅读 ↗' : 'Open in Workspace ↗';
+	st.openWorkspaceBtn.title = vm.zh ? '在 Workspace 中打开或聚焦当前文献阅读标签' : 'Open or focus this item in Workspace';
+	st.synergyEl.hidden = st.groupBtn.hidden && st.uncitedGroupBtn.hidden && st.groupMatrixBtn.hidden && st.openWorkspaceBtn.hidden;
 
 	st.insertBtn.textContent = vm.insertLabel;
 	st.insertBtn.disabled = vm.insertDisabled;

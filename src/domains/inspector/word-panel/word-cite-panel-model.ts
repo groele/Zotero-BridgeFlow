@@ -71,29 +71,20 @@ export interface WordStatStripModel {
 export function buildWordStatStrip(zh: boolean, snap: CitationSnapshotPayload | null): WordStatStripModel {
 	if (!snap?.activeSessionID) {
 		return {
-			citedValue: '—',
-			citedLabel: zh ? '已引用文献' : 'Cited Items',
-			inTextValue: '—',
-			inTextLabel: zh ? '文内引用' : 'In-Text',
-			orphanValue: '—',
-			orphanLabel: zh ? '待找回' : 'Broken',
-			orphanWarn: false,
-			tooltip: zh ? '暂未检测到活动 Word 文档会话' : 'No active Word session detected',
+			citedValue: '—', citedLabel: zh ? '已引用文献' : 'Cited Items',
+			inTextValue: '—', inTextLabel: zh ? '文内引用' : 'In-Text',
+			orphanValue: '—', orphanLabel: zh ? '待找回' : 'Broken',
+			orphanWarn: false, tooltip: zh ? '暂未检测到活动 Word 文档会话' : 'No active Word session detected',
 		};
 	}
 	let inTextTotal = 0;
-	for (const b of snap.byItemID.values()) {
-		inTextTotal += Math.max(1, Number(b.occurrences ?? 1));
-	}
+	for (const b of snap.byItemID.values()) inTextTotal += Math.max(1, Number(b.occurrences ?? 1));
 	const orphanCount = snap.orphans?.length ?? 0;
 	inTextTotal += orphanCount;
 	return {
-		citedValue: String(snap.totalCitedCount),
-		citedLabel: zh ? '已引用文献' : 'Cited Items',
-		inTextValue: String(inTextTotal),
-		inTextLabel: zh ? '文内引用' : 'In-Text',
-		orphanValue: String(orphanCount),
-		orphanLabel: zh ? '待找回' : 'Broken',
+		citedValue: String(snap.totalCitedCount), citedLabel: zh ? '已引用文献' : 'Cited Items',
+		inTextValue: String(inTextTotal), inTextLabel: zh ? '文内引用' : 'In-Text',
+		orphanValue: String(orphanCount), orphanLabel: zh ? '待找回' : 'Broken',
 		orphanWarn: orphanCount > 0,
 		tooltip: zh
 			? `当前文档共引用 ${snap.totalCitedCount} 篇文献，文内引用 ${inTextTotal} 处${orphanCount > 0 ? `，另有 ${orphanCount} 条断链待找回` : ''}`
@@ -185,9 +176,11 @@ export interface WordCiteViewModel {
 	docStem: string;
 	docExt: string;
 	docStatusText: string;
+	docStatusTitle: string;
 	docSwitchTitle: string;
 	sessionBadgeText: string;
 	isMultiSession: boolean;
+	isDelayedUpdates: boolean;
 	hasWordSession: boolean;
 	statStrip: WordStatStripModel;
 	currentCite: CurrentCiteCardDisplay;
@@ -202,6 +195,7 @@ export interface WordCiteViewModel {
 	uncitedGroupButtonTitle: string;
 	showGroupMatrixButton: boolean;
 	groupMatrixTitle: string;
+	showOpenWorkspaceButton: boolean;
 	showCollectionButton: boolean;
 	colButtonText: string;
 	colButtonTitle: string;
@@ -284,19 +278,33 @@ export function assembleWordCiteViewModel(params: {
 			? (zh ? `插入到 Word 光标处 · [${singleBadge.ordinal}]` : `Insert at Word Cursor · [${singleBadge.ordinal}]`)
 			: (zh ? '插入到 Word 光标处' : 'Insert at Word Cursor');
 
+	const isDelayedUpdates = Boolean(hasSession && snap?.delayCitationUpdates);
+	const docStatusText = hasSession
+		? (isDelayedUpdates
+			? (sessionCount >= 2 ? (zh ? `延迟更新 · 共 ${sessionCount} 个文档` : `Delayed · ${sessionCount} docs`) : (zh ? '延迟更新模式 (需刷新同步)' : 'Delayed updates (Refresh to sync)'))
+			: (sessionCount >= 2 ? (zh ? `实时同步 · 共 ${sessionCount} 个文档` : `Live · ${sessionCount} docs`) : (zh ? '实时同步中' : 'Live sync')))
+		: (pending
+			? (zh ? '正在同步活跃 Word 文档…' : 'Syncing active Word document…')
+			: (zh ? '等待活跃 Word 文档同步…' : 'Waiting for active Word document…'));
+	const docStatusTitle = hasSession
+		? (isDelayedUpdates
+			? (zh ? `已连接「${docName}」，当前处于 Word 延迟更新模式 (delayCitationUpdates)，新插入引文不会自动重排，可点击右侧刷新按钮同步` : `Connected to "${docName}" in Delayed Citation Updates mode; click Refresh to sync ordinals`)
+			: (zh ? `已连接「${docName}」，正在实时轮询同步 Word 引文状态` : `Connected to "${docName}" with live citation sync`))
+		: (zh ? '暂未检测到活动 Word 会话；打开 Word 文档并触发一次引文操作即可自动同步' : 'Waiting for an active Word document session to sync');
+
 	const vm: WordCiteViewModel = {
 		zh,
 		showDocSwitcher: Boolean(getPref('inspector.wordCite.showDocSwitcher')),
 		showSummaryCounts,
 		docName, docStem, docExt,
-		docStatusText: hasSession
-			? (sessionCount >= 2 ? (zh ? `共 ${sessionCount} 个文档` : `${sessionCount} docs`) : (zh ? '实时同步' : 'Live sync'))
-			: (zh ? '打开 Word 文档后可插入引文' : 'Open a Word document to cite'),
+		docStatusText,
+		docStatusTitle,
 		docSwitchTitle: sessionCount >= 2
 			? (zh ? `点击切换目标 Word 文档 (${sessionCount} 个已打开)` : `Switch active Word document (${sessionCount} open)`)
 			: (hasSession ? snap!.activeDocumentName : (zh ? '请打开 Word 文档' : 'Open a Word document')),
 		sessionBadgeText: sessionCount >= 2 ? `${activeSessionIdx}/${sessionCount}` : '',
 		isMultiSession: sessionCount >= 2,
+		isDelayedUpdates,
 		hasWordSession: hasSession,
 		statStrip: buildWordStatStrip(zh, snap),
 		currentCite: buildCurrentCiteDisplay(zh, snap, items, itemIDs),
@@ -311,6 +319,7 @@ export function assembleWordCiteViewModel(params: {
 		uncitedGroupButtonTitle: showUncitedOnly ? (zh ? `仅将本组尚未在当前 Word 文档引用的 ${uncitedInGroup} 篇文献插入光标处` : `Insert only the ${uncitedInGroup} uncited paper(s) from this group`) : '',
 		showGroupMatrixButton: showGroupMatrix,
 		groupMatrixTitle: matchedGroup ? (zh ? `打开分组「${matchedGroup.groupName}」的批注对比矩阵` : `Open annotation matrix for "${matchedGroup.groupName}"`) : '',
+		showOpenWorkspaceButton: Boolean(getPref('inspector.wordCite.showGroupSynergy') && itemIDs.length > 0),
 		showCollectionButton: Boolean(getPref('inspector.wordCite.showCollectionLink') && hasSession && getPref('wordCite.collections.enable')),
 		colButtonText: zh ? `文集 ${tagLabel}` : `Cited ${tagLabel}`,
 		colButtonTitle: zh ? '在左侧目录树定位当前文档的已引用文献合集' : 'Reveal temporary Word collection in library tree',

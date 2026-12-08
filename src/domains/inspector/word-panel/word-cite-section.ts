@@ -15,8 +15,8 @@ import {
 import { clearReminderFieldsCache, ReminderUiState } from './word-cite-reminders-model.ts';
 import {
 	cycleWordCiteSession, dispatchWordCiteInsert, handleWordCiteIgnoreReminder, handleWordCiteLocateReminder,
-	handleWordCiteReceiptAction, openWordCiteGroupMatrix, requestWordCiteRecoverOrphans, requestWordCiteRefresh,
-	selectWordCiteCollection, type WordCiteActionHost,
+	handleWordCiteReceiptAction, openWordCiteGroupMatrix, openWordCiteItemInWorkspace, openWordCiteLookup,
+	requestWordCiteRecoverOrphans, requestWordCiteRefresh, selectWordCiteCollection, type WordCiteActionHost,
 } from './word-cite-requests.ts';
 
 const WORD_CITE_ICON = 'item-pane-sidenav .btn[data-l10n-id="zbf-pane-word-cite-sidenav"]';
@@ -225,6 +225,7 @@ export class WordCiteSectionController {
 		click(st.groupBtn, () => this.citeItemsInWord(st.lastGroup?.itemIDs || [], win ?? undefined, st));
 		click(st.uncitedGroupBtn, () => this.citeItemsInWord(st.lastUncitedGroupIDs, win ?? undefined, st));
 		click(st.groupMatrixBtn, () => openWordCiteGroupMatrix(this.kernel, st.lastGroup, win));
+		click(st.openWorkspaceBtn, () => openWordCiteItemInWorkspace(this.kernel, st.lastItemIDs[0], win ?? undefined));
 		click(st.colBtn, () => selectWordCiteCollection(this.kernel, this.snapshot?.activeSessionID || undefined, win ?? undefined));
 		const onActivate = (el: HTMLElement, fn: () => void) => {
 			el.addEventListener('click', fn, { signal: controller.signal });
@@ -266,10 +267,7 @@ export class WordCiteSectionController {
 			hasPendingRequest: () => Boolean(this.pendingRequest),
 			beginRequest: (kind, owner) => this.beginRequest(kind, owner),
 			finishRequest: (requestId, nextReceipt) => this.finishRequest(requestId, nextReceipt),
-			setReceipt: (receipt, owner) => {
-				this.receipt = receipt;
-				if (owner) this.receiptOwner = owner;
-			},
+			setReceipt: (receipt, owner) => { this.receipt = receipt; if (owner) this.receiptOwner = owner; },
 			renderAllBodies: () => this.renderAllBodies(),
 		};
 	}
@@ -345,11 +343,13 @@ export class WordCiteSectionController {
 			onToggleAccordion: () => { this.orphanState.accordionOpen = !this.orphanState.accordionOpen; this.renderAllBodies(); },
 			onToggleItem: (key) => { this.orphanState.toggleKey(key); this.renderAllBodies(); },
 			onToggleExpand: () => { this.orphanState.expanded = !this.orphanState.expanded; this.renderAllBodies(); },
+			onLookupOrphan: (query) => openWordCiteLookup(this.kernel, query, st.root.ownerDocument?.defaultView ?? undefined),
 			onReceiptAction: (act) => handleWordCiteReceiptAction(host, act, st),
 			onDismissReceipt: () => { this.receipt = { text: '', tone: 'none' }; this.renderAllBodies(); },
 		};
 		renderWordCitePanel(st, vm, orphanCb, {
-			onLocateItem: (itemID) => handleWordCiteLocateReminder(host, itemID, st, zh),
+			onLocateItem: (id) => handleWordCiteLocateReminder(host, id, st, zh),
+			onOpenItem: (id) => openWordCiteItemInWorkspace(this.kernel, id, st.root.ownerDocument?.defaultView ?? undefined),
 			onIgnoreItem: (rec) => handleWordCiteIgnoreReminder(host, rec, st, zh),
 			onRestoreItem: (rec) => { this.services.reminders.setIgnored(rec.item || rec.cacheKey, false); this.renderAllBodies(); },
 		});

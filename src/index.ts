@@ -32,7 +32,7 @@ export class BridgeFlowApp {
 		this.inspector = new InspectorDomainModule(this.kernel, this.services);
 		this.wordCite = new WordCiteDomainModule(this.kernel, this.services);
 		this.visualNotes = new VisualNotesDomainModule(this.kernel, this.services);
-		this.dailyFolder = new DailyFolderDomainModule(this.kernel, this.services.clipboard);
+		this.dailyFolder = new DailyFolderDomainModule(this.kernel, this.services);
 
 		this.kernel.registerDomain(this.workspace);
 		this.kernel.registerDomain(this.inspector);

@@ -8,6 +8,7 @@ export interface WordSessionRecord {
 	readonly displayName: string;
 	readonly itemCitations: ReadonlyMap<number, { ordinal: number; shortText: string; occurrences?: number }>;
 	readonly orphans: readonly OrphanCitationInfo[];
+	readonly delayCitationUpdates?: boolean;
 }
 
 interface RawWordSession {
@@ -15,6 +16,7 @@ interface RawWordSession {
 	documentPath: string;
 	citations: ReadonlyArray<{ itemID: number; ordinal: number; shortText: string; occurrences?: number }>;
 	orphans?: readonly OrphanCitationInfo[];
+	delayCitationUpdates?: boolean;
 }
 
 export function extractDocumentBaseName(rawPath: string): string {
@@ -172,6 +174,7 @@ export class WordSessionTracker {
 			const session = previous.next().value;
 			const rawOrphans = raw.orphans ?? [];
 			if (!session || session.sessionID !== raw.sessionID || session.documentPath !== raw.documentPath
+				|| Boolean(session.delayCitationUpdates) !== Boolean(raw.delayCitationUpdates)
 				|| session.orphans.length !== rawOrphans.length || session.itemCitations.size !== raw.citations.length) return false;
 			for (let i = 0; i < rawOrphans.length; i++) {
 				const a = session.orphans[i];
@@ -220,6 +223,7 @@ export class WordSessionTracker {
 				displayName: names.get(raw.sessionID) || extractDocumentBaseName(raw.documentPath),
 				itemCitations: map,
 				orphans: raw.orphans ? [...raw.orphans] : [],
+				delayCitationUpdates: Boolean(raw.delayCitationUpdates),
 			});
 		}
 
@@ -300,7 +304,7 @@ export class WordSessionTracker {
 
 	private computeFingerprint(): string {
 		const sessions = [...this.sessions.values()].map(session => [
-			session.sessionID, session.documentPath, session.displayName,
+			session.sessionID, session.documentPath, session.displayName, Boolean(session.delayCitationUpdates),
 			[...session.itemCitations.entries()].sort((a, b) => a[0] - b[0]),
 			session.orphans.map(o => [o.key, o.kind, o.ordinal, o.shortText, o.title, o.authorYear, o.itemID, o.uris, o.itemData]),
 		]);
@@ -333,6 +337,7 @@ export class WordSessionTracker {
 				totalCitedCount: map.size,
 				byItemID: map,
 				orphans: ses.orphans,
+				delayCitationUpdates: ses.delayCitationUpdates,
 			});
 		}
 
@@ -344,6 +349,7 @@ export class WordSessionTracker {
 			totalCitedCount: activeByItemID.size,
 			sessions,
 			orphans: active?.orphans ?? [],
+			delayCitationUpdates: active?.delayCitationUpdates,
 		};
 		this.bus.emit('citation:snapshot-updated', payload);
 	}

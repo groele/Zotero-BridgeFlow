@@ -7,6 +7,7 @@ export interface ReminderDomCallbacks {
 	onToggleAccordion(): void;
 	onSelectFilter(filter: 'active' | 'ignored'): void;
 	onLocateItem(itemID: number): void;
+	onOpenItem?(itemID: number): void;
 	onIgnoreItem(record: ReminderItemRecord): void;
 	onRestoreItem(record: ReminderItemRecord): void;
 }
@@ -205,7 +206,7 @@ export function renderReminderCardDom(
 	refs: ReminderCardDomRefs,
 	model: ReminderSectionViewModel,
 	zh: boolean,
-	cb: Pick<ReminderDomCallbacks, 'onLocateItem' | 'onIgnoreItem' | 'onRestoreItem'>,
+	cb: Pick<ReminderDomCallbacks, 'onLocateItem' | 'onOpenItem' | 'onIgnoreItem' | 'onRestoreItem'>,
 ): void {
 	refs.root.hidden = !model.visible;
 	if (!model.visible) return;
@@ -277,6 +278,17 @@ export function renderReminderCardDom(
 			else cb.onIgnoreItem(rec);
 		});
 		foot.append(src, actBtn);
+		if (cb.onOpenItem) {
+			const openBtn = createEl(doc, 'button', 'zbf-wc-rem-act');
+			openBtn.type = 'button';
+			openBtn.textContent = zh ? '打开' : 'Open';
+			openBtn.title = zh ? '在 Workspace 中打开该文献' : 'Open this item in Workspace';
+			openBtn.addEventListener('click', (ev: Event) => {
+				ev.stopPropagation?.();
+				cb.onOpenItem?.(rec.itemID);
+			});
+			foot.appendChild(openBtn);
+		}
 
 		row.append(top, tags, foot);
 		if (clickable) {

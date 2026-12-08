@@ -1,4 +1,5 @@
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
+import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
 import { galEl } from './gallery-styles.ts';
 
 const BAR_ID = 'zbf-gal-sel-bar';
@@ -10,9 +11,10 @@ export function syncGallerySelectionBar(opts: {
 	readonly selectedIDs: ReadonlySet<number>;
 	readonly zh: boolean;
 	readonly kernel: PluginKernel;
+	readonly clipboard?: Pick<UnifiedClipboardService, 'copyItems'>;
 	readonly onClear: () => void;
 }): void {
-	const { doc, win, panel, selectedIDs, zh, kernel, onClear } = opts;
+	const { doc, win, panel, selectedIDs, zh, kernel, clipboard, onClear } = opts;
 	if (!panel) return;
 	const existing = panel.querySelector(`#${BAR_ID}`) as HTMLElement | null;
 	if (selectedIDs.size < 2) {
@@ -74,6 +76,30 @@ export function syncGallerySelectionBar(opts: {
 			}).finally(() => {
 				doc.defaultView?.setTimeout?.(() => {
 					if (btn.isConnected) { btn.disabled = false; btn.textContent = defaultWordLabel; }
+				}, 1800);
+			});
+		});
+	}
+
+	if (clipboard) {
+		const defaultCopyLabel = zh ? '复制 CSL 引文' : 'Copy CSL';
+		addBtn(defaultCopyLabel, false, (btn) => {
+			const hostItems = (globalThis as { Zotero?: { Items?: { get?: (id: number) => unknown } } }).Zotero?.Items;
+			const items = ids
+				.map((id) => hostItems?.get?.(id))
+				.filter((it): it is { deleted?: boolean } => Boolean(it) && !(it as { deleted?: boolean }).deleted);
+			if (!items.length) return;
+			btn.disabled = true;
+			btn.textContent = zh ? '复制中…' : 'Copying…';
+			void clipboard.copyItems(items, { source: 'tab-menu' }).then((ok) => {
+				btn.textContent = ok
+					? (zh ? `✓ 已复制 ${items.length} 篇` : `✓ Copied ${items.length}`)
+					: (zh ? '复制失败' : 'Copy failed');
+			}).catch(() => {
+				btn.textContent = zh ? '复制失败' : 'Copy failed';
+			}).finally(() => {
+				doc.defaultView?.setTimeout?.(() => {
+					if (btn.isConnected) { btn.disabled = false; btn.textContent = defaultCopyLabel; }
 				}, 1800);
 			});
 		});

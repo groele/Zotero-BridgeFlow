@@ -3,71 +3,51 @@ import { tLocale } from '../../kernel/locale.ts';
 import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
 import type { DomainModule } from '../../kernel/types.ts';
 import type { UnifiedClipboardService } from '../../services/clipboard-service.ts';
+import type { ServiceContainer } from '../../services/service-container.ts';
 import { DailyFolderPopupController } from './calendar-popup.ts';
 import { ensureDailyFolderStyles } from './calendar-styles.ts';
 import {
 	addSelectedItemsToDailyCollection,
 	fileItemsToDailyCollection,
+	formatIsoDateKey,
 	gotoDailyCollection,
 	type DailyHierarchyMode,
 } from './collection-tree.ts';
-import { backfillDailyCollectionsByDateAdded, buildDailyReadingDigestMarkdown } from './daily-digest.ts';
+import {
+	backfillDailyCollectionsByDateAdded,
+	buildDailyReadingDigestMarkdown,
+	type DailyDigestReadingNotes,
+} from './daily-digest.ts';
+import { openDailyCollectionInMatrix, openDailyCollectionInWorkspace } from './daily-bridges.ts';
+import { createCalendarSvg, findDailyToolbar, resolveItemAddedDate } from './daily-helpers.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
-const SVG_NS = 'http://www.w3.org/2000/svg';
 const XUL_NS = 'http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul';
 export const DAILY_FOLDER_BUTTON_ID = 'zbf-daily-folder-btn';
 export const DAILY_FOLDER_MENUITEM_ID = 'zbf-daily-folder-itemmenu';
-
-function createCalendarSvg(doc: Document): Element {
-	const svg = doc.createElementNS(SVG_NS, 'svg');
-	svg.setAttribute('width', '20');
-	svg.setAttribute('height', '20');
-	svg.setAttribute('viewBox', '0 0 24 24');
-	svg.setAttribute('aria-hidden', 'true');
-	const shape = (fill: string, d: string) => {
-		const path = doc.createElementNS(SVG_NS, 'path');
-		path.setAttribute('fill', fill);
-		path.setAttribute('d', d);
-		svg.appendChild(path);
-	};
-	// BridgeFlow duotone style (#635BD9 indigo + #169A99 teal + #FABB56 amber + #fff)
-	shape('#635BD9', 'M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4H4V5z');
-	shape('#818CF8', 'M7 1.5h2v3H7z M15 1.5h2v3h-2z');
-	shape('#169A99', 'M4 9h16v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9z');
-	shape('#FABB56', 'M7 12h4.2v4.2H7z');
-	shape('#fff', 'M13.5 12h3.5v1.6h-3.5z M13.5 15.2h3.5v1.6h-3.5z M7 17.6h10v1.3H7z');
-	return svg;
-}
-
-function findToolbar(doc: Document): Element | null {
-	const selectors = [
-		'#zotero-items-toolbar',
-		'toolbar#zotero-items-toolbar',
-		'#zotero-toolbar',
-		'toolbar#zotero-toolbar',
-		'#main-toolbar',
-		'.zotero-items-toolbar',
-	];
-	for (const sel of selectors) {
-		const el = doc.querySelector(sel);
-		if (el) return el;
-	}
-	return null;
-}
 
 export class DailyFolderDomainModule implements DomainModule {
 	public readonly id = 'daily-folder' as const;
 	public readonly enabledPref = 'modules.dailyFolder.enable';
 	private readonly kernel: PluginKernel;
 	private readonly clipboard?: UnifiedClipboardService;
+	private readonly getReadingNotes: () => DailyDigestReadingNotes | undefined;
 	private readonly life = new DisposableStack();
 	private readonly windows = new Map<Window, { popup: DailyFolderPopupController; button: Element | null; menuItem: Element | null; keyCleanup?: () => void }>();
 	private active = false;
 
-	constructor(kernel: PluginKernel, clipboard?: UnifiedClipboardService) {
+	constructor(
+		kernel: PluginKernel,
+		clipboardOrServices?: UnifiedClipboardService | Pick<ServiceContainer, 'clipboard' | 'getFallbackReadingDataSource'>,
+	) {
 		this.kernel = kernel;
-		this.clipboard = clipboard;
+		if (clipboardOrServices && 'clipboard' in clipboardOrServices) {
+			this.clipboard = clipboardOrServices.clipboard;
+			this.getReadingNotes = () => clipboardOrServices.getFallbackReadingDataSource();
+		} else {
+			this.clipboard = clipboardOrServices;
+			this.getReadingNotes = () => undefined;
+		}
 	}
 
 	isActive(): boolean {
@@ -151,11 +131,31 @@ export class DailyFolderDomainModule implements DomainModule {
 						badge: tLocale('日报', 'Digest', doc),
 						keywords: 'digest summary markdown today daily folder 日报 摘要',
 						action: () => {
-							void buildDailyReadingDigestMarkdown(win, new Date(), this.getConfig()).then((res) => {
+							void buildDailyReadingDigestMarkdown(win, new Date(), this.getConfig(), this.getReadingNotes()).then((res) => {
 								if (this.clipboard) this.clipboard.writePayload('', res.markdown, true);
 							});
 						},
 					},
+					...(this.kernel.ports.get('workspace') ? [{
+						id: 'cmd:open-today-in-workspace',
+						title: tLocale('> 在工作区打开今日文件夹文献', "> Open Today's Folder in Workspace", doc),
+						subtitle: tLocale('在工作区中打开今日每日文件夹的文献并自动成组', "Open today's daily folder items in Workspace and group them", doc),
+						badge: tLocale('工作区', 'Workspace', doc),
+						keywords: 'workspace open today daily folder group 工作区 今日 文件夹 分组',
+						action: () => {
+							void openDailyCollectionInWorkspace(this.kernel, win, new Date(), this.getConfig());
+						},
+					}] : []),
+					...(this.kernel.ports.get('visual-notes') ? [{
+						id: 'cmd:open-today-in-matrix',
+						title: tLocale('> 生成今日文献批注对比矩阵', "> Compare Today's Folder in Matrix", doc),
+						subtitle: tLocale('汇总今日每日文件夹文献的颜色批注生成对比矩阵', "Synthesize color annotations for today's daily folder items", doc),
+						badge: tLocale('矩阵', 'Matrix', doc),
+						keywords: 'matrix compare annotations today daily folder 矩阵 批注 对比 今日',
+						action: () => {
+							void openDailyCollectionInMatrix(this.kernel, win, new Date(), this.getConfig());
+						},
+					}] : []),
 				],
 			}),
 		);
@@ -175,19 +175,35 @@ export class DailyFolderDomainModule implements DomainModule {
 		this.life.add(
 			this.kernel.notifier.subscribe(['item'], (payload) => {
 				if (payload.event !== 'add' || !this.kernel.prefs.get('dailyFolder.autoFileNewItems')) return;
-				const targetWin = [...this.windows.keys()][0];
+				const activeWin = (globalThis as any).Zotero?.getActiveZoteroPane?.()?.window as Window | undefined;
+				const targetWin = (activeWin && this.windows.has(activeWin) ? activeWin : undefined) || [...this.windows.keys()][0];
 				const z = (targetWin as any)?.Zotero;
 				if (!targetWin || !z?.Items?.get) return;
 				const items = payload.ids.map((id) => z.Items.get(id)).filter(Boolean);
 				if (!items.length) return;
-				void fileItemsToDailyCollection(targetWin, items, new Date(), this.getConfig());
+				const cfg = this.getConfig();
+				const now = new Date();
+				const grouped = new Map<string, { date: Date; list: any[] }>();
+				for (const item of items) {
+					const dt = resolveItemAddedDate(item, now);
+					const key = formatIsoDateKey(dt);
+					const bucket = grouped.get(key);
+					if (bucket) bucket.list.push(item);
+					else grouped.set(key, { date: dt, list: [item] });
+				}
+				void Promise.all([...grouped.values()].map((b) => fileItemsToDailyCollection(targetWin, b.list, b.date, cfg)))
+					.then(() => {
+						for (const entry of this.windows.values()) {
+							if (entry.popup.isOpen()) entry.popup.refresh(true);
+						}
+					});
 			}),
 		);
 	}
 
 	onMainWindowLoad(win: Window): void {
 		if (!this.active || this.windows.has(win)) return;
-		const popup = new DailyFolderPopupController(win, () => this.getConfig(), this.kernel, this.clipboard);
+		const popup = new DailyFolderPopupController(win, () => this.getConfig(), this.kernel, this.clipboard, this.getReadingNotes);
 		const onKey = (ev: KeyboardEvent) => {
 			if (!this.active || !this.kernel.prefs.get('dailyFolder.enableShortcut')) return;
 			if (ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && ev.key.toLowerCase() === 'd') {
@@ -235,7 +251,7 @@ export class DailyFolderDomainModule implements DomainModule {
 			entry.button = existing;
 			return;
 		}
-		const toolbar = findToolbar(doc);
+		const toolbar = findDailyToolbar(doc);
 		if (!toolbar) {
 			if (attempt < 6) {
 				win.setTimeout?.(() => {

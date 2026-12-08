@@ -119,6 +119,7 @@ export class WordIntegrationPoller {
 			documentPath: string;
 			citations: Array<{ itemID: number; ordinal: number; shortText: string; occurrences?: number }>;
 			orphans?: readonly OrphanCitationInfo[];
+			delayCitationUpdates?: boolean;
 		}> = [];
 
 		for (const [rawID, session] of entries) {
@@ -150,11 +151,13 @@ export class WordIntegrationPoller {
 					sessionID, documentPath: prevTracked.documentPath,
 					citations: [...prevTracked.itemCitations].map(([itemID, info]) => ({ itemID, ...info })),
 					orphans: prevTracked.orphans,
+					delayCitationUpdates: prevTracked.delayCitationUpdates,
 				});
 				continue;
 			}
 			const docPath = this.resolveSessionDocumentPath(sessionID, session, entries.length);
-			rawSessions.push({ sessionID, documentPath: docPath, citations: parsed, orphans });
+			const delayCitationUpdates = Boolean(session?.data?.prefs?.delayCitationUpdates);
+			rawSessions.push({ sessionID, documentPath: docPath, citations: parsed, orphans, delayCitationUpdates });
 		}
 
 		if (!sessionsMap) {
@@ -163,6 +166,7 @@ export class WordIntegrationPoller {
 					sessionID: tracked.sessionID, documentPath: tracked.documentPath,
 					citations: [...tracked.itemCitations].map(([itemID, info]) => ({ itemID, ...info })),
 					orphans: tracked.orphans,
+					delayCitationUpdates: tracked.delayCitationUpdates,
 				});
 			}
 		} else {

@@ -268,11 +268,19 @@ export async function focusOrOpenTrackedItem(
 		onSelectTab(match.tabID);
 		return 'focused';
 	}
+	const virtualMatch = tracked.find(
+		(t) => t.virtual && (
+			req.attachmentID
+				? t.itemID === req.attachmentID
+				: (t.parentItemID === req.itemID || t.itemID === req.itemID)
+		),
+	);
+	const inheritedGroupId = virtualMatch?.groupId || (req.assignToActiveGroup ? activeGroupId(win, tracked) : undefined);
 	try {
 		if (!req.attachmentID) {
 			const openedParent = await openItemAttachmentOrNote(
 				win, store, req.itemID,
-				req.assignToActiveGroup ? activeGroupId(win, tracked) : undefined,
+				inheritedGroupId,
 				false,
 			);
 			if (openedParent) return 'opened';
@@ -288,9 +296,8 @@ export async function focusOrOpenTrackedItem(
 			await reader.open(targetAttachmentID);
 			store.removeVirtualMember(`item:${targetAttachmentID}`);
 			store.removeVirtualMember(`item:${req.itemID}`);
-			if (req.assignToActiveGroup) {
-				const gid = activeGroupId(win, tracked);
-				if (gid) store.assignToGroup(`item:${targetAttachmentID}`, gid);
+			if (inheritedGroupId) {
+				store.assignToGroup(`item:${targetAttachmentID}`, inheritedGroupId);
 			}
 			return 'opened';
 		}

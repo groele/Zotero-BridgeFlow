@@ -57,6 +57,7 @@ export interface InspectorPort {
 		query: string,
 		options?: { libraryID?: number; signal?: AbortSignal },
 	): Promise<{ readonly candidates: readonly InspectorLookupCandidate[] }>;
+	openLookup?(query: string, win?: Window): boolean;
 }
 
 export interface DomainPortMap {

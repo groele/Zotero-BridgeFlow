@@ -248,6 +248,36 @@ collapsible-section:has(> .zotero-viewflow-lookup-body) {
 	font-size: 12px;
 }
 .viewflow-lookup-status:empty { display: none; }
+.viewflow-lookup-guide {
+	padding: 8px 10px;
+	border-radius: 7px;
+	border: 1px dashed var(--material-border, light-dark(#cbd5e1, #475569));
+	background: light-dark(rgba(248, 250, 252, 0.72), rgba(30, 41, 59, 0.45));
+	display: grid;
+	gap: 6px;
+}
+.viewflow-lookup-guide-title {
+	color: var(--fill-primary, light-dark(#1e293b, #e2e8f0));
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 1.45;
+}
+.viewflow-lookup-guide-list {
+	margin: 0 !important;
+	padding-left: 14px !important;
+	list-style: disc !important;
+	display: grid !important;
+	gap: 3px !important;
+	font-size: 11.5px;
+	line-height: 1.45;
+	color: var(--fill-secondary, light-dark(#475569, #94a3b8));
+}
+.viewflow-lookup-guide-hint {
+	margin: 4px 0 6px;
+	font-size: 11.5px;
+	line-height: 1.45;
+	color: var(--fill-secondary, light-dark(#64748b, #94a3b8));
+}
 .viewflow-lookup-card {
 	padding: 6px 0 0;
 	margin-top: 2px;

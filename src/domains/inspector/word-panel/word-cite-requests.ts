@@ -121,6 +121,10 @@ export function handleWordCiteReceiptAction(
 		requestWordCiteRefresh(host, act.sessionID, st, win);
 		return;
 	}
+	if (act.kind === 'open-recovered' && act.itemIDs?.length) {
+		openWordCiteItemInWorkspace(host.kernel, act.itemIDs[0], win);
+		return;
+	}
 	if (act.kind === 'locate-recovered' && act.itemIDs?.length) {
 		if (act.sessionID && host.kernel.prefs.get('wordCite.collections.enable')) {
 			selectWordCiteCollection(host.kernel, act.sessionID, win);
@@ -132,6 +136,22 @@ export function handleWordCiteReceiptAction(
 			void locateItemInZoteroLibrary(act.itemIDs[0], { win: win ?? null, switchCollection: true });
 		}
 	}
+}
+
+export function openWordCiteItemInWorkspace(kernel: PluginKernel, itemID: number, win?: Window): void {
+	if (!(itemID > 0)) return;
+	const wsPort = kernel.ports.get('workspace');
+	if (wsPort) {
+		void wsPort.focusOrOpenItem({ itemID, preferExistingTab: true }, win);
+		return;
+	}
+	void locateItemInZoteroLibrary(itemID, { win: win ?? null, switchCollection: true });
+}
+
+export function openWordCiteLookup(kernel: PluginKernel, query: string, win?: Window): void {
+	const q = String(query || '').trim();
+	if (!q) return;
+	kernel.ports.get('inspector')?.openLookup?.(q, win);
 }
 
 export function handleWordCiteLocateReminder(

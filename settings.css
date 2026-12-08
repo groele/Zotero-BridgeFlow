@@ -42,7 +42,7 @@
 }
 #zotero-prefpane-zotero-bridgeflow .zbf-header h1 { margin: 0; font-size: 18px; font-weight: 600; }
 #zotero-prefpane-zotero-bridgeflow .zbf-version-badge {
-  padding: 1px 7px; border-radius: 999px; font-size: 12px; color: var(--zbf-p-muted);
+  padding: 1px 8px; border-radius: 999px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--zbf-p-muted);
   border: 1px solid var(--zbf-p-border); background: color-mix(in srgb, currentColor 4%, transparent);
 }
 #zotero-prefpane-zotero-bridgeflow .zbf-status-pill {
@@ -99,12 +99,13 @@
   border: 1px solid transparent;
   background: color-mix(in srgb, var(--zbf-p-accent) 13%, transparent);
   color: var(--zbf-p-accent); cursor: pointer;
-  transition: background-color 0.14s ease, border-color 0.14s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
 }
 #zotero-prefpane-zotero-bridgeflow .zbf-step:hover {
   background: color-mix(in srgb, var(--zbf-p-accent) 20%, transparent);
   border-color: color-mix(in srgb, var(--zbf-p-accent) 36%, transparent);
 }
+#zotero-prefpane-zotero-bridgeflow .zbf-step:active { transform: scale(0.97); }
 
 /* 40px Golden Baseline Cards (16px horizontal padding + 24px subordinate indent = 40px) */
 #zotero-prefpane-zotero-bridgeflow .zbf-card {
@@ -166,14 +167,21 @@
 
 #zotero-prefpane-zotero-bridgeflow .zbf-num-input {
   box-sizing: border-box; width: 96px; min-height: 30px; padding: 4px 8px;
-  border-radius: 5px; border: 1px solid var(--zbf-p-border);
+  border-radius: 6px; border: 1px solid var(--zbf-p-border);
   background: Field; color: var(--zbf-p-text); text-align: end;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
 }
 #zotero-prefpane-zotero-bridgeflow .zbf-field-card > .zbf-num-input { width: 100%; }
 #zotero-prefpane-zotero-bridgeflow .zbf-text-input {
   box-sizing: border-box; min-width: 160px; flex: 1 1 auto; min-height: 30px; padding: 4px 8px;
-  border-radius: 5px; border: 1px solid var(--zbf-p-border);
+  border-radius: 6px; border: 1px solid var(--zbf-p-border);
   background: Field; color: var(--zbf-p-text);
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+#zotero-prefpane-zotero-bridgeflow :is(.zbf-num-input, .zbf-text-input):focus-visible {
+  outline: none;
+  border-color: var(--zbf-p-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--zbf-p-accent) 18%, transparent);
 }
 #zotero-prefpane-zotero-bridgeflow .zbf-path-block { display: flex; flex-direction: column; gap: 6px; }
 #zotero-prefpane-zotero-bridgeflow .zbf-path-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -224,8 +232,12 @@
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   padding-top: 8px; border-top: 1px solid var(--zbf-p-divider);
 }
+#zotero-prefpane-zotero-bridgeflow .zbf-btn-danger {
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
 #zotero-prefpane-zotero-bridgeflow .zbf-btn-danger:hover {
   border-color: light-dark(rgba(220, 38, 38, 0.45), rgba(248, 113, 113, 0.55));
+  background: light-dark(rgba(220, 38, 38, 0.06), rgba(248, 113, 113, 0.12));
   color: light-dark(#b91c1c, #fca5a5);
 }
 @media (max-width: 560px) {

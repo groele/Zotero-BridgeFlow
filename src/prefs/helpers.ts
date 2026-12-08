@@ -3,6 +3,7 @@ import type { UnifiedPrefService } from '../kernel/pref-service.ts';
 import { initAnnotationColorEditor, syncAnnotationColorInputs } from './color-editor.ts';
 import { bindBriefNoteMaintenanceTools } from './brief-note-tools.ts';
 import {
+	setRawStatusFeedback,
 	setStatusFeedback,
 	setSubtreeDisabled,
 	syncMenulistLabels,
@@ -351,8 +352,7 @@ export function bindPreferenceActions(
 				`✓ Backfilled ${days}d: scanned ${res?.scanned ?? 0}, filed ${res?.filed ?? 0}`,
 				doc,
 			);
-			const statusEl = doc.getElementById('zbf-prefs-status');
-			if (statusEl) statusEl.textContent = msg;
+			setRawStatusFeedback(doc, msg);
 		});
 	}
 }

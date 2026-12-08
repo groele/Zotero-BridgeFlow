@@ -33,6 +33,7 @@ export interface CitationSessionSummary {
 	readonly totalCitedCount: number;
 	readonly byItemID: ReadonlyMap<number, CitationBadgeInfo>;
 	readonly orphans?: readonly OrphanCitationInfo[];
+	readonly delayCitationUpdates?: boolean;
 }
 
 export interface CitationSnapshotPayload {
@@ -43,6 +44,8 @@ export interface CitationSnapshotPayload {
 	readonly totalCitedCount: number;
 	readonly sessions?: readonly CitationSessionSummary[];
 	readonly orphans?: readonly OrphanCitationInfo[];
+	readonly delayCitationUpdates?: boolean;
+	readonly isSyncing?: boolean;
 }
 
 export interface WorkspaceGroupSummary {

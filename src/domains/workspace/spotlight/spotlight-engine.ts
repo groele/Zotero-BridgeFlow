@@ -157,9 +157,12 @@ export class WorkspaceSpotlightEngine {
 			}
 		}
 		if (needle.length >= 2 && !needle.startsWith('@')) {
+			const seenProviderHits = new Set(results.map((r) => r.id));
 			for (const provider of this.providers) {
 				try {
 					for (const hit of provider.query(needle, win)) {
+						if (seenProviderHits.has(hit.id)) continue;
+						seenProviderHits.add(hit.id);
 						results.push(hit);
 						if (results.length === limit) return results;
 					}

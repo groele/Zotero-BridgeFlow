@@ -6,7 +6,7 @@ export interface ReceiptChip {
 }
 
 export interface ReceiptAction {
-	readonly kind: 'locate-recovered' | 'refresh-word' | 'undo-ignore-reminder';
+	readonly kind: 'locate-recovered' | 'open-recovered' | 'refresh-word' | 'undo-ignore-reminder';
 	readonly label: string;
 	readonly title: string;
 	readonly itemIDs?: readonly number[];
@@ -30,6 +30,7 @@ export interface OrphanRowViewModel {
 	readonly title: string;
 	readonly tooltip: string;
 	readonly authorYear: string;
+	readonly lookupQuery: string;
 	readonly tagText: string;
 	readonly tagVariant: 'trash' | 'rebuild' | 'unrec';
 	readonly recoverable: boolean;
@@ -46,6 +47,8 @@ export interface OrphanCardViewModel {
 	readonly summaryChips: ReadonlyArray<{ text: string; variant: 'trash' | 'rebuild' | 'unrec' }>;
 	readonly showToggle: boolean;
 	readonly toggleLabel: string;
+	readonly lookupLabel: string;
+	readonly lookupTitle: string;
 	readonly rows: readonly OrphanRowViewModel[];
 	readonly footHint: string;
 	readonly buttonLabel: string;
@@ -135,6 +138,13 @@ export function formatRecoverReceipt(res: WordRecoverOrphansResultPayload, zh: b
 			itemIDs: recoveredItemIDs,
 			sessionID,
 		});
+		actions.push({
+			kind: 'open-recovered',
+			label: zh ? '打开阅读 ↗' : 'Open PDF ↗',
+			title: zh ? '在 Workspace 阅读器中打开找回的文献' : 'Open recovered item in Workspace reader',
+			itemIDs: recoveredItemIDs,
+			sessionID,
+		});
 	}
 
 	const headline = zh ? `✓ 已成功找回 ${totalRecovered} 篇缺失引文` : `✓ Recovered ${totalRecovered} missing citation(s)`;
@@ -158,8 +168,8 @@ export function buildOrphanBannerModel(
 	if (!orphans?.length) {
 		return {
 			visible: false, accordionOpen: false, countBadge: '0', title: '', shortTitle: '', listText: '',
-			summaryChips: [], showToggle: false, toggleLabel: '', rows: [], footHint: '',
-			buttonLabel: '', buttonTooltip: '', buttonDisabled: true,
+			summaryChips: [], showToggle: false, toggleLabel: '', lookupLabel: '', lookupTitle: '',
+			rows: [], footHint: '', buttonLabel: '', buttonTooltip: '', buttonDisabled: true,
 		};
 	}
 	const unchecked = options?.uncheckedKeys;
@@ -184,6 +194,7 @@ export function buildOrphanBannerModel(
 				? (zh ? 'Word备份·可重建' : 'Word Backup')
 				: (zh ? '无内嵌备份' : 'No Backup');
 		const doi = String(o.itemData?.DOI || '').trim();
+		const lookupQuery = doi || [o.title, o.authorYear].filter(Boolean).join(' ').trim() || String(o.shortText || '').trim();
 		const tooltipParts = [`[${o.ordinal}] ${o.title}`, o.authorYear || '', doi ? `DOI: ${doi}` : '', tagText].filter(Boolean);
 		return {
 			key: o.key,
@@ -191,6 +202,7 @@ export function buildOrphanBannerModel(
 			title: o.title,
 			tooltip: tooltipParts.join('\n'),
 			authorYear: o.authorYear || '',
+			lookupQuery,
 			tagText,
 			tagVariant,
 			recoverable,
@@ -249,6 +261,8 @@ export function buildOrphanBannerModel(
 		summaryChips,
 		showToggle,
 		toggleLabel,
+		lookupLabel: zh ? '在反查面板查找' : 'Lookup',
+		lookupTitle: zh ? '在右侧反查面板中查找该引文' : 'Find this citation in the Lookup panel',
 		rows,
 		footHint: zh ? '写回前可核对' : 'Verify before relink',
 		buttonLabel,

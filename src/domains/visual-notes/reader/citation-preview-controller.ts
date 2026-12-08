@@ -1,4 +1,3 @@
-import { tLocale } from '../../../kernel/locale.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import type { Disposable } from '../../../kernel/types.ts';
 import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
@@ -13,7 +12,7 @@ import {
 import { getReaderPdfSurface, type ReaderPdfSurface } from '../../../services/host/reader-margin-adapter.ts';
 import { openLibraryItem } from '../../../services/open-library-item.ts';
 import { makeAbortController } from '../../../services/pdf-cover-queue.ts';
-import { CitationPreviewCard } from './citation-preview-card.ts';
+import { attachSelectionPopupCiteButton, CitationPreviewCard } from './citation-preview-card.ts';
 import {
 	extractReferenceEntryAtDestination,
 	extractReferenceQueryFromLink,
@@ -21,8 +20,6 @@ import {
 	type PdfDocLike,
 } from './citation-preview-extract.ts';
 
-const HTML_NS = 'http://www.w3.org/1999/xhtml';
-const POPUP_PREVIEW_BTN_CLASS = 'zbf-popup-cite-preview-btn';
 const LINK_SELECTOR = 'section.linkAnnotation a, a.internalLink, a[href*="doi.org"], a[href*="arxiv.org"]';
 
 interface PdfViewerWindow extends Window {
@@ -71,6 +68,20 @@ export class ReaderCitationPreviewController {
 		this.notifierSub = null;
 		this.unregisterToolbar?.();
 		this.unregisterToolbar = null;
+		this.clearAttachedReaders();
+	}
+
+	sync(): void {
+		if (!this.active) return;
+		if (!this.isEnabled()) {
+			this.clearAttachedReaders();
+			return;
+		}
+		this.pruneClosed();
+		this.scanOpenReaders();
+	}
+
+	private clearAttachedReaders(): void {
 		this.pendingReaders.clear();
 		for (const timer of this.retryTimers.values()) clearTimeout(timer);
 		this.retryTimers.clear();
@@ -78,18 +89,8 @@ export class ReaderCitationPreviewController {
 		this.attached.clear();
 	}
 
-	sync(): void {
-		if (!this.active) return;
-		if (!this.isEnabled()) {
-			this.pendingReaders.clear();
-			for (const timer of this.retryTimers.values()) clearTimeout(timer);
-			this.retryTimers.clear();
-			for (const dispose of [...this.attached.values()]) dispose();
-			this.attached.clear();
-			return;
-		}
-		this.pruneClosed();
-		this.scanOpenReaders();
+	private getMainWin(): Window | undefined {
+		return (globalThis as { Zotero?: { getMainWindow?: () => Window } }).Zotero?.getMainWindow?.();
 	}
 
 	attachReader(reader: object, attempt = 0): void {
@@ -123,12 +124,12 @@ export class ReaderCitationPreviewController {
 				if (wsPort) {
 					void wsPort.focusOrOpenItem({ itemID });
 				} else {
-					const mainWin = (globalThis as { Zotero?: { getMainWindow?: () => Window } }).Zotero?.getMainWindow?.();
+					const mainWin = this.getMainWin();
 					if (mainWin) void openLibraryItem(itemID, mainWin);
 				}
 			},
 			onLocateLibrary: (itemID) => {
-				const mainWin = (globalThis as { Zotero?: { getMainWindow?: () => Window } }).Zotero?.getMainWindow?.();
+				const mainWin = this.getMainWin();
 				if (mainWin) void openLibraryItem(itemID, mainWin, this.kernel.ports.get('workspace'));
 			},
 			onCopyCitation: (item) => {
@@ -136,6 +137,9 @@ export class ReaderCitationPreviewController {
 			},
 			onCopyText: (text) => {
 				this.clipboard?.writePayload('', text, true);
+			},
+			onOpenLookup: (query) => {
+				this.kernel.ports.get('inspector')?.openLookup?.(query, this.getMainWin() ?? surface.primaryWin);
 			},
 		});
 
@@ -266,49 +270,20 @@ export class ReaderCitationPreviewController {
 		surface: ReaderPdfSurface,
 		onTrigger: (rect: Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>, selectedText: string) => void,
 	): () => void {
-		if (!chromeDoc) return () => {};
 		const ownerWin = resolveReaderOwnerWindow(reader) as (Window & { MutationObserver?: typeof MutationObserver }) | null;
-		const Obs = ownerWin?.MutationObserver
-			|| (globalThis as { MutationObserver?: typeof MutationObserver }).MutationObserver;
-		const root = chromeDoc.body || chromeDoc.documentElement;
-		if (!Obs || !root) return () => {};
-
-		const decorate = () => {
-			const popup = chromeDoc.querySelector?.('.selection-popup');
-			if (!popup || popup.querySelector?.(`.${POPUP_PREVIEW_BTN_CLASS}`)) return;
-			const row = popup.querySelector?.('.buttons') || popup;
-			const btn = chromeDoc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
-			btn.type = 'button';
-			btn.className = `button ${POPUP_PREVIEW_BTN_CLASS}`;
-			btn.title = tLocale('预览引文并匹配本地文献库', 'Preview citation & match local library', chromeDoc);
-			btn.textContent = tLocale('引文', 'Cite', chromeDoc);
-			btn.style.cssText = 'font-size:11.5px;font-weight:600;padding:2px 7px;border-radius:5px;margin-inline-start:2px;cursor:pointer;';
-			btn.addEventListener('click', (ev) => {
-				ev.preventDefault();
-				ev.stopPropagation();
+		return attachSelectionPopupCiteButton(
+			chromeDoc,
+			ownerWin,
+			(btn) => {
 				const sel = surface.primaryWin.getSelection?.()?.toString().replace(/\s+/g, ' ').trim() || '';
-				if (!sel) return;
+				if (!sel) return null;
 				const range = surface.primaryWin.getSelection?.()?.rangeCount
 					? surface.primaryWin.getSelection()?.getRangeAt(0)
 					: null;
-				const rect = range?.getBoundingClientRect?.() || btn.getBoundingClientRect();
-				onTrigger(rect, sel);
-			});
-			row.appendChild(btn);
-		};
-
-		decorate();
-		let obs: MutationObserver | null = null;
-		try {
-			obs = new Obs(() => { decorate(); });
-			obs.observe(root, { childList: true, subtree: true });
-		} catch {
-			obs = null;
-		}
-		return () => {
-			obs?.disconnect();
-			chromeDoc.querySelectorAll?.(`.${POPUP_PREVIEW_BTN_CLASS}`).forEach((el) => el.remove());
-		};
+				return { rect: range?.getBoundingClientRect?.() || btn.getBoundingClientRect(), text: sel };
+			},
+			onTrigger,
+		);
 	}
 
 	private registerToolbarHook(): void {

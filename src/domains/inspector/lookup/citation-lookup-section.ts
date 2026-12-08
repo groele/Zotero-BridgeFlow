@@ -2,17 +2,16 @@ import { tLocale } from '../../../kernel/locale.ts';
 import type { WordInsertResultPayload } from '../../../kernel/types.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import type { Disposable } from '../../../kernel/types.ts';
-import { getHostTabs, resolveActivePaneLibraryID } from '../../../services/host/index.ts';
-import { locateItemInZoteroLibrary, resolvePdfAttachments } from '../../../services/item-resolution.ts';
+import { resolveActivePaneLibraryID } from '../../../services/host/index.ts';
+import { locateItemInZoteroLibrary } from '../../../services/item-resolution.ts';
 import { normalizePanePosition } from '../../../services/pane-positioner.ts';
 import type { ServiceContainer } from '../../../services/service-container.ts';
 import type { CitationLookupEngine, LookupCandidate } from './citation-lookup-engine.ts';
 import {
 	readSystemClipboardText, renderLookupCandidatesList, renderLookupItemCard,
 } from './citation-lookup-ui.ts';
-import {
-	appendNotFoundIdentifierActions, executeBatchLookup, splitBatchLookupLines,
-} from './citation-batch-lookup.ts';
+import { executeBatchLookup, splitBatchLookupLines } from './citation-batch-lookup.ts';
+import { openLookupItemPdf, renderLookupEmptyGuide, renderLookupNotFoundGuide } from './citation-lookup-empty.ts';
 import { clearLookupResult, ensureViewFlowStyles, setLookupL10n } from '../csl-preview/inspector-styles.ts';
 
 function resolveActiveLibraryID(pane: any): number | undefined {
@@ -200,7 +199,7 @@ export class CitationLookupSectionController {
 			lookupController = controller;
 			const batchLines = splitBatchLookupLines(textToSearch);
 			const isActive = () => current === request && libraryID === resolveActiveLibraryID(pane) && body.isConnected && (batchLines.length > 0 || input.value.trim() === textToSearch.trim());
-			if (!textToSearch.trim()) { clearLookupResult(statusDiv); return; }
+			if (!textToSearch.trim()) { showEmptyGuide(); return; }
 			if (batchLines.length >= 2) {
 				const wordPort = this.kernel.prefs.get('modules.wordCite.enable') ? this.kernel.ports.get('word-cite') : undefined;
 				await executeBatchLookup({
@@ -238,7 +237,11 @@ export class CitationLookupSectionController {
 				if (!isActive()) return;
 
 				if (!outcome.historyMatched && !outcome.parsed && !outcome.candidates.length) {
-					setLookupL10n(statusDiv, 'zbf-lookup-status-unrecognized', '无法识别引文结构，请提供包含期刊、年份、卷号与页码（或 DOI/arXiv）的引文。');
+					renderLookupNotFoundGuide({
+						doc, statusDiv, parsed: null, recognized: false, clipboard: this.services.clipboard,
+						onClear: () => { resetInput(); input.focus(); },
+						onPasteAndSearch: () => clipBtn.click(),
+					});
 					return;
 				}
 				if (outcome.candidates.length === 1) {
@@ -262,15 +265,11 @@ export class CitationLookupSectionController {
 					renderLookupCandidatesList(doc, statusDiv, outcome.candidates, cb);
 					return;
 				}
-				const journalLabel = outcome.parsed?.journalText || outcome.parsed?.doi || outcome.parsed?.arxiv || '-';
-				const yearLabel = String(outcome.parsed?.year || '-');
-				setLookupL10n(
-					statusDiv,
-					'zbf-lookup-status-not-found',
-					`未在当前文库中找到匹配项 (解析: ${journalLabel}, ${yearLabel})`,
-					{ journal: journalLabel, year: yearLabel },
-				);
-				appendNotFoundIdentifierActions({ doc, statusDiv, parsed: outcome.parsed, clipboard: this.services.clipboard });
+				renderLookupNotFoundGuide({
+					doc, statusDiv, parsed: outcome.parsed, recognized: true, clipboard: this.services.clipboard,
+					onClear: () => { resetInput(); input.focus(); },
+					onPasteAndSearch: () => clipBtn.click(),
+				});
 			} catch (error) {
 				this.kernel.logger.error('inspector:lookup', error);
 				if (isActive()) setLookupL10n(statusDiv, 'zbf-lookup-status-error', '查询失败，请重试或重新粘贴引文。');
@@ -278,17 +277,33 @@ export class CitationLookupSectionController {
 		};
 
 		const syncClear = () => { clearBtn.hidden = !input.value; };
+		const showEmptyGuide = () => {
+			renderLookupEmptyGuide(doc, statusDiv, {
+				onPasteAndSearch: () => clipBtn.click(),
+				onTrySample: (sample) => {
+					input.value = sample;
+					syncClear();
+					void executeLookup(sample);
+				},
+				onClear: () => { resetInput(); input.focus(); },
+			});
+		};
 		const resetInput = () => {
 			cancelPaste(); request++; lookupController?.abort();
-			input.value = ''; syncClear(); clearLookupResult(statusDiv);
+			input.value = ''; syncClear(); showEmptyGuide();
 		};
+		showEmptyGuide();
 		clearBtn.onclick = () => { resetInput(); input.focus(); };
 		input.oninput = () => {
 			request++;
 			lookupController?.abort();
 			syncClear();
-			clearLookupResult(statusDiv);
-			if (!input.value.trim()) cancelPaste();
+			if (!input.value.trim()) {
+				cancelPaste();
+				showEmptyGuide();
+			} else {
+				clearLookupResult(statusDiv);
+			}
 		};
 		searchBtn.onclick = () => { void executeLookup(input.value); };
 		input.onpaste = (ev: ClipboardEvent) => {
@@ -325,33 +340,7 @@ export class CitationLookupSectionController {
 		};
 	}
 
-	private async openItemPdf(itemOrId: any, win?: Window | null): Promise<'opened' | 'missing' | 'failed'> {
-		try {
-			const zotero = (globalThis as any).Zotero;
-			const item = typeof itemOrId === 'number' ? await zotero?.Items?.getAsync?.(itemOrId) : itemOrId;
-			const [first] = await resolvePdfAttachments(item);
-			if (!first) return 'missing';
-			if (this.kernel.prefs.get('fusion.lookupJumpExistingTab')) {
-				const port = this.kernel.ports.get('workspace');
-				if (port) {
-					try {
-						const result = await port.focusOrOpenItem({ itemID: item.id, attachmentID: first.id,
-							preferExistingTab: true, assignToActiveGroup: true }, win ?? undefined);
-						if (result === 'opened' || result === 'focused') return 'opened';
-					} catch { /* A reader may already have been created before grouping failed. */ }
-				}
-				for (const owner of new Set([win, ...(zotero?.getMainWindows?.() || [])])) {
-					const tab = getHostTabs(owner).find(t => t.type === 'reader' && t.data?.itemID === first.id);
-					if (tab && typeof owner?.Zotero_Tabs?.select === 'function') {
-						owner.Zotero_Tabs.select(tab.id);
-						owner.focus?.();
-						return 'opened';
-					}
-				}
-			}
-			if (!zotero?.Reader?.open) return 'failed';
-			await zotero.Reader.open(first.id);
-			return 'opened';
-		} catch { return 'failed'; }
+	private openItemPdf(itemOrId: any, win?: Window | null): Promise<'opened' | 'missing' | 'failed'> {
+		return openLookupItemPdf(this.kernel, itemOrId, win);
 	}
 }

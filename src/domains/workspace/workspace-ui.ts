@@ -37,12 +37,20 @@ export class WorkspaceWindowUI {
 	private readonly boundReaderDocs = new WeakSet<Document>();
 	private readonly boundReaderTabIDs = new Set<string>();
 	private lastActivitySentAt = 0;
+	private lastBlurSentAt = 0;
 
 	private readonly onInputActivity = () => {
 		const now = Date.now();
 		if (now - this.lastActivitySentAt < 1500) return;
 		this.lastActivitySentAt = now;
 		this.onActivity?.();
+	};
+
+	private readonly onBlur = () => {
+		const now = Date.now();
+		if (now - this.lastBlurSentAt < 1500) return;
+		this.lastBlurSentAt = now;
+		this.onWindowBlur?.();
 	};
 
 	private readonly onKeydown = (ev: Event) => {
@@ -100,7 +108,7 @@ export class WorkspaceWindowUI {
 		this.doc.addEventListener('wheel', this.onInputActivity, { capture: true, passive: true, signal: this.lifetime.signal });
 		this.win.addEventListener('resize', this.onResize, { signal: this.lifetime.signal });
 		this.win.addEventListener('focus', this.onInputActivity, { signal: this.lifetime.signal });
-		this.win.addEventListener('blur', () => this.onWindowBlur?.(), { signal: this.lifetime.signal });
+		this.win.addEventListener('blur', this.onBlur, { signal: this.lifetime.signal });
 		this.render();
 	}
 

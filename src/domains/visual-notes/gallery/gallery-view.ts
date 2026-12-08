@@ -1,6 +1,7 @@
 import { captureGalleryScroll } from './gallery-scroll.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import { isChineseLocale } from '../../../kernel/locale.ts';
+import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
 import { normalizeRatingStorage } from '../../../services/item-status-rating.ts';
 import type { TabReadingProgress } from '../../../services/reading-stats.ts';
 import { readItemRemarkWithFallback, type VisualNotesDataSource } from '../data-source.ts';
@@ -32,16 +33,18 @@ interface WindowGalleryState {
 export class GalleryBoardController {
 	private readonly states = new Map<Window, WindowGalleryState>();
 	private readonly kernel: PluginKernel;
+	private readonly clipboard?: Pick<UnifiedClipboardService, 'copyItems'>;
 	private dataSource?: VisualNotesDataSource;
 	private readonly getReadProgress: (item: any) => TabReadingProgress | undefined;
 	private readonly onOpenHub: (win: Window) => void;
 	private readonly onMutated: (itemIDs?: readonly number[]) => void;
 
 	constructor(options: {
-		kernel: PluginKernel; getReadProgress: (item: any) => TabReadingProgress | undefined;
+		kernel: PluginKernel; clipboard?: Pick<UnifiedClipboardService, 'copyItems'>;
+		getReadProgress: (item: any) => TabReadingProgress | undefined;
 		onOpenHub: (win: Window) => void; onMutated: (itemIDs?: readonly number[]) => void;
 	}) {
-		this.kernel = options.kernel; this.getReadProgress = options.getReadProgress;
+		this.kernel = options.kernel; this.clipboard = options.clipboard; this.getReadProgress = options.getReadProgress;
 		this.onOpenHub = options.onOpenHub; this.onMutated = options.onMutated;
 	}
 
@@ -104,7 +107,8 @@ export class GalleryBoardController {
 		const doc = st.win.document;
 		if (doc && st.contentTab === 'items') {
 			syncGallerySelectionBar({
-				doc, win: st.win, panel: st.panel, selectedIDs: st.selectedIDs, zh: this.isZh(doc), kernel: this.kernel,
+				doc, win: st.win, panel: st.panel, selectedIDs: st.selectedIDs, zh: this.isZh(doc),
+				kernel: this.kernel, clipboard: this.clipboard,
 				onClear: () => this.applyGallerySelection(st, [], 0),
 			});
 		}

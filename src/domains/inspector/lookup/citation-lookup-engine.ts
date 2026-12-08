@@ -21,6 +21,40 @@ export interface RichLookupOutcome {
 
 const YEAR_REGEX = /\b(1[89]\d{2}|20\d{2})\b/;
 const LOCAL_ITEMS_CACHE_TTL_MS = 15_000;
+const SEARCH_PREFILTER_LIMIT = 1000;
+const STOPWORDS = new Set(['the', 'and', 'for', 'with', 'from', 'that', 'this', 'into', 'vol', 'pp', 'doi', 'arxiv', 'http', 'https', 'org']);
+
+export function extractSearchKeywords(query: string, parsed: ParsedCitation | null = null): string[] {
+	const words = String(query || '')
+		.toLowerCase()
+		.replace(/https?:\/\/\S+/g, ' ')
+		.split(/[^\p{L}\p{N}]+/u)
+		.filter((w) => {
+			if (!w || /^\d+$/.test(w)) return false;
+			if (STOPWORDS.has(w)) return false;
+			return /[\u4e00-\u9fff]/.test(w) ? w.length >= 2 : w.length >= 4;
+		});
+	const ranked: string[] = [];
+	const seen = new Set<string>();
+	const push = (w: string) => {
+		const clean = w.trim();
+		if (clean && !seen.has(clean)) {
+			seen.add(clean);
+			ranked.push(clean);
+		}
+	};
+	if (parsed?.journalText) {
+		for (const token of parsed.journalText.toLowerCase().split(/\s+/)) {
+			if (token.length >= 4 && !STOPWORDS.has(token)) push(token);
+		}
+	}
+	words.sort((a, b) => b.length - a.length);
+	for (const w of words) {
+		push(w);
+		if (ranked.length >= 4) break;
+	}
+	return ranked.slice(0, 4);
+}
 
 function containsStandaloneToken(haystackLower: string, tokenLower: string): boolean {
 	if (!tokenLower) return false;
@@ -147,8 +181,50 @@ export class CitationLookupEngine {
 		return item;
 	}
 
+	private async prefilterCandidatesViaSearch(
+		query: string,
+		parsed: ParsedCitation | null,
+		libraryID?: number,
+		signal?: AbortSignal,
+	): Promise<any[] | null> {
+		const zotero = (globalThis as { Zotero?: { Search?: new (opts: { libraryID?: number }) => { addCondition(a: string, b: string, c?: string): void; search(): Promise<number[]> }; Items?: { getAsync?: (ids: number[]) => Promise<unknown[]> }; Libraries?: { userLibraryID?: number } } }).Zotero;
+		if (typeof zotero?.Search !== 'function' || typeof zotero?.Items?.getAsync !== 'function') return null;
+		const targetLibID = libraryID ?? zotero?.Libraries?.userLibraryID ?? 1;
+		const targetDoi = parsed?.doi;
+		const targetYear = extractYear(query);
+		const keywords = extractSearchKeywords(query, parsed);
+		if (!targetDoi && !targetYear && !keywords.length) return null;
+
+		try {
+			const search = new zotero.Search({ libraryID: targetLibID });
+			if (targetDoi) {
+				search.addCondition('DOI', 'contains', targetDoi);
+			} else if (targetYear) {
+				search.addCondition('date', 'contains', targetYear);
+			} else {
+				search.addCondition('joinMode', 'any');
+				for (const kw of keywords.slice(0, 2)) {
+					search.addCondition('quicksearch-titleCreatorYear', 'contains', kw);
+				}
+			}
+			const rawIDs = await search.search();
+			if (signal?.aborted) return [];
+			if (!Array.isArray(rawIDs) || rawIDs.length === 0) return null;
+			const bounded = rawIDs.slice(0, SEARCH_PREFILTER_LIMIT);
+			const items = await zotero.Items.getAsync(bounded);
+			if (signal?.aborted) return [];
+			return Array.isArray(items) && items.length ? items : null;
+		} catch {
+			return null;
+		}
+	}
+
 	private async weightedSearch(query: string, parsed: ParsedCitation | null, libraryItems?: readonly any[], libraryID?: number, signal?: AbortSignal): Promise<LookupCandidate[]> {
-		const candidates = libraryItems ?? await this.fetchLocalLibraryItems(libraryID);
+		const host = globalThis as { Zotero?: { Search?: unknown } };
+		const hasHostSearch = !libraryItems && typeof host.Zotero?.Search === 'function';
+		const candidates = libraryItems
+			?? (hasHostSearch ? await this.prefilterCandidatesViaSearch(query, parsed, libraryID, signal) : null)
+			?? await this.fetchLocalLibraryItems(libraryID);
 		if (signal?.aborted) return [];
 		const targetDoi = parsed?.doi;
 		const targetYear = extractYear(query);

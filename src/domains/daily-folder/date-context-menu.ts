@@ -7,7 +7,7 @@ import {
 	type DailyCollectionOptions,
 } from './collection-tree.ts';
 import { openDailyCollectionInMatrix, openDailyCollectionInWorkspace } from './daily-bridges.ts';
-import { buildDailyReadingDigestMarkdown } from './daily-digest.ts';
+import { buildDailyReadingDigestMarkdown, type DailyDigestReadingNotes } from './daily-digest.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 
@@ -22,11 +22,12 @@ export function buildDateCellContextMenu(opts: {
 	readonly cfg: DailyCollectionOptions;
 	readonly kernel?: PluginKernel;
 	readonly clipboard?: UnifiedClipboardService;
+	readonly readingNotes?: DailyDigestReadingNotes;
 	readonly onCloseMenu: () => void;
 	readonly onClosePopup: () => void;
 	readonly onHint: (msg: string) => void;
 }): HTMLElement {
-	const { win, doc, ev, cellDate, key, itemCount, exists, cfg, kernel, clipboard, onCloseMenu, onClosePopup, onHint } = opts;
+	const { win, doc, ev, cellDate, key, itemCount, exists, cfg, kernel, clipboard, readingNotes, onCloseMenu, onClosePopup, onHint } = opts;
 	const menu = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
 	menu.className = 'zbf-df-ctx-menu';
 
@@ -63,7 +64,7 @@ export function buildDateCellContextMenu(opts: {
 		});
 	});
 	addItem(tLocale('复制当日阅读日报 (MD)', 'Copy Daily Digest (MD)', doc), !exists || itemCount === 0, () => {
-		void buildDailyReadingDigestMarkdown(win, cellDate, cfg).then((res) => {
+		void buildDailyReadingDigestMarkdown(win, cellDate, cfg, readingNotes).then((res) => {
 			if (clipboard) clipboard.writePayload('', res.markdown, true);
 			onHint(tLocale(`已复制 ${key} 阅读日报 (${res.count} 篇)`, `Copied digest for ${key} (${res.count})`, doc));
 		});

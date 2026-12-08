@@ -38,6 +38,13 @@ export function setStatusFeedback(doc: Document, l10nId: string, fallbackText: s
 	statusEl.textContent = fallbackText;
 }
 
+export function setRawStatusFeedback(doc: Document, text: string): void {
+	const statusEl = doc.getElementById('zbf-prefs-status');
+	if (!statusEl) return;
+	statusEl.removeAttribute('data-l10n-id');
+	statusEl.textContent = text;
+}
+
 export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefService): void {
 	prefs.invalidate();
 	const wsOn = Boolean(prefs.get('modules.workspace.enable'));

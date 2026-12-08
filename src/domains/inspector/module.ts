@@ -5,6 +5,7 @@ import type { DomainModule } from '../../kernel/types.ts';
 import type { ServiceContainer } from '../../services/service-container.ts';
 import { CitationLookupEngine, type LookupCandidate } from './lookup/citation-lookup-engine.ts';
 import { CitationLookupSectionController } from './lookup/citation-lookup-section.ts';
+import { openCitationLookupInWindow } from './lookup/citation-lookup-ui.ts';
 import { CslPreviewSectionController } from './csl-preview/csl-preview-section.ts';
 import { PdfFolderSectionController } from './pdf/pdf-folder-section.ts';
 import { PdfPreviewSectionController } from './pdf/pdf-preview-section.ts';
@@ -123,8 +124,39 @@ export class InspectorDomainModule implements DomainModule {
 					const outcome = await this.lookupEngine.resolveRich(query, options);
 					return { candidates: outcome.candidates };
 				},
+				openLookup: (query, win) => this.openLookupInWindow(query, win),
 			}),
 		);
+
+		const wsPort = this.kernel.ports.get('workspace');
+		if (wsPort && !this.kernel.prefs.get('modules.wordCite.enable')) {
+			this.disposables.add(
+				wsPort.registerSpotlightProvider({
+					id: 'inspector-spotlight-lookup',
+					priority: 10,
+					query: (term: string, win: Window, mode?: 'commands') => {
+						const rawTrimmed = term.trim();
+						if (
+							mode === 'commands'
+							|| rawTrimmed.length < 2
+							|| rawTrimmed.startsWith('>')
+							|| rawTrimmed.startsWith('@')
+							|| rawTrimmed.startsWith('#')
+							|| !this.kernel.prefs.get('inspector.lookup.enable')
+						) return [];
+						const doc = win?.document ?? null;
+						return [{
+							id: 'cmd:spotlight-lookup-query',
+							category: 'command',
+							title: tLocale(`> 在右侧引文反查面板中查找：${rawTrimmed}`, `> Lookup in Citation Panel: ${rawTrimmed}`, doc),
+							subtitle: tLocale('将当前查询词直达右侧「引文反查」面板并立即检索', 'Send query directly to the right-side Citation Lookup panel', doc),
+							badge: tLocale('反查', 'Lookup', doc),
+							action: () => { this.openLookupInWindow(rawTrimmed, win); },
+						}];
+					},
+				}),
+			);
+		}
 
 		this.disposables.add(
 			this.kernel.commands.register({
@@ -171,6 +203,15 @@ export class InspectorDomainModule implements DomainModule {
 
 	async lookupQuery(query: string, libraryItems?: readonly any[]): Promise<LookupCandidate[]> {
 		return this.lookupEngine.lookup(query, libraryItems);
+	}
+
+	openLookupInWindow(query: string, win?: Window | null): boolean {
+		if (!this.active || !this.kernel.prefs.get('inspector.lookup.enable')) return false;
+		const targetWin = win || (globalThis as any).Zotero?.getMainWindow?.() || null;
+		const doc = targetWin?.document || null;
+		if (!doc) return false;
+		this.lookupSection.register();
+		return openCitationLookupInWindow(doc, query);
 	}
 
 	async refreshAllPreviews(): Promise<void> {

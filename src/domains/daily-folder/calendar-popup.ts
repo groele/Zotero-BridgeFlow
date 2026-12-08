@@ -1,14 +1,18 @@
 import { tLocale } from '../../kernel/locale.ts';
 import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
 import type { UnifiedClipboardService } from '../../services/clipboard-service.ts';
+import type { DailyDigestReadingNotes } from './daily-digest.ts';
 import { renderCalendarDaysGrid, renderCalendarYearsGrid } from './calendar-grid.ts';
 import { ensureDailyFolderStyles } from './calendar-styles.ts';
 import {
 	addSelectedItemsToDailyCollection,
+	formatIsoDateKey,
 	gotoDailyCollection,
 	scanExistingDailyDates,
 	type DailyHierarchyMode,
 } from './collection-tree.ts';
+import { openDailyCollectionInMatrix, openDailyCollectionInWorkspace } from './daily-bridges.ts';
+import { createBridgeActionIcon, positionDailyPopup, showDailyFeedbackToast } from './daily-helpers.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 export const DAILY_FOLDER_POPUP_ID = 'zbf-daily-folder-popup';
@@ -24,34 +28,17 @@ function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K): HTMLE
 	return doc.createElementNS(HTML_NS, tag) as HTMLElementTagNameMap[K];
 }
 
-function positionPopup(win: Window, popup: HTMLElement, anchor: Element | null): void {
-	const vw = win.innerWidth || 1200;
-	const vh = win.innerHeight || 800;
-	const pw = 318;
-	const ph = 360;
-	let left = vw - pw - 16;
-	let top = 56;
-	if (anchor && typeof anchor.getBoundingClientRect === 'function') {
-		const rect = anchor.getBoundingClientRect();
-		if (rect.width > 0 || rect.height > 0) {
-			left = rect.left;
-			top = rect.bottom + 6;
-			if (left + pw > vw - 8) left = vw - pw - 8;
-			if (top + ph > vh - 8) top = Math.max(8, rect.top - ph - 6);
-		}
-	}
-	popup.style.left = `${Math.max(8, Math.round(left))}px`;
-	popup.style.top = `${Math.max(8, Math.round(top))}px`;
-}
-
 export class DailyFolderPopupController {
 	private readonly win: Window;
 	private readonly getConfig: () => DailyFolderPopupConfig;
 	private readonly kernel?: PluginKernel;
 	private readonly clipboard?: UnifiedClipboardService;
+	private readonly getReadingNotes?: () => DailyDigestReadingNotes | undefined;
 	private popupEl: HTMLElement | null = null;
 	private ctxMenuEl: HTMLElement | null = null;
 	private anchorEl: Element | null = null;
+	private renderedDateKey = '';
+	private refreshFn: ((forceRescan?: boolean) => void) | null = null;
 	private cleanupFns: Array<() => void> = [];
 
 	constructor(
@@ -59,15 +46,30 @@ export class DailyFolderPopupController {
 		getConfig: () => DailyFolderPopupConfig,
 		kernel?: PluginKernel,
 		clipboard?: UnifiedClipboardService,
+		getReadingNotes?: () => DailyDigestReadingNotes | undefined,
 	) {
 		this.win = win;
 		this.getConfig = getConfig;
 		this.kernel = kernel;
 		this.clipboard = clipboard;
+		this.getReadingNotes = getReadingNotes;
 	}
 
 	isOpen(): boolean {
 		return Boolean(this.popupEl && this.popupEl.isConnected);
+	}
+
+	refresh(forceRescan = true): void {
+		if (!this.isOpen()) return;
+		this.refreshFn?.(forceRescan);
+	}
+
+	refreshIfDateChanged(): void {
+		if (!this.isOpen()) return;
+		const nowKey = formatIsoDateKey(new Date());
+		if (nowKey !== this.renderedDateKey) {
+			this.refreshFn?.(true);
+		}
 	}
 
 	toggle(anchor: Element | null): void {
@@ -135,21 +137,70 @@ export class DailyFolderPopupController {
 			: tLocale('归档选中', 'File Selected', doc);
 		fileBtn.disabled = selectedCount === 0;
 		actionsRow.append(todayBtn, fileBtn);
+		const hasWs = Boolean(this.kernel?.ports.get('workspace'));
+		const hasVn = Boolean(this.kernel?.ports.get('visual-notes'));
+		const bridgeRow = this.kernel && (hasWs || hasVn) ? el(doc, 'div') : null;
+		if (bridgeRow && this.kernel) {
+			bridgeRow.className = 'zbf-df-actions';
+			const kernelRef = this.kernel;
+			if (hasWs) {
+				const wsBtn = el(doc, 'button');
+				wsBtn.type = 'button';
+				wsBtn.className = 'zbf-df-file-btn zbf-df-bridge-btn';
+				wsBtn.setAttribute('data-df-action', 'workspace');
+				const wsLabel = el(doc, 'span');
+				wsLabel.textContent = tLocale('在工作区打开今日文献', 'Open Today in Workspace', doc);
+				wsBtn.append(createBridgeActionIcon(doc, 'workspace'), wsLabel);
+				wsBtn.addEventListener('click', () => {
+					void openDailyCollectionInWorkspace(kernelRef, this.win, new Date(), this.getConfig()).then((res) => {
+						if (res.opened > 0) {
+							this.close();
+							showDailyFeedbackToast(this.win, doc, tLocale(`已在工作区打开 ${res.opened} 篇今日文献`, `Opened ${res.opened} today's items in Workspace`, doc));
+						} else {
+							syncHint(tLocale('今日文件夹暂无文献', "No items in today's folder", doc));
+						}
+					});
+				});
+				bridgeRow.appendChild(wsBtn);
+			}
+			if (hasVn) {
+				const matrixBtn = el(doc, 'button');
+				matrixBtn.type = 'button';
+				matrixBtn.className = 'zbf-df-file-btn zbf-df-bridge-btn';
+				matrixBtn.setAttribute('data-df-action', 'matrix');
+				const matrixLabel = el(doc, 'span');
+				matrixLabel.textContent = tLocale('生成今日批注对比矩阵', "Today's Annotation Matrix", doc);
+				matrixBtn.append(createBridgeActionIcon(doc, 'matrix'), matrixLabel);
+				matrixBtn.addEventListener('click', () => {
+					void openDailyCollectionInMatrix(kernelRef, this.win, new Date(), this.getConfig()).then((count) => {
+						if (count > 0) {
+							this.close();
+							showDailyFeedbackToast(this.win, doc, tLocale(`已生成今日批注对比矩阵（${count} 篇）`, `Opened annotation matrix (${count} items)`, doc));
+						} else {
+							syncHint(tLocale('今日文件夹暂无文献', "No items in today's folder", doc));
+						}
+					});
+				});
+				bridgeRow.appendChild(matrixBtn);
+			}
+		}
 		const hintEl = el(doc, 'div');
 		hintEl.className = 'zbf-df-hint';
-		footer.append(actionsRow, hintEl);
+		if (bridgeRow) footer.append(actionsRow, bridgeRow, hintEl);
+		else footer.append(actionsRow, hintEl);
 
 		popup.append(header, grid, yearsView, statsEl, footer);
 		(doc.documentElement || doc.body).appendChild(popup);
 		this.popupEl = popup;
 		this.anchorEl = anchor;
 		try { anchor?.setAttribute?.('aria-pressed', 'true'); } catch { /* ignore */ }
-		positionPopup(this.win, popup, anchor);
+		positionDailyPopup(this.win, popup, anchor);
 
 		const current = new Date();
 		current.setDate(1);
 		let viewMode: 'days' | 'years' = 'days';
 		let existingMap = new Map<string, number>();
+		this.renderedDateKey = formatIsoDateKey(new Date());
 
 		const syncHint = (custom?: string) => {
 			if (custom !== undefined) {
@@ -169,23 +220,27 @@ export class DailyFolderPopupController {
 			}
 		};
 
-		const renderDays = () => renderCalendarDaysGrid({
-			win: this.win,
-			doc,
-			grid,
-			statsEl,
-			titleBtn,
-			resetBtn,
-			current,
-			existingMap,
-			cfg: this.getConfig(),
-			kernel: this.kernel,
-			clipboard: this.clipboard,
-			onOpenCtxMenu: (m) => { this.ctxMenuEl = m; },
-			onCloseCtxMenu: closeCtxMenu,
-			onClosePopup: () => this.close(),
-			onHint: syncHint,
-		});
+		const renderDays = () => {
+			this.renderedDateKey = formatIsoDateKey(new Date());
+			renderCalendarDaysGrid({
+				win: this.win,
+				doc,
+				grid,
+				statsEl,
+				titleBtn,
+				resetBtn,
+				current,
+				existingMap,
+				cfg: this.getConfig(),
+				kernel: this.kernel,
+				clipboard: this.clipboard,
+				readingNotes: this.getReadingNotes?.(),
+				onOpenCtxMenu: (m) => { this.ctxMenuEl = m; },
+				onCloseCtxMenu: closeCtxMenu,
+				onClosePopup: () => this.close(),
+				onHint: syncHint,
+			});
+		};
 
 		const syncView = () => {
 			const isDays = viewMode === 'days';
@@ -213,42 +268,64 @@ export class DailyFolderPopupController {
 			syncView();
 		});
 		todayBtn.addEventListener('click', () => {
-			void gotoDailyCollection(this.win, new Date(), { ...this.getConfig(), createIfMissing: true }).then(() => this.close());
+			void gotoDailyCollection(this.win, new Date(), { ...this.getConfig(), createIfMissing: true }).then((coll) => {
+				this.close();
+				if (coll) showDailyFeedbackToast(this.win, doc, tLocale('已跳转到今日文件夹', "Opened today's daily folder", doc));
+			});
 		});
 		fileBtn.addEventListener('click', () => {
 			void addSelectedItemsToDailyCollection(this.win, new Date(), this.getConfig()).then((res) => {
-				if (res.collection) this.close();
-				else syncHint(tLocale('请先在文献列表中选中至少一篇条目', 'Select at least one item first', doc));
+				if (res.collection) {
+					this.close();
+					showDailyFeedbackToast(this.win, doc, tLocale(`已归档 ${res.added} 篇文献到今日文件夹`, `Filed ${res.added} item(s) to today's folder`, doc));
+				} else {
+					syncHint(tLocale('请先在文献列表中选中至少一篇条目', 'Select at least one item first', doc));
+				}
 			});
 		});
 
+		const runRescan = (forceRescan = true) => {
+			if (!forceRescan) {
+				if (viewMode === 'days') renderDays();
+				return;
+			}
+			const cfgNow = this.getConfig();
+			void scanExistingDailyDates(this.win, cfgNow.rootName, cfgNow.dateFormat).then((map) => {
+				if (!this.isOpen()) return;
+				existingMap = map;
+				if (viewMode === 'days') renderDays();
+			});
+		};
+		this.refreshFn = runRescan;
+
 		syncHint();
 		syncView();
-		const cfg = this.getConfig();
-		void scanExistingDailyDates(this.win, cfg.rootName, cfg.dateFormat).then((map) => {
-			if (!this.isOpen()) return;
-			existingMap = map;
-			if (viewMode === 'days') renderDays();
-		});
+		runRescan(true);
 
 		const onMouseDown = (ev: MouseEvent) => {
 			const target = ev.target as Node | null;
 			if (this.ctxMenuEl && target && !this.ctxMenuEl.contains(target)) closeCtxMenu();
-			if (target && !popup.contains(target) && !this.ctxMenuEl?.contains(target) && target !== anchor) this.close();
+			if (target && !popup.contains(target) && !this.ctxMenuEl?.contains(target) && !anchor?.contains?.(target)) this.close();
 		};
 		const onKeyDown = (ev: KeyboardEvent) => {
 			if (ev.key === 'Escape') this.close();
 			else if (viewMode === 'days' && ev.key === 'ArrowLeft') { current.setMonth(current.getMonth() - 1); renderDays(); }
 			else if (viewMode === 'days' && ev.key === 'ArrowRight') { current.setMonth(current.getMonth() + 1); renderDays(); }
 		};
-		const onReposition = () => { if (this.popupEl) positionPopup(this.win, this.popupEl, anchor); };
+		const onReposition = () => { if (this.popupEl) positionDailyPopup(this.win, this.popupEl, anchor); };
+		const onFocus = () => { this.refreshIfDateChanged(); };
+		const midnightTimer = this.win.setInterval?.(() => { this.refreshIfDateChanged(); }, 60_000);
 		doc.addEventListener('mousedown', onMouseDown, true);
 		doc.addEventListener('keydown', onKeyDown, true);
 		this.win.addEventListener('resize', onReposition);
+		this.win.addEventListener('focus', onFocus);
 		this.cleanupFns = [
 			() => doc.removeEventListener('mousedown', onMouseDown, true),
 			() => doc.removeEventListener('keydown', onKeyDown, true),
 			() => this.win.removeEventListener('resize', onReposition),
+			() => this.win.removeEventListener('focus', onFocus),
+			() => { if (midnightTimer != null) this.win.clearInterval?.(midnightTimer); },
+			() => { this.refreshFn = null; },
 		];
 	}
 

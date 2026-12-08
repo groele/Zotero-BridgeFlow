@@ -4,6 +4,7 @@ import { closeHubPage } from './hub/hub-page.ts';
 import { closeVisualColumnPopover } from './columns/column-popover-styles.ts';
 import { closeStatusPickerPopover } from './columns/status-rating-popover.ts';
 import { DisposableStack } from '../../kernel/disposable.ts';
+import { tLocale } from '../../kernel/locale.ts';
 import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
 import type { DomainModule } from '../../kernel/types.ts';
 import { syncNativeStatusTagDots } from '../../services/item-status-rating.ts';
@@ -77,6 +78,7 @@ export class VisualNotesDomainModule implements DomainModule {
 		this.titleHeatmap = new TitleHeatmapController(kernel, (item) => this.readingColumns.getReadProgressForItem(item));
 		this.galleryBoard = new GalleryBoardController({
 			kernel,
+			clipboard: services?.clipboard,
 			getReadProgress: (item) => this.readingColumns.getReadProgressForItem(item),
 			onOpenHub: (win) => this.openCollectionHub(win),
 			onMutated: (ids) => { clearGalleryCardCache(ids); this.statusRatingColumns.refreshColumns(ids); this.remarkColumn.refresh(); },
@@ -311,7 +313,7 @@ export class VisualNotesDomainModule implements DomainModule {
 	openCurrentMatrix(win: Window): void {
 		if (!this.active || !win) return;
 		const { ids, hasSelection } = collectCurrentMatrixItemIDs(win);
-		this.openMatrixModal(win, hasSelection ? '已选与已开文献' : '已开文献', ids);
+		this.openMatrixModal(win, hasSelection ? tLocale('已选与已开文献', 'Selected & Open Papers', win.document) : tLocale('已开文献', 'Open Papers', win.document), ids);
 	}
 
 	stop(): void {

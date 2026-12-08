@@ -80,7 +80,9 @@ item-details:not([pinnedPane]:not([pinnedPane=""])) .zotero-view-item:has(> :nth
 .zbf-wc-doc-card.is-live .zbf-wc-doc-sub { color: var(--zbf-wc-fg-sec); font-weight: 400; }
 .zbf-wc-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: #d97706; }
 .zbf-wc-dot.is-live { background: #1ea866; box-shadow: 0 0 0 2.5px var(--zbf-wc-ok-bg); }
+.zbf-wc-dot.is-delayed { background: #d97706; box-shadow: 0 0 0 2.5px light-dark(rgba(217, 119, 6, 0.16), rgba(251, 191, 36, 0.2)); }
 .zbf-wc-doc-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zbf-wc-doc-status.is-delayed { color: light-dark(#b45309, #fbbf24); font-weight: 600; }
 .zbf-wc-inline-sep { opacity: 0.48; flex: none; }
 .zbf-wc-col-inline {
 	appearance: none; border: 0; background: transparent; padding: 0 3px; border-radius: 4px;

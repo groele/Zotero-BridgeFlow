@@ -205,3 +205,18 @@ export function readSystemClipboardText(): string {
 		return '';
 	}
 }
+
+export function openCitationLookupInWindow(doc: Document | null | undefined, query: string): boolean {
+	if (!doc) return false;
+	const navBtn = doc.querySelector('[data-pane*="bridgeflow-citation-lookup"]') as HTMLElement | null;
+	if (navBtn && typeof navBtn.click === 'function') navBtn.click();
+	const input = doc.querySelector('.viewflow-lookup-input') as HTMLInputElement | null;
+	if (!input) return false;
+	input.value = query;
+	const clearBtn = input.parentElement?.querySelector('.viewflow-lookup-clear') as HTMLButtonElement | null;
+	if (clearBtn) clearBtn.hidden = !query;
+	const searchBtn = doc.querySelector('.viewflow-lookup-search') as HTMLButtonElement | null;
+	if (searchBtn && typeof searchBtn.click === 'function') searchBtn.click();
+	input.focus?.();
+	return true;
+}
