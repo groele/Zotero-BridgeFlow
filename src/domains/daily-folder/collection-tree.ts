@@ -1,4 +1,5 @@
 import { resolveActivePaneLibraryID } from '../../services/host/host-queries.ts';
+import { reconcileDailyFolderTree } from './daily-reconcile.ts';
 
 export type DailyHierarchyMode = 'year-month-day' | 'year-week-day' | 'year-day';
 
@@ -17,13 +18,11 @@ export function formatIsoWeek(date: Date): string {
 	return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
 
-export function buildDailyPathSegments(date: Date, dateFormat: string, mode: DailyHierarchyMode = 'year-month-day'): string[] {
+export function buildDailyPathSegments(date: Date, _dateFormat = 'YYYY-MM-DD', _mode: DailyHierarchyMode = 'year-month-day'): string[] {
 	const yyyy = String(date.getFullYear());
 	const mm = String(date.getMonth() + 1).padStart(2, '0');
-	const dayStr = formatDailyDate(date, dateFormat);
-	if (mode === 'year-day') return [yyyy, dayStr];
-	if (mode === 'year-week-day') return [yyyy, formatIsoWeek(date), dayStr];
-	return [yyyy, `${yyyy}-${mm}`, dayStr];
+	const dd = String(date.getDate()).padStart(2, '0');
+	return [yyyy, `${yyyy}-${mm}`, `${yyyy}-${mm}-${dd}`];
 }
 
 export function formatDailyDate(date: Date, format = 'YYYY-MM-DD'): string {
@@ -85,8 +84,9 @@ export async function ensureCollection(
 	libraryID: number,
 ): Promise<any | null> {
 	const z = (win as any).Zotero;
-	if (!z?.Collections || !isDailyLibraryWritable(win, libraryID)) return null;
-	const key = `${libraryID}:${parentID ?? 0}:${name}`;
+	const cleanName = String(name || '').trim();
+	if (!cleanName || !z?.Collections || !isDailyLibraryWritable(win, libraryID)) return null;
+	const key = `${libraryID}:${parentID ?? 0}:${cleanName}`;
 	const pending = inFlightCollections.get(key);
 	if (pending) return pending;
 
@@ -94,11 +94,11 @@ export async function ensureCollection(
 		const list: any[] = parentID
 			? (z.Collections.getByParent?.(parentID) || [])
 			: (z.Collections.getByLibrary?.(libraryID) || []).filter((c: any) => !c.parentID);
-		const existing = list.find((c) => String(c?.name || '') === name);
+		const existing = list.find((c) => String(c?.name || '').trim() === cleanName);
 		if (existing) return existing;
 
 		const coll = new z.Collection();
-		coll.name = name;
+		coll.name = cleanName;
 		coll.libraryID = libraryID;
 		if (parentID) coll.parentID = parentID;
 		await coll.saveTx();
@@ -120,9 +120,11 @@ export async function scanExistingDailyDates(
 	const found = new Map<string, number>();
 	const z = (win as any).Zotero;
 	if (!z?.Collections) return found;
+	const cleanRoot = String(rootName || 'Daily Folder').trim() || 'Daily Folder';
 	const libraryID = resolveDailyLibraryID(win);
+	await reconcileDailyFolderTree(win, cleanRoot, libraryID);
 	const roots: any[] = (z.Collections.getByLibrary?.(libraryID) || []).filter(
-		(c: any) => !c.parentID && String(c?.name || '') === rootName,
+		(c: any) => !c.parentID && String(c?.name || '').trim() === cleanRoot,
 	);
 	const root = roots[0];
 	if (!root) return found;
@@ -242,14 +244,15 @@ export async function findDailyCollectionPath(
 ): Promise<any[] | null> {
 	const z = (win as any).Zotero;
 	if (!z?.Collections) return null;
+	const cleanRoot = String(rootName || 'Daily Folder').trim() || 'Daily Folder';
 	const libraryID = resolveDailyLibraryID(win);
 	let current = (z.Collections.getByLibrary?.(libraryID) || []).find(
-		(c: any) => !c.parentID && String(c?.name || '') === rootName,
+		(c: any) => !c.parentID && String(c?.name || '').trim() === cleanRoot,
 	);
 	if (!current) return null;
 	const path: any[] = [current];
 	for (const seg of buildDailyPathSegments(date, dateFormat, hierarchyMode)) {
-		const next = ((await current.getChildCollections?.()) || []).find((c: any) => String(c?.name || '') === seg);
+		const next = ((await current.getChildCollections?.()) || []).find((c: any) => String(c?.name || '').trim() === seg);
 		if (!next) return null;
 		path.push(next);
 		current = next;
@@ -266,6 +269,7 @@ export async function gotoDailyCollection(
 	const pane = getWindowPane(win);
 	if (!pane) return null;
 
+	await reconcileDailyFolderTree(win, options.rootName);
 	let path = await findDailyCollectionPath(win, date, options.rootName, options.dateFormat, options.hierarchyMode);
 	if (!path && options.createIfMissing) {
 		path = (await ensureDailyCollectionOnly(win, date, options))?.path ?? null;
@@ -276,6 +280,10 @@ export async function gotoDailyCollection(
 	const view = pane.collectionsView;
 	if (typeof view?.selectCollection === 'function') {
 		await view.selectCollection(target.id);
+		return target;
+	}
+	if (typeof view?.selectByID === 'function') {
+		await view.selectByID(target.id, true);
 		return target;
 	}
 	if (typeof pane.setSelectedCollection === 'function') {

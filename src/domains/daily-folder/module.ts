@@ -55,12 +55,10 @@ export class DailyFolderDomainModule implements DomainModule {
 	}
 
 	public getConfig() {
-		const mode = String(this.kernel.prefs.get('dailyFolder.hierarchyMode') || 'year-month-day');
-		const hierarchyMode: DailyHierarchyMode = (mode === 'year-week-day' || mode === 'year-day') ? mode : 'year-month-day';
 		return {
 			rootName: String(this.kernel.prefs.get('dailyFolder.rootCollectionName') || 'Daily Folder').trim() || 'Daily Folder',
-			dateFormat: String(this.kernel.prefs.get('dailyFolder.dateFormat') || 'YYYY-MM-DD').trim() || 'YYYY-MM-DD',
-			hierarchyMode,
+			dateFormat: 'YYYY-MM-DD',
+			hierarchyMode: 'year-month-day' as DailyHierarchyMode,
 			createOnDateClick: Boolean(this.kernel.prefs.get('dailyFolder.createOnDateClick')),
 		};
 	}
@@ -168,7 +166,7 @@ export class DailyFolderDomainModule implements DomainModule {
 			}),
 		);
 		this.life.add(
-			this.kernel.prefs.observeKeys(['dailyFolder.rootCollectionName', 'dailyFolder.dateFormat', 'dailyFolder.hierarchyMode', 'dailyFolder.createOnDateClick'], () => {
+			this.kernel.prefs.observeKeys(['dailyFolder.rootCollectionName', 'dailyFolder.createOnDateClick'], () => {
 				for (const entry of this.windows.values()) entry.popup.close();
 			}),
 		);

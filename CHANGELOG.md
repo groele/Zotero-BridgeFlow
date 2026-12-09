@@ -1,3 +1,8 @@
+## v1.9.9 - 2026-12-09
+
+### Fixed
+- **Daily Folder Fixed Hierarchy & Lossless Reconciliation**: Lock the Daily Folder hierarchy to the single canonical 4-level ISO tree (`Daily Folder / YYYY / YYYY-MM / YYYY-MM-DD`), remove the `hierarchyMode` and `dateFormat` split options from Preferences, and add `reconcileDailyFolderTree()` to automatically and losslessly migrate misplaced `year-day` / `year-week-day` folders and duplicate same-parent siblings into the canonical `YYYY / YYYY-MM / YYYY-MM-DD` path before calendar scanning or jumping, fixing clicks on dates like `1` jumping to an empty duplicate folder.
+
 ## v1.9.8 - 2026-12-09
 
 ### Improved

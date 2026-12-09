@@ -21,11 +21,6 @@ export const PREF_SCHEMA = {
 	'fusion.spotlightCrossDomain': { defaultValue: true },
 	'fusion.lookupJumpExistingTab': { defaultValue: true },
 	'dailyFolder.rootCollectionName': { defaultValue: 'Daily Folder' },
-	'dailyFolder.dateFormat': { defaultValue: 'YYYY-MM-DD' },
-	'dailyFolder.hierarchyMode': {
-		defaultValue: 'year-month-day',
-		enumValues: ['year-month-day', 'year-week-day', 'year-day'],
-	},
 	'dailyFolder.showToolbarButton': { defaultValue: true },
 	'dailyFolder.createOnDateClick': { defaultValue: false },
 	'dailyFolder.showItemContextMenu': { defaultValue: true },

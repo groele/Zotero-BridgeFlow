@@ -8,7 +8,7 @@
 			<html:div class="zbf-title-left">
 				<html:img class="zbf-brand-icon" alt=""/>
 				<html:h1 id="zbf-settings-title" data-l10n-id="zbf-prefs-title"/>
-				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"1.9.8"}'>v1.9.8</html:span>
+				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"1.9.9"}'>v1.9.9</html:span>
 			</html:div>
 			<html:span id="zbf-prefs-status" class="zbf-status-pill" role="status" aria-live="polite" data-l10n-id="zbf-prefs-status-ready"/>
 		</html:div>
@@ -910,19 +910,6 @@
 				</html:div>
 				<html:div class="zbf-item-group">
 					<html:div class="zbf-inline-field">
-						<label data-l10n-id="zbf-pref-df-hierarchy" control="zbf-sel-df-hierarchy"/>
-						<menulist id="zbf-sel-df-hierarchy" native="true" preference="extensions.zotero.bridgeflow.dailyFolder.hierarchyMode">
-							<menupopup>
-								<menuitem value="year-month-day" data-l10n-id="zbf-opt-df-ymd"/>
-								<menuitem value="year-week-day" data-l10n-id="zbf-opt-df-ywd"/>
-								<menuitem value="year-day" data-l10n-id="zbf-opt-df-yd"/>
-							</menupopup>
-						</menulist>
-					</html:div>
-					<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-hierarchy"/>
-				</html:div>
-				<html:div class="zbf-item-group">
-					<html:div class="zbf-inline-field">
 						<label data-l10n-id="zbf-pref-df-backfill"/>
 						<button id="zbf-btn-df-backfill-7" native="true" data-l10n-id="zbf-btn-df-backfill-7"/>
 						<button id="zbf-btn-df-backfill-30" native="true" data-l10n-id="zbf-btn-df-backfill-30"/>
@@ -936,13 +923,6 @@
 						<html:input id="zbf-inp-df-root" type="text" class="zbf-text-input" data-zbf-pref="dailyFolder.rootCollectionName" preference="extensions.zotero.bridgeflow.dailyFolder.rootCollectionName"/>
 					</html:div>
 					<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-rootname"/>
-				</html:div>
-				<html:div class="zbf-item-group">
-					<html:div class="zbf-inline-field">
-						<label data-l10n-id="zbf-pref-df-datefmt" control="zbf-inp-df-fmt"/>
-						<html:input id="zbf-inp-df-fmt" type="text" class="zbf-text-input" data-zbf-pref="dailyFolder.dateFormat" preference="extensions.zotero.bridgeflow.dailyFolder.dateFormat"/>
-					</html:div>
-					<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-datefmt"/>
 				</html:div>
 			</html:div>
 		</html:div>

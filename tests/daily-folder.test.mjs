@@ -7,6 +7,7 @@ import {
 	gotoDailyCollection,
 	scanExistingDailyDates,
 } from '../src/domains/daily-folder/collection-tree.ts';
+import { reconcileDailyFolderTree } from '../src/domains/daily-folder/daily-reconcile.ts';
 import {
 	openDailyCollectionInMatrix,
 	openDailyCollectionInWorkspace,
@@ -220,8 +221,8 @@ test('DailyFolderDomainModule mounts toolbar button, registers commands, toggles
 test('DailyFolder supports hierarchy modes, dateAdded backfill, digest markdown, and Workspace/Matrix ports', async () => {
 	const d = new Date(2026, 11, 7); // 2026-12-07 (ISO week 50)
 	assert.deepEqual(buildDailyPathSegments(d, 'YYYY-MM-DD', 'year-month-day'), ['2026', '2026-12', '2026-12-07']);
-	assert.deepEqual(buildDailyPathSegments(d, 'YYYY-MM-DD', 'year-week-day'), ['2026', '2026-W50', '2026-12-07']);
-	assert.deepEqual(buildDailyPathSegments(d, 'YYYY-MM-DD', 'year-day'), ['2026', '2026-12-07']);
+	assert.deepEqual(buildDailyPathSegments(d, 'YYYY-MM-DD', 'year-week-day'), ['2026', '2026-12', '2026-12-07']);
+	assert.deepEqual(buildDailyPathSegments(d, 'YYYY-MM-DD', 'year-day'), ['2026', '2026-12', '2026-12-07']);
 
 	const { win } = makeMockWin();
 	const nowIso = new Date().toISOString();
@@ -293,4 +294,85 @@ test('DailyFolder supports hierarchy modes, dateAdded backfill, digest markdown,
 	assert.equal(mxCount, 1);
 	assert.deepEqual(matrixCall?.ids, [201]);
 	kernel.shutdown();
+});
+
+test('DailyFolder reconciles misplaced year-day folders and duplicate siblings into canonical YYYY/YYYY-MM/YYYY-MM-DD', async () => {
+	let nextId = 500;
+	const allColls = [];
+	const itemColls = new Map([[1001, new Set()], [1002, new Set()]]);
+	class FakeColl {
+		constructor(id, name, parentID = null) {
+			this.id = id;
+			this.name = name;
+			this.libraryID = 1;
+			this.parentID = parentID;
+			this.erased = false;
+		}
+		async getChildCollections() {
+			return allColls.filter((c) => !c.erased && c.parentID === this.id);
+		}
+		getChildItems() {
+			const res = [];
+			for (const [itemId, set] of itemColls.entries()) {
+				if (set.has(this.id)) {
+					res.push({
+						id: itemId,
+						libraryID: 1,
+						inCollection: (cid) => itemColls.get(itemId).has(cid),
+						addToCollection: (cid) => itemColls.get(itemId).add(cid),
+						removeFromCollection: (cid) => itemColls.get(itemId).delete(cid),
+						saveTx: async () => {},
+					});
+				}
+			}
+			return res;
+		}
+		async saveTx() {
+			if (!this.id) {
+				this.id = nextId++;
+				allColls.push(this);
+			}
+		}
+		async eraseTx() {
+			this.erased = true;
+		}
+	}
+	const root = new FakeColl(1, 'Daily Folder', null);
+	const y2026 = new FakeColl(2, '2026', 1);
+	const m202612 = new FakeColl(3, '2026-12', 2);
+	const canonDay1 = new FakeColl(4, '2026-12-01', 3);
+	const misplacedDay1 = new FakeColl(5, '2026-12-01', 2);
+	const misplacedDay2 = new FakeColl(6, '2026-12-02', 2);
+	allColls.push(root, y2026, m202612, canonDay1, misplacedDay1, misplacedDay2);
+	itemColls.get(1001).add(4);
+	itemColls.get(1002).add(5);
+
+	let selectedId = null;
+	const win = {
+		Zotero: {
+			Collection: function () { return new FakeColl(0, '', null); },
+			Collections: {
+				getByLibrary: () => allColls.filter((c) => !c.erased),
+				getByParent: (pid) => allColls.filter((c) => !c.erased && c.parentID === pid),
+			},
+			Libraries: { userLibraryID: 1, get: () => ({ libraryID: 1, editable: true, libraryType: 'user' }) },
+			getActiveZoteroPane: () => ({
+				getSelectedLibraryID: () => 1,
+				collectionsView: { selectCollection: async (id) => { selectedId = id; } },
+			}),
+		},
+	};
+	await reconcileDailyFolderTree(win, 'Daily Folder', 1);
+	assert.equal(misplacedDay1.erased, true);
+	assert.equal(misplacedDay2.parentID, m202612.id);
+	assert.equal(itemColls.get(1001).has(canonDay1.id), true);
+	assert.equal(itemColls.get(1002).has(canonDay1.id), true);
+
+	const target = await gotoDailyCollection(win, new Date(2026, 11, 1), {
+		rootName: 'Daily Folder',
+		dateFormat: 'YYYY-MM-DD',
+		createIfMissing: false,
+	});
+	assert.equal(target?.id, canonDay1.id);
+	assert.equal(selectedId, canonDay1.id);
 });

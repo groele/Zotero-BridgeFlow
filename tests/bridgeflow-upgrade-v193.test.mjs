@@ -158,10 +158,9 @@ function makeDomMock() {
 	return { win, doc, makeEl };
 }
 
-test('prefs.xhtml binds data-zbf-pref on Daily Folder rootCollectionName and dateFormat inputs', () => {
+test('prefs.xhtml binds data-zbf-pref on Daily Folder rootCollectionName input', () => {
 	const xhtml = fs.readFileSync(path.join(ROOT_DIR, 'prefs.xhtml'), 'utf8');
 	assert.match(xhtml, /id="zbf-inp-df-root"[^>]*data-zbf-pref="dailyFolder\.rootCollectionName"/);
-	assert.match(xhtml, /id="zbf-inp-df-fmt"[^>]*data-zbf-pref="dailyFolder\.dateFormat"/);
 });
 
 test('setRawStatusFeedback removes stale data-l10n-id before setting custom status text', () => {

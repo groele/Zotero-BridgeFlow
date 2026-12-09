@@ -155,7 +155,10 @@ export function renderCalendarDaysGrid(opts: {
 				onHint(tLocale('该日期暂无文件夹（Shift+点击可新建）', 'No folder yet (Shift+Click to create)', doc));
 				return;
 			}
-			void gotoDailyCollection(win, cellDate, { ...cfg, createIfMissing: shouldCreate }).then(() => onClosePopup());
+			void gotoDailyCollection(win, cellDate, { ...cfg, createIfMissing: shouldCreate }).then((coll) => {
+				if (coll) onClosePopup();
+				else onHint(tLocale('当前文库只读或无法打开该日期文件夹', 'Read-only library or cannot open folder', doc));
+			});
 		});
 		grid.appendChild(cell);
 	}
