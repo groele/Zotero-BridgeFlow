@@ -8,7 +8,6 @@ import {
 	renderPreviewPayload, showPreviewCopyFeedback, type PreviewBlockContent, type PreviewPaneState,
 } from './csl-preview-dom.ts';
 import { ensureViewFlowStyles } from './inspector-styles.ts';
-import { mountCslInlineStyleBar } from './csl-style-switcher.ts';
 
 export class CslPreviewSectionController {
 	public sectionID: string | false = false;
@@ -40,15 +39,8 @@ export class CslPreviewSectionController {
 				const st: PreviewPaneState = {
 					body, doc, items: [], itemsSig: '', omitted: 0, generation: 0, failed: false, lastHTML: '',
 					renderedSig: '', lastChangeAt: 0, inFlightSig: '', inFlight: null, payload: null,
-					copyFeedback: new Map(), feedbackTimers: new Set(), styleBar: null, setEnabled,
+					copyFeedback: new Map(), feedbackTimers: new Set(), setEnabled,
 				};
-				if (typeof doc.createElementNS === 'function') {
-					st.styleBar = mountCslInlineStyleBar({
-						doc,
-						prefs: this.kernel.prefs,
-						onStyleChanged: () => { void this.refreshAll(); },
-					});
-				}
 				this.states.set(body, st);
 				this.bindBodyEvents(st);
 				this.updateItems(st, item, setEnabled);
