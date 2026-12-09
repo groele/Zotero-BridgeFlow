@@ -1,3 +1,31 @@
+## v1.9.7 - 2026-12-09
+
+### Fixed
+- **Daily Folder**: Deduplicate concurrent `ensureCollection` calls with an in-flight lock, guard against read-only/feed/cross-library filing, prefer window-scoped `ZoteroPane` over `getActiveZoteroPane()`, process `autoFileNewItems` buckets sequentially with error logging, add `rescanSeq` staleness protection and popup repositioning in `calendar-popup.ts`, isolate keyboard shortcuts from input fields, and fix bridge-button text ellipsis overflow.
+- **Citation Lookup & Batch Lookup**: Clear stale `data-l10n-id`/`data-l10n-args` before rendering batch progress/results, add in-flight lock and status feedback to batch Word insertion, catch batch lookup errors in `CitationLookupSectionController` and invoke all active cleanups on `unregister()`, stop `Zotero.Search` 0-hit prefilters from falling back to full-library `Zotero.Items.getAll()`, and target the visible item-pane lookup input in `openCitationLookupInWindow`.
+- **Reader Citation Preview, Minimap & Figures**: Clean up active resize listeners on `CitationPreviewCard.hide()` and window `blur`, tolerate malformed percent-encoding in DOI URLs, dismiss citation preview on `Escape`/outside clicks from `chromeDoc` with iframe-relative fallback positioning, unwrap Xray `PDFViewerApplication.pagesCount` in `ReaderMinimapController`, guard `FigurePinManager.toggleCrossTab` when the origin reader window is closed, and prevent double-click sidebar close races in `FigureInspectorController`.
+- **Gallery & Word Reminders UI**: Allow `.zbf-gal-sel-bar` to wrap cleanly inside narrow panes, guard Gallery "Open as Group" with an in-flight lock and `Promise.allSettled`, and add `flex: 1 1 0` on `.zbf-wc-rem-src` so reminder action buttons stay aligned on the right.
+
+## v1.9.6 - 2026-12-09
+
+### Fixed
+- **Citation Lookup UI & Search**: Replace value-bearing `zbf-lookup-clear` with attribute-only `zbf-lookup-clear-icon` on the `✕` clear button to eliminate vertical text overflow, and replace the invalid Zotero 10 `date` `contains` search condition with `quicksearch-titleCreatorYear`.
+
+## v1.9.5 - 2026-12-09
+
+### Removed
+- Remove the blue `⊞ 文献对比矩阵` quick button from the Notes & Annotations Hub header.
+
+## v1.9.4 - 2026-12-09
+
+### Removed
+- Revert the inline CSL style switcher bar from the Citation Preview item pane section.
+
+## v1.9.3 - 2026-12-08
+
+### Improved
+- Add batch citation lookup, external DOI/arXiv quick actions on lookup misses, Gallery multi-select floating action bar, and Reader citation hover/selection preview card.
+
 ## v1.9.2 - 2026-12-07
 
 ### Improved

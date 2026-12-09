@@ -56,7 +56,9 @@ export function extractReferenceQueryFromLink(href: string, linkText = ''): Extr
 
 	const doiMatch = rawHref.match(DOI_LINK_RE);
 	if (doiMatch) {
-		return { kind: 'doi', query: decodeURIComponent(doiMatch[1]) };
+		let decoded = doiMatch[1];
+		try { decoded = decodeURIComponent(doiMatch[1]); } catch { /* keep raw */ }
+		return { kind: 'doi', query: decoded };
 	}
 
 	const arxivMatch = rawHref.match(ARXIV_LINK_RE);

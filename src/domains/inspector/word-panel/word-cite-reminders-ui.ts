@@ -142,7 +142,7 @@ export const REMINDERS_CARD_CSS = `
 	background: var(--zbf-wc-well-soft); border-color: var(--zbf-wc-line); color: var(--zbf-wc-fg-muted);
 }
 .zbf-wc-rem-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 9.5px; min-width: 0; }
-.zbf-wc-rem-src { color: var(--zbf-wc-fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.zbf-wc-rem-src { flex: 1 1 0; color: var(--zbf-wc-fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .zbf-wc-rem-act {
 	flex: none; appearance: none; height: 20px; padding: 0 7px; border-radius: 4px;
 	border: 1px solid var(--zbf-wc-line); background: var(--zbf-wc-card);

@@ -234,15 +234,17 @@ export const DAILY_FOLDER_CSS = `
 .zbf-df-file-btn:disabled { opacity: 0.48; cursor: not-allowed; }
 .zbf-df-bridge-btn {
 	flex: 1 1 0;
+	min-width: 0;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	gap: 5px;
 	text-align: center;
 	overflow: hidden;
-	text-overflow: ellipsis;
 	transition: background-color 0.14s, border-color 0.14s, color 0.14s, box-shadow 0.14s;
 }
+.zbf-df-bridge-btn > svg { flex: none; }
+.zbf-df-bridge-btn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zbf-df-bridge-btn[data-df-action="workspace"]:hover:not(:disabled) {
 	background: light-dark(#eef2ff, rgba(99,102,241,0.18));
 	border-color: light-dark(#635bd9, #818cf8);

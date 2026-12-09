@@ -284,22 +284,25 @@ export class DailyFolderPopupController {
 			});
 		});
 
+		let rescanSeq = 0;
 		const runRescan = (forceRescan = true) => {
 			if (!forceRescan) {
 				if (viewMode === 'days') renderDays();
 				return;
 			}
+			const seq = ++rescanSeq;
 			const cfgNow = this.getConfig();
 			void scanExistingDailyDates(this.win, cfgNow.rootName, cfgNow.dateFormat).then((map) => {
-				if (!this.isOpen()) return;
+				if (!this.isOpen() || seq !== rescanSeq) return;
 				existingMap = map;
 				if (viewMode === 'days') renderDays();
-			});
+			}).catch(() => {});
 		};
 		this.refreshFn = runRescan;
 
 		syncHint();
 		syncView();
+		positionDailyPopup(this.win, popup, anchor);
 		runRescan(true);
 
 		const onMouseDown = (ev: MouseEvent) => {
@@ -308,9 +311,16 @@ export class DailyFolderPopupController {
 			if (target && !popup.contains(target) && !this.ctxMenuEl?.contains(target) && !anchor?.contains?.(target)) this.close();
 		};
 		const onKeyDown = (ev: KeyboardEvent) => {
-			if (ev.key === 'Escape') this.close();
-			else if (viewMode === 'days' && ev.key === 'ArrowLeft') { current.setMonth(current.getMonth() - 1); renderDays(); }
-			else if (viewMode === 'days' && ev.key === 'ArrowRight') { current.setMonth(current.getMonth() + 1); renderDays(); }
+			if (ev.key === 'Escape') {
+				ev.preventDefault(); ev.stopPropagation();
+				if (this.ctxMenuEl) closeCtxMenu();
+				else this.close();
+				return;
+			}
+			const tag = String((ev.target as Element | null)?.tagName || '').toLowerCase();
+			if (tag === 'input' || tag === 'textarea' || (ev.target as HTMLElement | null)?.isContentEditable) return;
+			if (viewMode === 'days' && ev.key === 'ArrowLeft') { ev.preventDefault(); ev.stopPropagation(); current.setMonth(current.getMonth() - 1); renderDays(); }
+			else if (viewMode === 'days' && ev.key === 'ArrowRight') { ev.preventDefault(); ev.stopPropagation(); current.setMonth(current.getMonth() + 1); renderDays(); }
 		};
 		const onReposition = () => { if (this.popupEl) positionDailyPopup(this.win, this.popupEl, anchor); };
 		const onFocus = () => { this.refreshIfDateChanged(); };
@@ -330,21 +340,13 @@ export class DailyFolderPopupController {
 	}
 
 	close(): void {
-		for (const fn of this.cleanupFns) {
-			try { fn(); } catch { /* ignore */ }
-		}
+		for (const fn of this.cleanupFns) { try { fn(); } catch { /* ignore */ } }
 		this.cleanupFns = [];
-		if (this.ctxMenuEl) {
-			try { this.ctxMenuEl.remove(); } catch { /* ignore */ }
-			this.ctxMenuEl = null;
-		}
-		if (this.popupEl) {
-			try { this.popupEl.remove(); } catch { /* ignore */ }
-			this.popupEl = null;
-		}
-		if (this.anchorEl) {
-			try { this.anchorEl.setAttribute('aria-pressed', 'false'); } catch { /* ignore */ }
-			this.anchorEl = null;
-		}
+		try { this.ctxMenuEl?.remove(); } catch { /* ignore */ }
+		this.ctxMenuEl = null;
+		try { this.popupEl?.remove(); } catch { /* ignore */ }
+		this.popupEl = null;
+		try { this.anchorEl?.setAttribute('aria-pressed', 'false'); } catch { /* ignore */ }
+		this.anchorEl = null;
 	}
 }

@@ -24,6 +24,7 @@ export class CitationLookupSectionController {
 	private anchorSectionID: string | false = false;
 	private readonly syncLibrary = new WeakMap<HTMLElement, () => void>();
 	private readonly cleanups = new WeakMap<HTMLElement, () => void>();
+	private readonly activeCleanups = new Set<() => void>();
 	private readonly kernel: PluginKernel;
 	private readonly services: ServiceContainer;
 	private readonly engine: CitationLookupEngine;
@@ -74,6 +75,8 @@ export class CitationLookupSectionController {
 	}
 
 	unregister(): void {
+		for (const fn of [...this.activeCleanups]) { try { fn(); } catch { /* ignore */ } }
+		this.activeCleanups.clear();
 		this.services.panePositions.setTarget('citation-lookup', null);
 		this.sectionID = false;
 		this.unregisterFn?.();
@@ -174,7 +177,12 @@ export class CitationLookupSectionController {
 			if (pasteTimer !== undefined) clearTimeout(pasteTimer);
 			pasteTimer = undefined;
 		};
-		this.cleanups.set(body, () => { request++; lookupController?.abort(); cancelPaste(); offCacheStatus(); });
+		const cleanup = () => {
+			this.activeCleanups.delete(cleanup);
+			request++; lookupController?.abort(); cancelPaste(); offCacheStatus();
+		};
+		this.activeCleanups.add(cleanup);
+		this.cleanups.set(body, cleanup);
 
 		const resolveItem = (candidate: LookupCandidate): any =>
 			candidate.item || (globalThis as any).Zotero?.Items?.get?.(candidate.itemID) || null;
@@ -202,14 +210,19 @@ export class CitationLookupSectionController {
 			if (!textToSearch.trim()) { showEmptyGuide(); return; }
 			if (batchLines.length >= 2) {
 				const wordPort = this.kernel.prefs.get('modules.wordCite.enable') ? this.kernel.ports.get('word-cite') : undefined;
-				await executeBatchLookup({
-					lines: batchLines, doc, statusDiv, engine: this.engine, libraryID,
-					useHistory: this.kernel.prefs.get('inspector.lookup.historyEnable'),
-					signal: controller.signal, isActive,
-					onLocate: (id) => locateItemInZoteroLibrary(id, { win: doc.defaultView }),
-					onSelectAll: (ids) => { void Promise.resolve(pane?.selectItems?.(ids)).catch(() => {}); },
-					onCiteWord: wordPort ? (ids) => wordPort.insertItems(ids, doc.defaultView ?? undefined) : undefined,
-				});
+				try {
+					await executeBatchLookup({
+						lines: batchLines, doc, statusDiv, engine: this.engine, libraryID,
+						useHistory: this.kernel.prefs.get('inspector.lookup.historyEnable'),
+						signal: controller.signal, isActive,
+						onLocate: (id) => locateItemInZoteroLibrary(id, { win: doc.defaultView }),
+						onSelectAll: (ids) => { void Promise.resolve(pane?.selectItems?.(ids)).catch(() => {}); },
+						onCiteWord: wordPort ? (ids) => wordPort.insertItems(ids, doc.defaultView ?? undefined) : undefined,
+					});
+				} catch (error) {
+					this.kernel.logger.error('inspector:lookup:batch', error);
+					if (isActive()) setLookupL10n(statusDiv, 'zbf-lookup-status-error', '查询失败，请重试或重新粘贴引文。');
+				}
 				return;
 			}
 			const cb = {

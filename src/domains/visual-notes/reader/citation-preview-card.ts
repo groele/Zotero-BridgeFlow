@@ -95,6 +95,7 @@ export class CitationPreviewCard {
 	private readonly doc: Document;
 	private readonly handlers: CitationPreviewCardHandlers;
 	private cardEl: HTMLElement | null = null;
+	private activeResizeCleanup: (() => void) | null = null;
 	private pointerInside = false;
 	private widthPx = 360;
 	private heightPx = 0;
@@ -113,6 +114,8 @@ export class CitationPreviewCard {
 	}
 
 	hide(): void {
+		this.activeResizeCleanup?.();
+		this.activeResizeCleanup = null;
 		this.pointerInside = false;
 		this.cardEl?.remove?.();
 		this.cardEl = null;
@@ -273,9 +276,14 @@ export class CitationPreviewCard {
 			const onUp = () => {
 				this.doc.removeEventListener('mousemove', onMove, true);
 				this.doc.removeEventListener('mouseup', onUp, true);
+				this.doc.defaultView?.removeEventListener?.('blur', onUp);
+				if (this.activeResizeCleanup === onUp) this.activeResizeCleanup = null;
 			};
+			this.activeResizeCleanup?.();
+			this.activeResizeCleanup = onUp;
 			this.doc.addEventListener('mousemove', onMove, true);
 			this.doc.addEventListener('mouseup', onUp, true);
+			this.doc.defaultView?.addEventListener?.('blur', onUp);
 		});
 		return handle;
 	}

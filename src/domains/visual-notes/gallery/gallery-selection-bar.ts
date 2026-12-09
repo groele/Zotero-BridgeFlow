@@ -43,10 +43,18 @@ export function syncGallerySelectionBar(opts: {
 
 	const wsPort = kernel.ports.get('workspace');
 	if (wsPort) {
-		addBtn(zh ? '打开并归组' : 'Open as Group', false, () => {
+		const openGroupLabel = zh ? '打开并归组' : 'Open as Group';
+		addBtn(openGroupLabel, false, (btn) => {
+			if (btn.disabled) return;
+			btn.disabled = true;
+			btn.textContent = zh ? '打开中…' : 'Opening…';
 			const groupName = zh ? `画廊精选 (${ids.length})` : `Gallery Selection (${ids.length})`;
-			void Promise.all(ids.slice(0, 12).map((id) => wsPort.focusOrOpenItem({ itemID: id, preferExistingTab: true }, win)))
-				.then(() => { wsPort.groupOpenTabsByItemIDs(groupName, ids, win); });
+			void Promise.allSettled(ids.slice(0, 12).map((id) => wsPort.focusOrOpenItem({ itemID: id, preferExistingTab: true }, win)))
+				.then(() => { wsPort.groupOpenTabsByItemIDs(groupName, ids, win); })
+				.catch(() => {})
+				.finally(() => {
+					if (btn.isConnected) { btn.disabled = false; btn.textContent = openGroupLabel; }
+				});
 		});
 	}
 

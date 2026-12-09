@@ -16,6 +16,7 @@ import {
 	subscribeReaderPdfLifecycle,
 	type ReaderPdfSurface,
 } from '../../../services/host/reader-margin-adapter.ts';
+import { unwrapXray } from '../../../services/host/host-queries.ts';
 import type { TabReadingProgress } from '../../../services/reading-stats.ts';
 import { ensureMinimapStyles, removeMinimapStyles } from './reader-minimap-styles.ts';
 import {
@@ -237,7 +238,9 @@ export class ReaderMinimapController {
 			return;
 		}
 		const progress = this.resolveReadingProgress(surface);
-		const fallbackPages = Number((surface.primaryWin as any)?.PDFViewerApplication?.pagesCount || progress?.totalPages || 0);
+		const unwrappedWin = unwrapXray(surface.primaryWin) as { PDFViewerApplication?: unknown } | null;
+		const pdfApp = unwrapXray(unwrappedWin?.PDFViewerApplication) as { pagesCount?: number } | null;
+		const fallbackPages = Number(pdfApp?.pagesCount || progress?.totalPages || 0);
 		const effectiveTotalPages = this.lastTotalPages > 0 ? this.lastTotalPages : Math.max(0, Math.floor(fallbackPages));
 		const model = buildMinimapModel({
 			totalPages: effectiveTotalPages,

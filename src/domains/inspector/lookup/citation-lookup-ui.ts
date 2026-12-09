@@ -206,16 +206,23 @@ export function readSystemClipboardText(): string {
 	}
 }
 
+function pickVisibleElement<T extends HTMLElement>(doc: Document, selector: string): T | null {
+	const list = Array.from(doc.querySelectorAll?.(selector) || []) as T[];
+	if (!list.length) return doc.querySelector(selector) as T | null;
+	return list.find((el) => !el.hidden && !el.closest?.('[hidden]') && (el.offsetParent !== null || typeof el.offsetParent === 'undefined')) || list[0];
+}
+
 export function openCitationLookupInWindow(doc: Document | null | undefined, query: string): boolean {
 	if (!doc) return false;
-	const navBtn = doc.querySelector('[data-pane*="bridgeflow-citation-lookup"]') as HTMLElement | null;
+	const navBtn = pickVisibleElement<HTMLElement>(doc, '[data-pane*="bridgeflow-citation-lookup"]');
 	if (navBtn && typeof navBtn.click === 'function') navBtn.click();
-	const input = doc.querySelector('.viewflow-lookup-input') as HTMLInputElement | null;
+	const input = pickVisibleElement<HTMLInputElement>(doc, '.viewflow-lookup-input');
 	if (!input) return false;
 	input.value = query;
+	const container = input.closest?.('.viewflow-lookup-container') as HTMLElement | null;
 	const clearBtn = input.parentElement?.querySelector('.viewflow-lookup-clear') as HTMLButtonElement | null;
 	if (clearBtn) clearBtn.hidden = !query;
-	const searchBtn = doc.querySelector('.viewflow-lookup-search') as HTMLButtonElement | null;
+	const searchBtn = (container?.querySelector('.viewflow-lookup-search') || pickVisibleElement<HTMLButtonElement>(doc, '.viewflow-lookup-search')) as HTMLButtonElement | null;
 	if (searchBtn && typeof searchBtn.click === 'function') searchBtn.click();
 	input.focus?.();
 	return true;

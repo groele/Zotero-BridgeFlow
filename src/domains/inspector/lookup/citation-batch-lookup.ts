@@ -1,5 +1,6 @@
 import { isChineseLocale } from '../../../kernel/locale.ts';
 import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
+import { clearLookupResult } from '../csl-preview/inspector-styles.ts';
 import type { CitationLookupEngine, LookupCandidate, RichLookupOutcome } from './citation-lookup-engine.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
@@ -89,6 +90,7 @@ export async function executeBatchLookup(opts: {
 }): Promise<void> {
 	const { lines, doc, statusDiv, engine, libraryID, useHistory, signal, isActive } = opts;
 	const zh = isChineseLocale(doc);
+	clearLookupResult(statusDiv);
 	statusDiv.textContent = zh
 		? `正在批量反查 ${lines.length} 条引文…`
 		: `Looking up ${lines.length} citations…`;
@@ -102,7 +104,7 @@ export async function executeBatchLookup(opts: {
 	if (signal.aborted || !isActive()) return;
 
 	const matchedIDs = [...new Set(results.map((r) => r.best?.itemID || 0).filter((id) => id > 0))];
-	statusDiv.textContent = '';
+	clearLookupResult(statusDiv);
 
 	const card = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
 	card.className = 'viewflow-lookup-card';
@@ -151,8 +153,24 @@ export async function executeBatchLookup(opts: {
 		if (opts.onCiteWord) {
 			const citeBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 			citeBtn.type = 'button';
-			citeBtn.textContent = zh ? `批量插入 Word (${matchedIDs.length})` : `Insert to Word (${matchedIDs.length})`;
-			citeBtn.addEventListener('click', () => { void opts.onCiteWord?.(matchedIDs); });
+			const origLabel = zh ? `批量插入 Word (${matchedIDs.length})` : `Insert to Word (${matchedIDs.length})`;
+			citeBtn.textContent = origLabel;
+			const insertWord = opts.onCiteWord;
+			citeBtn.addEventListener('click', async () => {
+				if (citeBtn.disabled) return;
+				citeBtn.disabled = true;
+				citeBtn.textContent = zh ? '正在插入 Word…' : 'Inserting…';
+				try {
+					await insertWord(matchedIDs);
+					if (citeBtn.isConnected) citeBtn.textContent = zh ? '✓ 已触发插入' : '✓ Sent to Word';
+				} catch {
+					if (citeBtn.isConnected) citeBtn.textContent = zh ? '✕ 插入失败' : '✕ Failed';
+				} finally {
+					doc.defaultView?.setTimeout?.(() => {
+						if (citeBtn.isConnected) { citeBtn.textContent = origLabel; citeBtn.disabled = false; }
+					}, 1400) ?? (citeBtn.disabled = false);
+				}
+			});
 			bar.appendChild(citeBtn);
 		}
 		card.appendChild(bar);

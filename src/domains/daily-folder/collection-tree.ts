@@ -58,9 +58,21 @@ function parseDayKeyFromName(name: string, dateFormat: string): string | null {
 	return `${map.YYYY}-${map.MM}-${map.DD}`;
 }
 
+const inFlightCollections = new Map<string, Promise<any | null>>();
+
+function getWindowPane(win: Window): any {
+	return (win as any).ZoteroPane || (win as any).Zotero?.getActiveZoteroPane?.();
+}
+
+export function isDailyLibraryWritable(win: Window, libraryID: number): boolean {
+	const lib = (win as any).Zotero?.Libraries?.get?.(libraryID);
+	if (!lib) return true;
+	return lib.editable !== false && lib.libraryType !== 'feed';
+}
+
 export function resolveDailyLibraryID(win: Window): number {
 	const z = (win as any).Zotero;
-	const pane = z?.getActiveZoteroPane?.();
+	const pane = getWindowPane(win);
 	const id = resolveActivePaneLibraryID(pane);
 	if (typeof id === 'number' && id > 0) return id;
 	return Number(z?.Libraries?.userLibraryID || 1);
@@ -73,19 +85,31 @@ export async function ensureCollection(
 	libraryID: number,
 ): Promise<any | null> {
 	const z = (win as any).Zotero;
-	if (!z?.Collections) return null;
-	const list: any[] = parentID
-		? (z.Collections.getByParent?.(parentID) || [])
-		: (z.Collections.getByLibrary?.(libraryID) || []).filter((c: any) => !c.parentID);
-	const existing = list.find((c) => String(c?.name || '') === name);
-	if (existing) return existing;
+	if (!z?.Collections || !isDailyLibraryWritable(win, libraryID)) return null;
+	const key = `${libraryID}:${parentID ?? 0}:${name}`;
+	const pending = inFlightCollections.get(key);
+	if (pending) return pending;
 
-	const coll = new z.Collection();
-	coll.name = name;
-	coll.libraryID = libraryID;
-	if (parentID) coll.parentID = parentID;
-	await coll.saveTx();
-	return coll;
+	const task = (async () => {
+		const list: any[] = parentID
+			? (z.Collections.getByParent?.(parentID) || [])
+			: (z.Collections.getByLibrary?.(libraryID) || []).filter((c: any) => !c.parentID);
+		const existing = list.find((c) => String(c?.name || '') === name);
+		if (existing) return existing;
+
+		const coll = new z.Collection();
+		coll.name = name;
+		coll.libraryID = libraryID;
+		if (parentID) coll.parentID = parentID;
+		await coll.saveTx();
+		return coll;
+	})();
+	inFlightCollections.set(key, task);
+	try {
+		return await task;
+	} finally {
+		if (inFlightCollections.get(key) === task) inFlightCollections.delete(key);
+	}
 }
 
 export async function scanExistingDailyDates(
@@ -126,10 +150,12 @@ export async function ensureDailyCollectionOnly(
 	win: Window,
 	date: Date,
 	options: DailyCollectionOptions,
+	explicitLibraryID?: number,
 ): Promise<{ path: any[]; target: any; createdCount: number } | null> {
 	const z = (win as any).Zotero;
 	if (!z?.Collections) return null;
-	const libraryID = resolveDailyLibraryID(win);
+	const libraryID = explicitLibraryID && explicitLibraryID > 0 ? explicitLibraryID : resolveDailyLibraryID(win);
+	if (!isDailyLibraryWritable(win, libraryID)) return null;
 	const segments = [options.rootName, ...buildDailyPathSegments(date, options.dateFormat, options.hierarchyMode)];
 	let parentID: number | null = null;
 	const path: any[] = [];
@@ -165,14 +191,19 @@ export async function fileItemsToDailyCollection(
 	items: readonly any[],
 	date: Date,
 	options: DailyCollectionOptions,
+	explicitLibraryID?: number,
 ): Promise<{ added: number; totalSelected: number; collection: any | null }> {
 	const topItems = items.filter((it) =>
-		it && (typeof it.isRegularItem === 'function' ? it.isRegularItem() : !it.parentItemID && Boolean(it.id)),
+		it && (typeof it.isRegularItem === 'function' ? it.isRegularItem() : !it.parentItemID && Boolean(it.id))
+		&& isDailyLibraryWritable(win, Number(it.libraryID || 0)),
 	);
 	if (!topItems.length) {
 		return { added: 0, totalSelected: 0, collection: null };
 	}
-	const ensured = await ensureDailyCollectionOnly(win, date, options);
+	const targetLibID = explicitLibraryID && explicitLibraryID > 0
+		? explicitLibraryID
+		: (Number(topItems[0]?.libraryID || 0) || resolveDailyLibraryID(win));
+	const ensured = await ensureDailyCollectionOnly(win, date, options, targetLibID);
 	const target = ensured?.target ?? null;
 	if (!target) {
 		return { added: 0, totalSelected: topItems.length, collection: null };
@@ -180,6 +211,7 @@ export async function fileItemsToDailyCollection(
 	let added = 0;
 	for (const item of topItems) {
 		try {
+			if (item.libraryID && Number(item.libraryID) !== targetLibID) continue;
 			const inColl = typeof item.inCollection === 'function' ? item.inCollection(target.id) : false;
 			if (!inColl && typeof item.addToCollection === 'function') {
 				item.addToCollection(target.id);
@@ -196,8 +228,7 @@ export async function addSelectedItemsToDailyCollection(
 	date: Date,
 	options: DailyCollectionOptions,
 ): Promise<{ added: number; totalSelected: number; collection: any | null }> {
-	const z = (win as any).Zotero;
-	const pane = z?.getActiveZoteroPane?.();
+	const pane = getWindowPane(win);
 	const selected: any[] = pane?.getSelectedItems?.() || [];
 	return fileItemsToDailyCollection(win, selected, date, options);
 }
@@ -232,7 +263,7 @@ export async function gotoDailyCollection(
 	options: DailyCollectionOptions & { createIfMissing: boolean },
 ): Promise<any | null> {
 	const z = (win as any).Zotero;
-	const pane = z?.getActiveZoteroPane?.();
+	const pane = getWindowPane(win);
 	if (!pane) return null;
 
 	let path = await findDailyCollectionPath(win, date, options.rootName, options.dateFormat, options.hierarchyMode);

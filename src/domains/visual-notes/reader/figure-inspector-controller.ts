@@ -223,10 +223,8 @@ export class ReaderFigureInspectorController {
 
 		const onKeyDown = (ev: Event) => {
 			if ((ev as KeyboardEvent).key === 'Escape' && panel.isOpen()) {
-				ev.preventDefault();
-				ev.stopPropagation();
-				panel.hide();
-				btn?.focus?.();
+				ev.preventDefault(); ev.stopPropagation();
+				panel.hide(); btn?.focus?.();
 			}
 		};
 		const onClick = (ev: Event) => {
@@ -239,20 +237,22 @@ export class ReaderFigureInspectorController {
 		chromeDoc.addEventListener?.('keydown', onKeyDown, true);
 		chromeDoc.addEventListener?.('click', onClick, true);
 
+		let openingSidebar = false;
 		const togglePanel = async () => {
-			if (panel.isOpen()) {
-				panel.hide();
-				return;
-			}
+			if (openingSidebar) return;
+			if (panel.isOpen()) { panel.hide(); return; }
 			scanAbort?.abort();
 			const controller = makeAbortController(chromeDoc.defaultView);
 			scanAbort = controller;
 			const sidebarToggle = chromeDoc.getElementById?.('sidebarToggle');
 			if (!chromeDoc.getElementById?.('sidebarContent') && sidebarToggle) {
-				sidebarToggle.click();
-				for (let i = 0; i < 20 && !controller.signal.aborted && !chromeDoc.getElementById('sidebarContent'); i++) {
-					await new Promise<void>((resolve) => setTimeout(resolve, 20));
-				}
+				openingSidebar = true;
+				try {
+					sidebarToggle.click();
+					for (let i = 0; i < 20 && !controller.signal.aborted && !chromeDoc.getElementById('sidebarContent'); i++) {
+						await new Promise<void>((resolve) => setTimeout(resolve, 20));
+					}
+				} finally { openingSidebar = false; }
 			}
 			if (controller.signal.aborted || !chromeDoc.getElementById?.('sidebarContent')) return;
 			panel.showLoading();

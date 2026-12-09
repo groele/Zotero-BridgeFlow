@@ -118,6 +118,10 @@ export class FigurePinManager {
 		if (!entry) return false;
 		const mainDoc = (globalThis as unknown as { Zotero?: { getMainWindow?: () => Window | null } }).Zotero?.getMainWindow?.()?.document ?? null;
 		const nextCross = !entry.state.crossTab;
+		if (!nextCross) {
+			const originWin = entry.originDoc?.defaultView;
+			if (originWin?.closed) return entry.state.crossTab;
+		}
 		const targetDoc = nextCross ? (mainDoc || entry.originDoc) : entry.originDoc;
 		entry.state.crossTab = nextCross && targetDoc !== entry.originDoc;
 		this.mountEntry(entry, targetDoc);

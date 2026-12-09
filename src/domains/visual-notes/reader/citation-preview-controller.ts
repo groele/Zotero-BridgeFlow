@@ -237,9 +237,10 @@ export class ReaderCitationPreviewController {
 
 		const onPointerDown = (ev: Event) => {
 			if (!card.isOpen()) return;
-			const target = ev.target as Node | null;
+			const target = ev.target as Element | null;
 			const cardEl = doc.getElementById('zbf-cite-preview-card');
 			if (cardEl && target && cardEl.contains(target)) return;
+			if (target?.closest?.('.zbf-popup-cite-preview-btn')) return;
 			card.hide();
 		};
 
@@ -247,6 +248,10 @@ export class ReaderCitationPreviewController {
 		doc.addEventListener('mouseout', onMouseOut, true);
 		doc.addEventListener('keydown', onKeyDown, true);
 		doc.addEventListener('pointerdown', onPointerDown, true);
+		if (chromeDoc && chromeDoc !== doc) {
+			chromeDoc.addEventListener('keydown', onKeyDown, true);
+			chromeDoc.addEventListener('pointerdown', onPointerDown, true);
+		}
 
 		const disposePopupBtn = this.bindSelectionPopupButton(surface.reader, chromeDoc, surface, (rect, text) => {
 			void runPreview(rect, text);
@@ -259,6 +264,10 @@ export class ReaderCitationPreviewController {
 			doc.removeEventListener('mouseout', onMouseOut, true);
 			doc.removeEventListener('keydown', onKeyDown, true);
 			doc.removeEventListener('pointerdown', onPointerDown, true);
+			if (chromeDoc && chromeDoc !== doc) {
+				chromeDoc.removeEventListener('keydown', onKeyDown, true);
+				chromeDoc.removeEventListener('pointerdown', onPointerDown, true);
+			}
 			disposePopupBtn();
 			card.hide();
 		};
@@ -280,7 +289,14 @@ export class ReaderCitationPreviewController {
 				const range = surface.primaryWin.getSelection?.()?.rangeCount
 					? surface.primaryWin.getSelection()?.getRangeAt(0)
 					: null;
-				return { rect: range?.getBoundingClientRect?.() || btn.getBoundingClientRect(), text: sel };
+				const rangeRect = range?.getBoundingClientRect?.();
+				if (rangeRect && (rangeRect.width > 0 || rangeRect.height > 0)) return { rect: rangeRect, text: sel };
+				const btnRect = btn.getBoundingClientRect();
+				const frameRect = (surface.primaryWin.frameElement as Element | null)?.getBoundingClientRect?.();
+				const rect = frameRect
+					? { left: btnRect.left - frameRect.left, top: btnRect.top - frameRect.top, right: btnRect.right - frameRect.left, bottom: btnRect.bottom - frameRect.top }
+					: { left: 24, top: 64, right: 120, bottom: 88 };
+				return { rect, text: sel };
 			},
 			onTrigger,
 		);

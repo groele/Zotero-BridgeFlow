@@ -209,7 +209,8 @@ export class CitationLookupEngine {
 			}
 			const rawIDs = await search.search();
 			if (signal?.aborted) return [];
-			if (!Array.isArray(rawIDs) || rawIDs.length === 0) return null;
+			if (!Array.isArray(rawIDs)) return null;
+			if (rawIDs.length === 0) return targetDoi ? [] : null;
 			const bounded = rawIDs.slice(0, SEARCH_PREFILTER_LIMIT);
 			const items = await zotero.Items.getAsync(bounded);
 			if (signal?.aborted) return [];

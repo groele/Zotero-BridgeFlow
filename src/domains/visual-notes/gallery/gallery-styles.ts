@@ -120,7 +120,7 @@ export const GALLERY_BOARD_CSS = `
 .zbf-gal-more:hover { background: light-dark(#f8fafc, #334155); border-color: light-dark(rgba(79,70,229,0.35), rgba(129,140,248,0.4)); box-shadow: 0 2px 8px rgba(15,23,42,0.06); }
 .zbf-gal-more:active { transform: scale(0.97); }
 .zbf-gal-word-badge { position: absolute; top: 6px; left: 6px; z-index: 2; padding: 1.5px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 700; background: light-dark(rgba(37,99,235,0.92), rgba(59,130,246,0.92)); color: #ffffff; box-shadow: 0 2px 6px rgba(37,99,235,0.28); pointer-events: none; }
-.zbf-gal-sel-bar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 30; display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; background: light-dark(rgba(15,23,42,0.92), rgba(30,41,59,0.96)); color: #f8fafc; box-shadow: 0 10px 28px rgba(15,23,42,0.28); backdrop-filter: blur(10px); }
+.zbf-gal-sel-bar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 30; display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 7px; max-width: calc(100% - 20px); padding: 6px 12px; border-radius: 16px; background: light-dark(rgba(15,23,42,0.92), rgba(30,41,59,0.96)); color: #f8fafc; box-shadow: 0 10px 28px rgba(15,23,42,0.28); backdrop-filter: blur(10px); }
 .zbf-gal-sel-count { font-size: 12px; font-weight: 600; padding-inline-end: 4px; }
 .zbf-gal-sel-btn { appearance: none; border: 1px solid rgba(255,255,255,0.18); border-radius: 999px; padding: 3px 10px; background: rgba(255,255,255,0.09); color: #f8fafc; font-size: 11.5px; font-weight: 500; cursor: pointer; }
 .zbf-gal-sel-btn:hover { background: rgba(255,255,255,0.2); }

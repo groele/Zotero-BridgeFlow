@@ -183,20 +183,23 @@ export class DailyFolderDomainModule implements DomainModule {
 				if (!items.length) return;
 				const cfg = this.getConfig();
 				const now = new Date();
-				const grouped = new Map<string, { date: Date; list: any[] }>();
+				const grouped = new Map<string, { libraryID: number; date: Date; list: any[] }>();
 				for (const item of items) {
+					const libId = Number(item.libraryID || 0);
 					const dt = resolveItemAddedDate(item, now);
-					const key = formatIsoDateKey(dt);
+					const key = `${libId}:${formatIsoDateKey(dt)}`;
 					const bucket = grouped.get(key);
 					if (bucket) bucket.list.push(item);
-					else grouped.set(key, { date: dt, list: [item] });
+					else grouped.set(key, { libraryID: libId, date: dt, list: [item] });
 				}
-				void Promise.all([...grouped.values()].map((b) => fileItemsToDailyCollection(targetWin, b.list, b.date, cfg)))
-					.then(() => {
-						for (const entry of this.windows.values()) {
-							if (entry.popup.isOpen()) entry.popup.refresh(true);
-						}
-					});
+				void (async () => {
+					for (const b of grouped.values()) {
+						await fileItemsToDailyCollection(targetWin, b.list, b.date, cfg, b.libraryID || undefined);
+					}
+					for (const entry of this.windows.values()) {
+						if (entry.popup.isOpen()) entry.popup.refresh(true);
+					}
+				})().catch((err) => this.kernel.logger.error('daily-folder:auto-file', err));
 			}),
 		);
 	}
