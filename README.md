@@ -142,4 +142,39 @@ npm run build   # 编译产物 + 架构守卫 + 确定性打包 dist/Zotero-Brid
 
 ## 开源协议与致谢
 
-本项目采用 **GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)** 协议，致谢原 Zotero TabFlow、Zotero ViewFlow（基于 ZoteroPreview）、Zotero CiteFlow（基于 Easier Citation）以及 Tab Enhance、Tab Manager、Weavero、daily-folder-for-zotero（MIT）等上游开源社区贡献者。
+### 开源协议
+
+- 本项目采用 **[GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)](LICENSE)** 协议开源。
+- 本项目为独立维护的科研工作流整合插件，与 [Zotero](https://www.zotero.org/) 官方、Microsoft 官方及下方所有上游参考插件作者均无隶属关系。各上游项目与第三方组件的原始版权、署名及许可证义务继续归各自权利人所有。
+
+### 整合来源（Zotero Flow 系列原独立插件）
+
+| 原独立插件 | 仓库链接 | 对应子系统 | 协议 |
+|---|---|---|---|
+| **Zotero TabFlow** | [groele/Zotero-TabFlow](https://github.com/groele/Zotero-TabFlow) | 多标签阅读工作区、分组、固定/休眠与会话快照 | AGPL-3.0-or-later |
+| **Zotero ViewFlow** | [groele/Zotero-ViewFlow](https://github.com/groele/Zotero-ViewFlow) | 条目侧栏 CSL 实时引文预览、紧凑引文反查与 PDF 对照 | Apache-2.0 |
+| **Zotero CiteFlow** | [groele/Zotero-CiteFlow](https://github.com/groele/Zotero-CiteFlow) | Microsoft Word 引用频次列、文档分类与拖拽插引 | AGPL-3.0-only |
+
+### 参考与致敬的上游开源插件
+
+本项目在架构演进、功能设计与交互细节上深入参考或衍生自以下优秀的开源 Zotero 插件，谨向各位原作者与社区贡献者致谢：
+
+| 参考插件 | 仓库链接 | 作者 | 主要参考特性 | 上游协议 |
+|---|---|---|---|---|
+| **ZoteroPreview** | [dcartertod/zotero-plugins](https://github.com/dcartertod/zotero-plugins) | David Carter | 条目侧栏实时 CSL 引文预览架构（ViewFlow 上游） | Apache-2.0 |
+| **Easier Citation** | [MuiseDestiny/zotero-citation](https://github.com/MuiseDestiny/zotero-citation) | MuiseDestiny (Polygon) | Word 引用列、文档临时分类、快捷键与拖拽插引（CiteFlow 上游） | AGPL-3.0-or-later |
+| **Tab Enhance** | [Rphone/zotero-tab-enhance](https://github.com/Rphone/zotero-tab-enhance) | Rphone | 垂直标签侧栏、三视图切换、持久化虚拟分组与右键增强 | AGPL-3.0 |
+| **Tab Manager** | [Ueky2000/zotero-tab-manager](https://github.com/Ueky2000/zotero-tab-manager) | Ueky2000 | 行内水平分组、备注别名、久未查看建议关闭与快速搜索 | AGPL-3.0 |
+| **Zotero Tab Manager** | [rg4sun/zotero-tab-manager](https://github.com/rg4sun/zotero-tab-manager) | rg4sun | Edge 风格水平彩色分组、拖动两标签叠放建组 | AGPL-3.0 |
+| **Weavero** | [mjthoraval/Weavero](https://github.com/mjthoraval/Weavero) | Marie-Jean Thoraval | 固定标签、工作区会话保存恢复、批注链接与 Zotero 10+ 现代实践 | AGPL-3.0 |
+| **Better Vertical Tabs** | [LightWindW/zotero-better-vertical-tabs](https://github.com/LightWindW/zotero-better-vertical-tabs) | LightWindW | 阅读器休眠释放内存、作者/刊名/阅读时间展示与悬停预览 | AGPL-3.0 |
+| **Vertical Tab Groups** | [Daniel-Addae/zotero-vertical-tab-groups](https://github.com/Daniel-Addae/zotero-vertical-tab-groups) | Daniel-Addae | 文献集合与垂直标签共存视图 | MIT |
+| **Group Tabs by Collection** | [ppavlidis/group-tabs-by-collection](https://github.com/ppavlidis/group-tabs-by-collection) | ppavlidis | 按所属文献集合自动归组及多集合归属规则 | 以原仓库为准 |
+| **Tab Groups** | [shourovj/zotero-tab-groups](https://github.com/shourovj/zotero-tab-groups) | shourovj | 彩色标签分组与拖拽排序交互 | AGPL-3.0 |
+| **GroupTag** | [Ares960826/zotero-grouptag](https://github.com/Ares960826/zotero-grouptag) | Ares960826 | Chrome 风格分组视觉与底色指示条 | 以原仓库为准 |
+| **Spotlight** | [Royshare/zotero-spotlight](https://github.com/Royshare/zotero-spotlight) | Royshare | `Ctrl+P` 全局快速查找与命令面板体验 | 以原仓库为准 |
+| **Daily Folder for Zotero** | [b3000kcn/daily-folder-for-zotero](https://github.com/b3000kcn/daily-folder-for-zotero) | b3000kcn | 按日期层级自动归档、工具栏日历弹窗与历史回填工作流 | MIT |
+
+### 生态与工程工具致谢
+
+感谢 [Zotero](https://github.com/zotero/zotero) 核心开发团队与 CSL 引用样式社区，以及 [TypeScript](https://github.com/microsoft/TypeScript)、[esbuild](https://github.com/evanw/esbuild)、[Valibot](https://github.com/fabian-hiller/valibot) 与 [zotero-types](https://github.com/windingwind/zotero-types) 等开源工具链维护者。
