@@ -45,8 +45,6 @@ export const COLLECTION_HUB_CSS = `
 .zbf-notebook-brief-input { appearance: none; -moz-appearance: none; box-sizing: border-box; margin: 0; width: 100%; max-width: 100%; min-width: 0; min-height: 30px; max-height: 124px; resize: vertical; padding: 5px 9px; border-radius: 7px; border: 1px solid light-dark(rgba(15,23,42,0.08), rgba(148,163,184,0.18)); background: light-dark(#f8fafc, #0f172a); color: inherit; font-family: inherit; font-size: 12.2px; line-height: 1.45; transition: border-color 0.14s, background-color 0.14s; }
 .zbf-notebook-brief-input:focus { outline: none; background: light-dark(#ffffff, #0f172a); border-color: #10b981; box-shadow: 0 0 0 3px rgba(16,185,129,0.12); }
 .zbf-notebook-note-box { min-width: 0; max-width: 100%; overflow: hidden; word-break: break-word; overflow-wrap: anywhere; padding: 8px 10px; border-radius: 8px; background: light-dark(#f8fafc, rgba(255,255,255,0.035)); border: 1px solid light-dark(rgba(15,23,42,0.06), rgba(148,163,184,0.12)); font-size: 12.2px; line-height: 1.52; color: light-dark(#334155, #cbd5e1); }
-.zbf-notebook-matrix-trigger { height: 28px; padding: 0 11px; border-radius: 8px; font-size: 12px; font-weight: 600; flex: none; }
-.zbf-notebook-matrix-trigger:disabled { opacity: 0.45; cursor: not-allowed; }
 .zbf-notebook-foot { display: flex; align-items: center; justify-content: flex-start; min-height: 18px; padding-top: 1px; flex: none; font-size: 11.5px; }
 `;
 

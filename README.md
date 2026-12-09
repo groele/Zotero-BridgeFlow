@@ -6,7 +6,7 @@
 
 **面向 Zotero 10 ~ 12 的一体化科研读写工作台**
 
-> 当前版本：**1.9.4** · 兼容范围：**Zotero `10.0` ~ `12.*`** · 开源协议：**AGPL-3.0-or-later**
+> 当前版本：**1.9.5** · 兼容范围：**Zotero `10.0` ~ `12.*`** · 开源协议：**AGPL-3.0-or-later**
 
 [下载最新版本](https://github.com/groele/Zotero-BridgeFlow/releases/latest) · [更新日志](CHANGELOG.md) · [安装包校验](#安装包完整性校验-v162)
 
@@ -132,11 +132,11 @@ npm run build   # 编译产物 + 架构守卫 + 确定性打包 dist/Zotero-Brid
 
 ---
 
-## 安装包完整性校验 (`v1.9.4`)
+## 安装包完整性校验 (`v1.9.5`)
 
-- 文件名：`Zotero-BridgeFlow-1.9.4.xpi`（`426,962` 字节，19 个运行时文件，确定性构建）
-- SHA-256：`40F5EBBA7AAD3E955E06C003E8A87D0D5B8FB69822C7E47B301D19F70BBCFC14`
-- SHA-512：`A5B3381C846BEC6C43C1C851FEABCAD544D4AC84697F7B0851F0ECEF3CA930B1C2048874B9C90C99A3B71B558B28FE79C7D87A4052189B9FD2485C5145BEA720`
+- 文件名：`Zotero-BridgeFlow-1.9.5.xpi`（`426,474` 字节，19 个运行时文件，确定性构建）
+- SHA-256：`99DD81AFFA7FB941C6406A368AA9664B130832314FBED436A854F66290BB4198`
+- SHA-512：`CF33CE42E78C4F3419892B133C065B0A7A65EEC3352DE57F23BD5687AA6E1EB5A94730CBD7EC37D0287DAF2818C13ACFDF8BD5DE732D97877727D992082AE2C3`
 
 ---
 

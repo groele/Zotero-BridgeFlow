@@ -25,9 +25,6 @@ export const READING_LAYOUT_CSS = `
 .zbf-notebook-check { padding: 2px 4px; border-radius: 5px; transition: background-color 0.14s ease; }
 .zbf-notebook-check:hover { background: light-dark(rgba(15,23,42,0.04), rgba(255,255,255,0.05)); }
 .zbf-notebook-check input[type="checkbox"] { accent-color: #4f46e5; margin: 0; }
-.zbf-notebook-matrix-trigger { border: 0; background: linear-gradient(135deg, #4f46e5 0%, #2563eb 100%); color: #ffffff; box-shadow: 0 2px 6px rgba(79,70,229,0.24); transition: filter 0.14s, box-shadow 0.14s, transform 0.12s; }
-.zbf-notebook-matrix-trigger:hover:not(:disabled) { filter: brightness(1.06); box-shadow: 0 4px 10px rgba(79,70,229,0.32); }
-.zbf-notebook-matrix-trigger:active:not(:disabled) { transform: scale(0.97); }
 .zbf-notebook-foot { padding: 8px 16px; background: light-dark(#ffffff, #131c2e); border-top: 1px solid light-dark(rgba(15,23,42,0.08), rgba(148,163,184,0.16)); }
 .zbf-notebook-foot .zbf-matrix-actions { flex-wrap: wrap; gap: 8px; }
 .zbf-notebook-foot .zbf-matrix-btn { border-radius: 7px; padding: 6px 12px; transition: background-color 0.16s, border-color 0.16s, box-shadow 0.16s, transform 0.12s; }
