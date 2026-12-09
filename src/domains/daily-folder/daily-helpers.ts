@@ -58,6 +58,23 @@ export function positionDailyPopup(win: Window, popup: HTMLElement, anchor: Elem
 	popup.style.top = `${Math.max(8, Math.round(top))}px`;
 }
 
+export function createChevronSvg(doc: Document, dir: 'left' | 'right'): Element {
+	const svg = doc.createElementNS(SVG_NS, 'svg');
+	svg.setAttribute('width', '14');
+	svg.setAttribute('height', '14');
+	svg.setAttribute('viewBox', '0 0 16 16');
+	svg.setAttribute('fill', 'none');
+	svg.setAttribute('aria-hidden', 'true');
+	const path = doc.createElementNS(SVG_NS, 'path');
+	path.setAttribute('d', dir === 'left' ? 'M10 3.5 5.5 8 10 12.5' : 'M6 3.5 10.5 8 6 12.5');
+	path.setAttribute('stroke', 'currentColor');
+	path.setAttribute('stroke-width', '1.7');
+	path.setAttribute('stroke-linecap', 'round');
+	path.setAttribute('stroke-linejoin', 'round');
+	svg.appendChild(path);
+	return svg;
+}
+
 export function createBridgeActionIcon(doc: Document, kind: 'workspace' | 'matrix'): Element {
 	const svg = doc.createElementNS(SVG_NS, 'svg');
 	svg.setAttribute('width', '13');

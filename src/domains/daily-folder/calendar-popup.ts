@@ -12,7 +12,7 @@ import {
 	type DailyHierarchyMode,
 } from './collection-tree.ts';
 import { openDailyCollectionInMatrix, openDailyCollectionInWorkspace } from './daily-bridges.ts';
-import { createBridgeActionIcon, positionDailyPopup, showDailyFeedbackToast } from './daily-helpers.ts';
+import { createBridgeActionIcon, createChevronSvg, positionDailyPopup, showDailyFeedbackToast } from './daily-helpers.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 export const DAILY_FOLDER_POPUP_ID = 'zbf-daily-folder-popup';
@@ -95,12 +95,14 @@ export class DailyFolderPopupController {
 		const prevBtn = el(doc, 'button');
 		prevBtn.type = 'button';
 		prevBtn.className = 'zbf-df-nav-btn';
-		prevBtn.textContent = '◀';
+		prevBtn.title = tLocale('上个月', 'Previous Month', doc);
+		prevBtn.appendChild(createChevronSvg(doc, 'left'));
 		const titleWrap = el(doc, 'div');
 		titleWrap.style.cssText = 'display:inline-flex;align-items:center;gap:4px';
 		const titleBtn = el(doc, 'button');
 		titleBtn.type = 'button';
 		titleBtn.className = 'zbf-df-title-btn';
+		titleBtn.title = tLocale('点击切换年份视图', 'Click to switch year', doc);
 		const resetBtn = el(doc, 'button');
 		resetBtn.type = 'button';
 		resetBtn.className = 'zbf-df-reset-btn';
@@ -109,7 +111,8 @@ export class DailyFolderPopupController {
 		const nextBtn = el(doc, 'button');
 		nextBtn.type = 'button';
 		nextBtn.className = 'zbf-df-nav-btn';
-		nextBtn.textContent = '▶';
+		nextBtn.title = tLocale('下个月', 'Next Month', doc);
+		nextBtn.appendChild(createChevronSvg(doc, 'right'));
 		header.append(prevBtn, titleWrap, nextBtn);
 
 		const grid = el(doc, 'div');
@@ -131,7 +134,8 @@ export class DailyFolderPopupController {
 		const fileBtn = el(doc, 'button');
 		fileBtn.type = 'button';
 		fileBtn.className = 'zbf-df-file-btn';
-		const selectedCount = ((this.win as any).Zotero?.getActiveZoteroPane?.()?.getSelectedItems?.() || []).length;
+		const activePane = (this.win as any).ZoteroPane || (this.win as any).Zotero?.getActiveZoteroPane?.();
+		const selectedCount = (activePane?.getSelectedItems?.() || []).length;
 		fileBtn.textContent = selectedCount > 0
 			? tLocale(`归档选中 (${selectedCount})`, `File (${selectedCount})`, doc)
 			: tLocale('归档选中', 'File Selected', doc);
@@ -148,8 +152,9 @@ export class DailyFolderPopupController {
 				wsBtn.type = 'button';
 				wsBtn.className = 'zbf-df-file-btn zbf-df-bridge-btn';
 				wsBtn.setAttribute('data-df-action', 'workspace');
+				wsBtn.title = tLocale('在工作区打开今日文献', "Open Today's Items in Workspace", doc);
 				const wsLabel = el(doc, 'span');
-				wsLabel.textContent = tLocale('在工作区打开今日文献', 'Open Today in Workspace', doc);
+				wsLabel.textContent = tLocale('今日工作区', "Today's Tabs", doc);
 				wsBtn.append(createBridgeActionIcon(doc, 'workspace'), wsLabel);
 				wsBtn.addEventListener('click', () => {
 					void openDailyCollectionInWorkspace(kernelRef, this.win, new Date(), this.getConfig()).then((res) => {
@@ -168,8 +173,9 @@ export class DailyFolderPopupController {
 				matrixBtn.type = 'button';
 				matrixBtn.className = 'zbf-df-file-btn zbf-df-bridge-btn';
 				matrixBtn.setAttribute('data-df-action', 'matrix');
+				matrixBtn.title = tLocale('生成今日批注对比矩阵', "Generate Today's Annotation Matrix", doc);
 				const matrixLabel = el(doc, 'span');
-				matrixLabel.textContent = tLocale('生成今日批注对比矩阵', "Today's Annotation Matrix", doc);
+				matrixLabel.textContent = tLocale('今日批注矩阵', "Today's Matrix", doc);
 				matrixBtn.append(createBridgeActionIcon(doc, 'matrix'), matrixLabel);
 				matrixBtn.addEventListener('click', () => {
 					void openDailyCollectionInMatrix(kernelRef, this.win, new Date(), this.getConfig()).then((count) => {

@@ -31,9 +31,9 @@ export const DAILY_FOLDER_CSS = `
 	box-sizing: border-box;
 	background: light-dark(#ffffff, #141d2f);
 	color: light-dark(#0f172a, #e2e8f0);
-	border: 1px solid light-dark(rgba(15,23,42,0.1), rgba(148,163,184,0.2));
+	border: 1px solid light-dark(rgba(15,23,42,0.14), rgba(148,163,184,0.24));
 	border-radius: 14px;
-	box-shadow: light-dark(0 18px 42px rgba(15,23,42,0.16), 0 18px 42px rgba(0,0,0,0.45));
+	box-shadow: light-dark(0 14px 36px rgba(15,23,42,0.16), 0 18px 42px rgba(0,0,0,0.48)), light-dark(0 2px 6px rgba(15,23,42,0.08), 0 2px 6px rgba(0,0,0,0.24));
 	z-index: 999999;
 	user-select: none;
 	overflow: hidden;
@@ -57,7 +57,7 @@ export const DAILY_FOLDER_CSS = `
 	border: 1px solid light-dark(rgba(15,23,42,0.12), rgba(148,163,184,0.22));
 	border-radius: 7px;
 	background: light-dark(#ffffff, #1e293b);
-	color: inherit;
+	color: light-dark(#475569, #cbd5e1);
 	font: 600 11px/1 system-ui, sans-serif;
 	cursor: pointer;
 	display: inline-flex;
@@ -109,7 +109,7 @@ export const DAILY_FOLDER_CSS = `
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	height: 32px;
+	height: 34px;
 	padding: 0;
 	border: 1px solid light-dark(rgba(15,23,42,0.07), rgba(148,163,184,0.14));
 	border-radius: 8px;
@@ -127,6 +127,13 @@ export const DAILY_FOLDER_CSS = `
 	border-color: light-dark(#c7d2fe, rgba(129,140,248,0.4));
 	color: light-dark(#4338ca, #c7d2fe);
 	font-weight: 700;
+}
+.zbf-df-cell[data-empty="true"] {
+	background: light-dark(#f8fafc, rgba(148,163,184,0.1));
+	border-style: dashed;
+	border-color: light-dark(#cbd5e1, rgba(148,163,184,0.35));
+	color: light-dark(#475569, #94a3b8);
+	font-weight: 600;
 }
 .zbf-df-cell[data-heat="1"] { background: light-dark(#eef2ff, rgba(99,91,217,0.22)); }
 .zbf-df-cell[data-heat="2"] { background: light-dark(#e0f2fe, rgba(22,154,153,0.28)); border-color: light-dark(#7dd3fc, rgba(45,212,191,0.45)); color: light-dark(#0f766e, #99f6e4); }
@@ -167,30 +174,20 @@ export const DAILY_FOLDER_CSS = `
 }
 .zbf-df-badge {
 	position: absolute;
-	top: 1px;
+	top: 2px;
 	right: 2px;
 	min-width: 12px;
-	padding: 1px 3px;
+	padding: 1px 3.5px;
 	border-radius: 999px;
-	background: light-dark(rgba(99,91,217,0.14), rgba(129,140,248,0.28));
+	background: light-dark(rgba(99,91,217,0.15), rgba(129,140,248,0.28));
 	color: light-dark(#4338ca, #e0e7ff);
-	font: 700 8.5px/1 system-ui, sans-serif;
+	font: 650 8.5px/1.1 system-ui, sans-serif;
 	font-variant-numeric: tabular-nums;
 	pointer-events: none;
 }
 .zbf-df-cell[data-heat="4"] .zbf-df-badge {
 	background: rgba(255,255,255,0.22);
 	color: #ffffff;
-}
-.zbf-df-dot {
-	position: absolute;
-	bottom: 2px;
-	width: 4px;
-	height: 4px;
-	border-radius: 50%;
-	background: currentColor;
-	opacity: 0.78;
-	pointer-events: none;
 }
 .zbf-df-footer {
 	padding: 0 10px 10px;

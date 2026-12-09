@@ -1,3 +1,8 @@
+## v1.9.8 - 2026-12-09
+
+### Improved
+- **Daily Folder Calendar Popup UI**: Shorten bottom bridge action labels to prevent ellipsis truncation (`今日工作区` / `今日批注矩阵`) with full tooltips, count only non-empty days in the monthly summary (`本月归档 X 天`), style empty daily folders with a subtle dashed border (`data-empty="true"`), remove redundant dots under count badges, increase cell height to `34px`, replace solid triangle arrows with crisp SVG chevrons, enhance popup border/shadow elevation, and read selected item count from the window-scoped `ZoteroPane`.
+
 ## v1.9.7 - 2026-12-09
 
 ### Fixed

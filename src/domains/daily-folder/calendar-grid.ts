@@ -83,16 +83,23 @@ export function renderCalendarDaysGrid(opts: {
 	const nowRef = new Date();
 	const monthPrefix = `${y}-${String(m + 1).padStart(2, '0')}-`;
 	let activeDays = 0;
+	let emptyFolders = 0;
 	let monthItems = 0;
 	for (const [k, cnt] of existingMap.entries()) {
 		if (k.startsWith(monthPrefix)) {
-			activeDays++;
-			monthItems += cnt;
+			if (cnt > 0) {
+				activeDays++;
+				monthItems += cnt;
+			} else {
+				emptyFolders++;
+			}
 		}
 	}
 	statsEl.textContent = '';
 	const leftStat = el(doc, 'span');
-	leftStat.textContent = tLocale(`本月活跃 ${activeDays} 天`, `${activeDays} active days`, doc);
+	leftStat.textContent = activeDays > 0 || emptyFolders === 0
+		? tLocale(`本月归档 ${activeDays} 天`, `${activeDays} active days`, doc)
+		: tLocale(`本月 ${emptyFolders} 个空文件夹`, `${emptyFolders} empty folder(s)`, doc);
 	const rightStat = el(doc, 'span');
 	rightStat.textContent = tLocale(`共 ${monthItems} 篇文献`, `${monthItems} items`, doc);
 	statsEl.append(leftStat, rightStat);
@@ -110,10 +117,11 @@ export function renderCalendarDaysGrid(opts: {
 		const exists = existingMap.has(key);
 		if (exists) {
 			cell.setAttribute('data-exists', 'true');
-			if (cnt >= 7) cell.setAttribute('data-heat', '4');
+			if (cnt === 0) cell.setAttribute('data-empty', 'true');
+			else if (cnt >= 7) cell.setAttribute('data-heat', '4');
 			else if (cnt >= 4) cell.setAttribute('data-heat', '3');
 			else if (cnt >= 2) cell.setAttribute('data-heat', '2');
-			else if (cnt >= 1) cell.setAttribute('data-heat', '1');
+			else cell.setAttribute('data-heat', '1');
 			cell.title = cnt > 0
 				? tLocale(`${key} · ${cnt} 篇文献（右键更多操作）`, `${key} · ${cnt} items (Right-click for actions)`, doc)
 				: tLocale(`${key} · 空文件夹（右键更多操作）`, `${key} · empty folder (Right-click for actions)`, doc);
@@ -121,9 +129,7 @@ export function renderCalendarDaysGrid(opts: {
 				const badge = el(doc, 'span');
 				badge.className = 'zbf-df-badge';
 				badge.textContent = cnt > 99 ? '99+' : String(cnt);
-				const dot = el(doc, 'span');
-				dot.className = 'zbf-df-dot';
-				cell.append(badge, dot);
+				cell.appendChild(badge);
 			}
 		}
 		cell.addEventListener('contextmenu', (ev) => {
