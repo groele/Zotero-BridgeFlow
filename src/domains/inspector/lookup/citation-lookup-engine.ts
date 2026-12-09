@@ -200,7 +200,7 @@ export class CitationLookupEngine {
 			if (targetDoi) {
 				search.addCondition('DOI', 'contains', targetDoi);
 			} else if (targetYear) {
-				search.addCondition('date', 'contains', targetYear);
+				search.addCondition('quicksearch-titleCreatorYear', 'contains', targetYear);
 			} else {
 				search.addCondition('joinMode', 'any');
 				for (const kw of keywords.slice(0, 2)) {

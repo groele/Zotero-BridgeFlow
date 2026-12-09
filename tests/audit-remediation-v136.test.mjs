@@ -200,3 +200,18 @@ test('H21: citation lookup supports GB/T 7714 [J/OL], case-insensitive pages, an
 	assert.equal(hits.length, 1);
 	assert.equal(hits[0].id, 1);
 });
+
+test('v1.9.6: lookup clear icon uses attribute-only FTL key and year lookup avoids invalid Zotero date contains operator', async () => {
+	const fs = await import('node:fs');
+	const path = await import('node:path');
+	const { fileURLToPath } = await import('node:url');
+	const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+	for (const lang of ['zh-CN', 'en-US']) {
+		const ftl = fs.readFileSync(path.join(root, 'locale', lang, 'zotero-bridgeflow.ftl'), 'utf8');
+		assert.match(ftl, /^zbf-lookup-clear-icon\s*=\s*\r?\n\s+\.title\s*=/m, `${lang} zbf-lookup-clear-icon must be attribute-only`);
+	}
+	const parserSrc = fs.readFileSync(path.join(root, 'src/domains/inspector/lookup/citation-lookup-parser.ts'), 'utf8');
+	const engineSrc = fs.readFileSync(path.join(root, 'src/domains/inspector/lookup/citation-lookup-engine.ts'), 'utf8');
+	assert.ok(!/addCondition\(\s*'date'\s*,\s*'contains'/.test(parserSrc), 'parser must not use unsupported date contains operator');
+	assert.ok(!/addCondition\(\s*'date'\s*,\s*'contains'/.test(engineSrc), 'engine must not use unsupported date contains operator');
+});

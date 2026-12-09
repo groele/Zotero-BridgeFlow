@@ -115,7 +115,7 @@ export class CitationLookupSectionController {
 		clearBtn.className = 'viewflow-lookup-clear';
 		clearBtn.textContent = '✕';
 		clearBtn.title = tLocale('清空引文输入', 'Clear citation input', doc);
-		clearBtn.setAttribute('data-l10n-id', 'zbf-lookup-clear');
+		clearBtn.setAttribute('data-l10n-id', 'zbf-lookup-clear-icon');
 		clearBtn.hidden = true;
 		inputWrap.append(input, clearBtn);
 

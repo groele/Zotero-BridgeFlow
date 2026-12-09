@@ -215,6 +215,10 @@ collapsible-section:has(> .zotero-viewflow-lookup-body) {
 	align-items: center;
 	justify-content: center;
 	font-size: 11px;
+	line-height: 1;
+	white-space: nowrap;
+	overflow: hidden;
+	z-index: 1;
 }
 .viewflow-lookup-clear[hidden] { display: none !important; }
 .viewflow-lookup-input::placeholder { color: var(--fill-secondary, #888); }

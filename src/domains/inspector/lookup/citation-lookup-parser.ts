@@ -200,22 +200,28 @@ export async function queryPhysicalCandidates(parsed: ParsedCitation, libraryID?
 	const host = (globalThis as any).Zotero;
 	if (!host?.Items || !host.Search || signal?.aborted) return [];
 	const scope = libraryID ?? host.Libraries?.userLibraryID;
-	const search = new host.Search();
-	if (scope != null) search.libraryID = scope;
-	if (parsed.doi) {
-		search.addCondition('DOI', 'is', parsed.doi);
-	} else if (parsed.arxiv) {
-		search.addCondition('quicksearch-everything', 'contains', parsed.arxiv.replace(/v\d+$/, ''));
-	} else {
-		if (parsed.year) search.addCondition('date', 'contains', String(parsed.year));
-		else search.addCondition('itemType', 'is', 'journalArticle');
-	}
-	let ids: number[] = await search.search();
-	if (!ids?.length && parsed.doi && !signal?.aborted) {
-		const fallbackSearch = new host.Search();
-		if (scope != null) fallbackSearch.libraryID = scope;
-		fallbackSearch.addCondition('DOI', 'contains', parsed.doi);
-		ids = await fallbackSearch.search();
+	let ids: number[] = [];
+	try {
+		const search = new host.Search();
+		if (scope != null) search.libraryID = scope;
+		if (parsed.doi) {
+			search.addCondition('DOI', 'is', parsed.doi);
+		} else if (parsed.arxiv) {
+			search.addCondition('quicksearch-everything', 'contains', parsed.arxiv.replace(/v\d+$/, ''));
+		} else if (parsed.year) {
+			search.addCondition('quicksearch-titleCreatorYear', 'contains', String(parsed.year));
+		} else {
+			search.addCondition('itemType', 'is', 'journalArticle');
+		}
+		ids = await search.search();
+		if (!ids?.length && parsed.doi && !signal?.aborted) {
+			const fallbackSearch = new host.Search();
+			if (scope != null) fallbackSearch.libraryID = scope;
+			fallbackSearch.addCondition('DOI', 'contains', parsed.doi);
+			ids = await fallbackSearch.search();
+		}
+	} catch {
+		return [];
 	}
 	if (signal?.aborted || !ids?.length) return [];
 	const matched: any[] = [];
