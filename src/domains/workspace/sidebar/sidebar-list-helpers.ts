@@ -234,9 +234,11 @@ export function bindSidebarSplitter(
 			prefs.set('workspace.verticalSidebarWidth', Math.max(200, Math.min(440, w)));
 			doc.removeEventListener('mousemove', onMove, true);
 			doc.removeEventListener('mouseup', onUp, true);
+			doc.defaultView?.removeEventListener?.('blur', onUp);
 		};
 		doc.addEventListener('mousemove', onMove, true);
 		doc.addEventListener('mouseup', onUp, true);
+		doc.defaultView?.addEventListener?.('blur', onUp);
 	});
 }
 

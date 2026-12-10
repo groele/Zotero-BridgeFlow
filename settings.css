@@ -54,12 +54,10 @@
 
 /* Clean v0.2 Underline Horizontal Tab Bar */
 #zotero-prefpane-zotero-bridgeflow .zbf-tabs {
-  display: flex; flex-wrap: nowrap; gap: 2px;
-  overflow-x: auto; scrollbar-width: none;
+  display: flex; flex-wrap: wrap; gap: 2px 4px;
   border-bottom: 1px solid var(--zbf-p-divider);
   margin: 0 0 12px; padding-bottom: 0;
 }
-#zotero-prefpane-zotero-bridgeflow .zbf-tabs::-webkit-scrollbar { display: none; }
 #zotero-prefpane-zotero-bridgeflow .zbf-tab-btn {
   flex: 1 1 auto; min-width: 0; white-space: nowrap; text-align: center;
   appearance: none; border: 0; border-bottom: 2px solid transparent;
@@ -333,7 +331,9 @@
 #zotero-prefpane-zotero-bridgeflow .zbf-adv-details .zbf-field-grid-2 { margin-top: 10px; }
 @media (max-width: 560px) {
   #zotero-prefpane-zotero-bridgeflow .zbf-check-grid-2,
-  #zotero-prefpane-zotero-bridgeflow .zbf-check-grid-3 { grid-template-columns: minmax(0, 1fr); }
+  #zotero-prefpane-zotero-bridgeflow .zbf-check-grid-3,
+  #zotero-prefpane-zotero-bridgeflow .zbf-field-grid-2,
+  #zotero-prefpane-zotero-bridgeflow .zbf-field-grid-3 { grid-template-columns: minmax(0, 1fr); }
 }
 
 #zotero-prefpane-zotero-bridgeflow .zbf-opt-desc {

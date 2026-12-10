@@ -51,7 +51,7 @@ export async function backfillDailyCollectionsByDateAdded(
 	let filed = 0;
 	let collectionsCreated = 0;
 	for (const { date, items } of byDay.values()) {
-		const ensured = await ensureDailyCollectionOnly(win, date, options);
+		const ensured = await ensureDailyCollectionOnly(win, date, options, libraryID);
 		if (!ensured) continue;
 		collectionsCreated += ensured.createdCount;
 		for (const item of items) {

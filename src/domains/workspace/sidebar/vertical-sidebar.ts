@@ -221,11 +221,10 @@ export class WorkspaceVerticalSidebar {
 		const prevScroll = this.listEl.scrollTop;
 		this.listEl.textContent = '';
 
+		this.selection.beginRender(allTracked);
 		const filtered = needle
 			? allTracked.filter((t) => `${t.title} ${t.shortTitle} ${t.creatorYear} ${t.collection} ${t.remark}`.toLowerCase().includes(needle))
 			: allTracked;
-
-		this.selection.beginRender(filtered);
 		const rowDeps = {
 			win: this.win, doc: this.doc, prefs: this.prefs, store: this.store, tabs: this.tabs, menus: this.menus,
 			hover: this.hover, selection: this.selection, wordCiteMap: this.wordCiteMap, selectedID, onRefresh: this.onRefresh,

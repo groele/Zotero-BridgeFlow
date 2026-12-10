@@ -120,7 +120,7 @@ export class FigurePinManager {
 		const nextCross = !entry.state.crossTab;
 		if (!nextCross) {
 			const originWin = entry.originDoc?.defaultView;
-			if (originWin?.closed) return entry.state.crossTab;
+			if (!originWin || originWin.closed) return entry.state.crossTab;
 		}
 		const targetDoc = nextCross ? (mainDoc || entry.originDoc) : entry.originDoc;
 		entry.state.crossTab = nextCross && targetDoc !== entry.originDoc;

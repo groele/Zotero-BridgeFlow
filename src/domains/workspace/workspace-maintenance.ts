@@ -90,6 +90,7 @@ export function runWorkspaceMaintenance(ctx: {
 	let lastRollingAt = ctx.lastRollingAt;
 
 	for (const win of ctx.windows) {
+		if ((win as { closed?: boolean }).closed) continue;
 		if (ctx.tabs.sleepIdleTabs(win) > 0) changed = true;
 	}
 	if (readingDirty) {

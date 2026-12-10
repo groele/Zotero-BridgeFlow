@@ -53,7 +53,9 @@ export function searchOpenTabAnnotations(
 		const title = stripItemTitleMarkup(tab.title || '') || `#${attID}`;
 		const parentID = Number(att.parentItemID || attID);
 
-		const remark = prefs.get('workspace.enableTabRemarks') ? store.getItemRemark(attID) : '';
+		const remark = prefs.get('workspace.enableTabRemarks')
+			? (store.getItemRemark(attID) || (parentID !== attID ? store.getItemRemark(parentID) : ''))
+			: '';
 		if (remark && (!tokens.length || tokens.every((tk) => `${title} ${remark}`.toLowerCase().includes(tk)))) {
 			out.push({
 				id: `ann-remark:${attID}`,

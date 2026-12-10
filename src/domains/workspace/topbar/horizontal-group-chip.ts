@@ -109,7 +109,10 @@ export function startGroupInlineRename(
 		if (ke.key === 'Enter') finish(true);
 		else if (ke.key === 'Escape') finish(false);
 	});
-	input.addEventListener('blur', () => finish(true));
+	input.addEventListener('blur', () => {
+		if (!input.isConnected) { done = true; return; }
+		finish(true);
+	});
 }
 
 export function bindHorizontalDropToGroup(deps: HorizontalChipDeps, el: HTMLElement, groupId: string): void {

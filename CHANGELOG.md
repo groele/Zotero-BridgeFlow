@@ -1,3 +1,10 @@
+## v2.0.0 - 2026-12-10
+
+### Fixed & Improved
+- **Preferences Fluent & Responsive Layout**: Add `.label` attributes to XUL `<button native="true">` FTL keys (`zbf-btn-export-workspace`, `zbf-btn-enable-mod`) in both `zh-CN` and `en-US`, allow `.zbf-tabs` to wrap cleanly on narrow Settings panes, collapse `.zbf-field-grid-2` / `.zbf-field-grid-3` below `560px`, wrap Daily Folder backfill buttons inside `.zbf-actions`, and catch async handler rejections in `bindActionBtn`.
+- **Workspace, Spotlight & Attachment Switcher**: Bind Spotlight keyboard navigation/Escape on `panelEl` and outside-click dismissal across open reader documents, resolve parent item remarks in Spotlight search and `@` annotation search, clean up vertical sidebar splitter drag on `window` `blur`, preserve hidden checked tabs when filtering the vertical sidebar, isolate horizontal group heading click timers per group and guard inline rename against detached `blur` commits, force-refresh sibling attachments after switching, close attachment menu on tab close, guard `unmountAll()` against dead reader documents, retry binding newly opened reader iframes, and skip closed windows during maintenance sleep.
+- **Visual Notes & Daily Folder**: Scope Notes Hub `Escape` close to the Hub shell while preserving inline editor `Escape` cancel, abort in-flight citation preview lookups on mouseout/outside dismiss, guard `FigurePinManager.toggleCrossTab` when `originDoc.defaultView` is `null`, pin `libraryID` across async `backfillDailyCollectionsByDateAdded`, and clamp `date-context-menu` against actual rendered bounds.
+
 ## v1.9.10 - 2026-12-10
 
 ### Fixed

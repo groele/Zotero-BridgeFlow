@@ -223,7 +223,10 @@ export class ReaderCitationPreviewController {
 			if (hoverTimer !== null) { clearTimeout(hoverTimer); hoverTimer = null; }
 			hideTimer = setTimeout(() => {
 				hideTimer = null;
-				if (!card.isPointerInside()) card.hide();
+				if (!card.isPointerInside()) {
+					lookupAbort?.abort();
+					card.hide();
+				}
 			}, 260);
 		};
 
@@ -241,6 +244,7 @@ export class ReaderCitationPreviewController {
 			const cardEl = doc.getElementById('zbf-cite-preview-card');
 			if (cardEl && target && cardEl.contains(target)) return;
 			if (target?.closest?.('.zbf-popup-cite-preview-btn')) return;
+			lookupAbort?.abort();
 			card.hide();
 		};
 

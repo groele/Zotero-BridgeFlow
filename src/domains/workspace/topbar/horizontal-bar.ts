@@ -29,7 +29,7 @@ export class WorkspaceHorizontalBar {
 	private readonly pinnedStrip: HorizontalPinnedStrip;
 	private readonly onRefresh: () => void;
 	private inlineEl: HTMLElement | null = null;
-	private headingClickTimer = 0;
+	private readonly headingClickTimers = new Map<string, number>();
 	private lastSelectedID = '';
 	private lastRenderKey = '';
 
@@ -138,7 +138,8 @@ export class WorkspaceHorizontalBar {
 	}
 
 	destroy(): void {
-		if (this.headingClickTimer) this.win.clearTimeout(this.headingClickTimer);
+		for (const tid of this.headingClickTimers.values()) this.win.clearTimeout(tid);
+		this.headingClickTimers.clear();
 		this.doc.getElementById('tab-bar-container')?.removeAttribute('data-zbf-inline');
 		this.inlineEl?.remove();
 		this.inlineEl = null;
@@ -173,18 +174,21 @@ export class WorkspaceHorizontalBar {
 		head.append(dot, nameSpan);
 
 		head.addEventListener('click', () => {
-			if (this.headingClickTimer) this.win.clearTimeout(this.headingClickTimer);
-			this.headingClickTimer = this.win.setTimeout(() => {
-				this.headingClickTimer = 0;
+			const prev = this.headingClickTimers.get(group.id);
+			if (prev) this.win.clearTimeout(prev);
+			const tid = this.win.setTimeout(() => {
+				this.headingClickTimers.delete(group.id);
 				this.store.setCollapsed(group.id, !this.store.state.collapsed.includes(group.id));
 				this.onRefresh();
 			}, 210);
+			this.headingClickTimers.set(group.id, tid);
 		});
 		head.addEventListener('dblclick', (e) => {
 			e.stopPropagation();
-			if (this.headingClickTimer) {
-				this.win.clearTimeout(this.headingClickTimer);
-				this.headingClickTimer = 0;
+			const prev = this.headingClickTimers.get(group.id);
+			if (prev) {
+				this.win.clearTimeout(prev);
+				this.headingClickTimers.delete(group.id);
 			}
 			startGroupInlineRename(this.doc, this.store, head, group, this.onRefresh);
 		});

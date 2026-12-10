@@ -70,8 +70,13 @@ export function buildDateCellContextMenu(opts: {
 		});
 	});
 
-	menu.style.left = `${Math.min(Math.max(8, ev.clientX), (win.innerWidth || 1200) - 196)}px`;
-	menu.style.top = `${Math.min(Math.max(8, ev.clientY), (win.innerHeight || 800) - 180)}px`;
+	menu.style.left = `${Math.max(8, ev.clientX)}px`;
+	menu.style.top = `${Math.max(8, ev.clientY)}px`;
 	(doc.documentElement || doc.body).appendChild(menu);
+	const rect = menu.getBoundingClientRect?.();
+	const mw = rect?.width || 196;
+	const mh = rect?.height || 180;
+	menu.style.left = `${Math.max(8, Math.min(ev.clientX, (win.innerWidth || 1200) - mw - 8))}px`;
+	menu.style.top = `${Math.max(8, Math.min(ev.clientY, (win.innerHeight || 800) - mh - 8))}px`;
 	return menu;
 }

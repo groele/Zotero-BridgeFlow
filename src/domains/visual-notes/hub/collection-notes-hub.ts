@@ -192,7 +192,13 @@ function renderHub(options: HubOptions, container: HTMLElement, close: () => voi
 		searchTimer = setTimeout(() => { searchTimer = null; renderAll(); }, 100);
 	};
 	const onDocKey = (ev: KeyboardEvent) => {
-		if (ev.key === 'Escape' && !doc.getElementById('zbf-matrix-backdrop')) { ev.preventDefault?.(); safeClose(); }
+		if (ev.key !== 'Escape' || doc.getElementById('zbf-matrix-backdrop')) return;
+		const target = ev.target as Element | null;
+		const tag = String(target?.tagName || '').toLowerCase();
+		if (tag === 'input' || tag === 'textarea' || (target as HTMLElement | null)?.isContentEditable) return;
+		if (!dialog.contains(target) && !dialog.contains(doc.activeElement)) return;
+		ev.preventDefault?.();
+		safeClose();
 	};
 	closeBtn.addEventListener('click', safeClose);
 	doc.addEventListener?.('keydown', onDocKey, true);

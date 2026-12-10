@@ -53,7 +53,7 @@ export class ReaderAttachmentSwitcher {
 		this.unsubNotifier = this.kernel.notifier.subscribe(['item', 'tab'], ({ event, type, ids }) => {
 			if (!this.active || !this.isEnabled()) return;
 			if (type === 'tab' && (event === 'add' || event === 'select' || event === 'close')) {
-				if (event === 'select') this.closeMenu();
+				if (event === 'select' || event === 'close') this.closeMenu();
 				this.scanRequested = true;
 				this.scheduleRefresh(40);
 			} else if (type === 'item' && (event === 'add' || event === 'modify' || event === 'trash' || event === 'restore' || event === 'delete')) {
@@ -284,7 +284,7 @@ export class ReaderAttachmentSwitcher {
 		this.pruneClosedSlots();
 		const activeDoc = getReaderDocument((globalThis as any).Zotero?.Reader?.getByTabID?.(tabID));
 		const activeSlot = activeDoc ? this.slots.get(activeDoc) : undefined;
-		if (activeSlot) this.refreshSlot(activeSlot);
+		if (activeSlot) this.refreshSlot(activeSlot, true);
 		return true;
 	}
 
@@ -310,10 +310,14 @@ export class ReaderAttachmentSwitcher {
 	private unmountAll(): void {
 		this.closeMenu();
 		for (const [doc, slot] of [...this.slots.entries()]) {
-			this.removeSlotDom(slot);
-			doc.getElementById?.(READER_ATT_STYLE_ID)?.remove();
-			doc.getElementById?.(READER_ATT_MENU_ID)?.remove();
-			doc.getElementById?.(READER_ATT_BACKDROP_ID)?.remove();
+			try { this.removeSlotDom(slot); } catch { /* ignore */ }
+			try {
+				if (doc.defaultView && !(doc.defaultView as { closed?: boolean }).closed) {
+					doc.getElementById?.(READER_ATT_STYLE_ID)?.remove();
+					doc.getElementById?.(READER_ATT_MENU_ID)?.remove();
+					doc.getElementById?.(READER_ATT_BACKDROP_ID)?.remove();
+				}
+			} catch { /* ignore dead object */ }
 		}
 		this.slots.clear();
 	}

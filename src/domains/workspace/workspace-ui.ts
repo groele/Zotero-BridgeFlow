@@ -145,11 +145,12 @@ export class WorkspaceWindowUI {
 		if (!this.lifetime) return;
 		const nativeTabs = getHostTabs(this.win);
 		const openIds = new Set<string>();
+		let needsRetry = false;
 		for (const tab of nativeTabs) {
 			if (!tab?.id || tab.type === 'library') continue;
 			openIds.add(tab.id);
 			const iframeDoc = getReaderPrimaryDocument((globalThis as any).Zotero?.Reader?.getByTabID?.(tab.id)) ?? undefined;
-			if (!iframeDoc) continue;
+			if (!iframeDoc) { needsRetry = true; continue; }
 			this.boundReaderTabIDs.add(tab.id);
 			if (this.boundReaderDocs.has(iframeDoc)) continue;
 			this.boundReaderDocs.add(iframeDoc);
@@ -161,6 +162,9 @@ export class WorkspaceWindowUI {
 		}
 		for (const prevId of this.boundReaderTabIDs) {
 			if (!openIds.has(prevId)) this.boundReaderTabIDs.delete(prevId);
+		}
+		if (needsRetry && !this.destroyed && typeof this.win.setTimeout === 'function') {
+			this.win.setTimeout(() => { if (!this.destroyed) this.bindOpenReaderDocs(); }, 250);
 		}
 	}
 

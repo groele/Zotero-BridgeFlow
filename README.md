@@ -6,9 +6,9 @@
 
 **面向 Zotero 10 ~ 12 的一体化科研读写工作台**
 
-> 当前版本：**1.9.10** · 兼容范围：**Zotero `10.0` ~ `12.*`** · 开源协议：**AGPL-3.0-or-later**
+> 当前版本：**2.0.0** · 兼容范围：**Zotero `10.0` ~ `12.*`** · 开源协议：**AGPL-3.0-or-later**
 
-[下载最新版本](https://github.com/groele/Zotero-BridgeFlow/releases/latest) · [更新日志](CHANGELOG.md) · [安装包校验](#安装包完整性校验-v1910)
+[下载最新版本](https://github.com/groele/Zotero-BridgeFlow/releases/latest) · [更新日志](CHANGELOG.md) · [安装包校验](#安装包完整性校验-v200)
 
 </div>
 
@@ -18,7 +18,7 @@
 
 ## 快速安装与上手
 
-1. 前往 [GitHub Releases](https://github.com/groele/Zotero-BridgeFlow/releases/latest) 下载 `Zotero-BridgeFlow-1.9.10.xpi`。
+1. 前往 [GitHub Releases](https://github.com/groele/Zotero-BridgeFlow/releases/latest) 下载 `Zotero-BridgeFlow-2.0.0.xpi`。
 2. 打开 Zotero，进入 **工具 (Tools) → 插件 (Plugins)**，点击右上角齿轮图标选择 **Install Plugin From File…** 并选取 `.xpi` 文件。
 3. 安装后即可直接使用：
    - **`Ctrl+P` / `Cmd+P`**：呼出 Spotlight 全局快速查找与命令面板；
@@ -126,17 +126,17 @@ npm run build   # 编译产物 + 架构守卫 + 确定性打包 dist/Zotero-Brid
 | 维度 | 状态与说明 |
 |---|---|
 | **声明兼容范围** | `manifest.json` 与 `update.json` 声明 `Zotero 10.0` ~ `12.*`（基于 Gecko 140+ / 153+ 标准 ESM 与 Web Components） |
-| **Zotero 10.0.10（Windows）** | **实测 PASS**：`npm test` 通过 `tsc --noEmit`、21 项架构守卫（含单文件 ≤ 360 行、全链路版本对齐与扩展双语 UI 守卫）、304 项 Node 单元测试及本机 `omni.ja` 6/6 宿主符号契约检查（Gecko `140.17.0`） |
+| **Zotero 10.0.10（Windows）** | **实测 PASS**：`npm test` 通过 `tsc --noEmit`、21 项架构守卫（含单文件 ≤ 360 行、全链路版本对齐与扩展双语 UI 守卫）、309 项 Node 单元测试及本机 `omni.ja` 6/6 宿主符号契约检查（Gecko `140.17.0`） |
 | **Zotero 11 / 12** | **待真机补测**：已完成 API 前瞻静态守卫与兼容声明，尚无本地 Zotero 11 / 12 二进制环境实机验证 |
 | **自动化能力边界** | 单元测试与宿主符号契约校验不等同于完整桌面 GUI E2E（如真实 Word COM 拖拽插引与复杂界面渲染交互仍建议结合桌面实测） |
 
 ---
 
-## 安装包完整性校验 (`v1.9.10`)
+## 安装包完整性校验 (`v2.0.0`)
 
-- 文件名：`Zotero-BridgeFlow-1.9.10.xpi`（`428,608` 字节，19 个运行时文件，确定性构建）
-- SHA-256：`7D77D539B606B3A4FD06B937B7B7D350C49BF054F7C11C9AE0FEF250B14B4724`
-- SHA-512：`74FB6ECCC63319FDB4C00E2FE4AF19DDFA85B5E4A3684709EE6EEBE689D69FA470A907930516E954A181A5546297679941542E1AB276C916B4BBF04FD1C40F8C`
+- 文件名：`Zotero-BridgeFlow-2.0.0.xpi`（`429,094` 字节，19 个运行时文件，确定性构建）
+- SHA-256：`D5A32203508FA7E701808673FBA0BCD1D4648871C9E6A22780F9CE99F95DC55E`
+- SHA-512：`E588B3D7051779B7CC5FCCAF7F75885CA1B72BC39293AD018C8711DB8F432297349F4CE612F1693C32DD7E257F6636CDE4B9172536D701F768A93D2AA9C44A0F`
 
 ---
 

@@ -1,4 +1,5 @@
 import { tLocale } from '../../../kernel/locale.ts';
+import { getHostTabs, getReaderPrimaryDocument } from '../../../services/host/index.ts';
 import { createWorkspaceElement } from '../workspace-elements.ts';
 import type { SpotlightItemResult } from '../../../kernel/types.ts';
 import type { WorkspaceSpotlightEngine } from './spotlight-engine.ts';
@@ -22,6 +23,7 @@ export class WorkspaceSpotlightPanel {
 	private activeIndex = 0;
 	private rows: HTMLElement[] = [];
 	private timer = 0;
+	private readerDismissCleanups: Array<() => void> = [];
 	private readonly dismissOutside = (event: Event) => {
 		if (this.panelEl && !event.composedPath().includes(this.panelEl)
 			&& !event.composedPath().some(node => (node as Element).getAttribute?.('data-action') === 'search')) this.close();
@@ -100,7 +102,7 @@ export class WorkspaceSpotlightPanel {
 			this.activeIndex = 0;
 			this.scheduleResults(75);
 		});
-		input.addEventListener('keydown', (e) => this.handleKeydown(e as KeyboardEvent));
+		panel.addEventListener('keydown', (e) => this.handleKeydown(e as KeyboardEvent));
 		inputWrap.append(input, clearBtn);
 
 		const list = createWorkspaceElement(this.doc, 'div');
@@ -125,6 +127,18 @@ export class WorkspaceSpotlightPanel {
 		input.focus();
 		input.select();
 		this.doc.addEventListener('pointerdown', this.dismissOutside, true);
+		const readerDismiss = () => { if (this.isOpen()) this.close(); };
+		const readerApi = (globalThis as { Zotero?: { Reader?: { getByTabID?: (id: string) => unknown } } }).Zotero?.Reader;
+		for (const tab of getHostTabs(this.win)) {
+			if (!tab?.id || tab.type === 'library') continue;
+			try {
+				const rDoc = getReaderPrimaryDocument(readerApi?.getByTabID?.(tab.id));
+				if (rDoc && rDoc !== this.doc) {
+					rDoc.addEventListener('pointerdown', readerDismiss, true);
+					this.readerDismissCleanups.push(() => { try { rDoc.removeEventListener('pointerdown', readerDismiss, true); } catch { /* ignore */ } });
+				}
+			} catch { /* ignore */ }
+		}
 		this.win.addEventListener?.('resize', this.onResize);
 		this.scheduleResults(16);
 	}
@@ -136,6 +150,8 @@ export class WorkspaceSpotlightPanel {
 
 	close(): void {
 		this.doc.removeEventListener('pointerdown', this.dismissOutside, true);
+		for (const fn of this.readerDismissCleanups) fn();
+		this.readerDismissCleanups = [];
 		this.win.removeEventListener?.('resize', this.onResize);
 		this.win.clearTimeout(this.timer);
 		this.panelEl?.remove();

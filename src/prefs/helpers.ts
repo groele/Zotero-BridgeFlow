@@ -2,13 +2,7 @@ import { tLocale } from '../kernel/locale.ts';
 import type { UnifiedPrefService } from '../kernel/pref-service.ts';
 import { initAnnotationColorEditor, syncAnnotationColorInputs } from './color-editor.ts';
 import { bindBriefNoteMaintenanceTools } from './brief-note-tools.ts';
-import {
-	setRawStatusFeedback,
-	setStatusFeedback,
-	setSubtreeDisabled,
-	syncMenulistLabels,
-	updatePreferenceDependencies,
-} from './dependencies.ts';
+import { setRawStatusFeedback, setStatusFeedback, setSubtreeDisabled, syncMenulistLabels, updatePreferenceDependencies } from './dependencies.ts';
 
 export { setStatusFeedback, setSubtreeDisabled, syncMenulistLabels, updatePreferenceDependencies };
 
@@ -26,14 +20,16 @@ export function syncWorkspacePersistStatus(doc: Document, store?: {
 	else el.setAttribute('data-l10n-id', 'zbf-persist-status-ok');
 }
 
-export function bindActionBtn(el: Element | null, handler: () => void): void {
+export function bindActionBtn(el: Element | null, handler: () => unknown): void {
 	if (!el) return;
 	let lastAt = 0;
 	const run = () => {
 		const now = Date.now();
 		if (now - lastAt < 120) return;
 		lastAt = now;
-		handler();
+		try {
+			void Promise.resolve(handler()).catch((e) => (globalThis as { Zotero?: { logError?: (x: unknown) => void } }).Zotero?.logError?.(e));
+		} catch (e) { (globalThis as { Zotero?: { logError?: (x: unknown) => void } }).Zotero?.logError?.(e); }
 	};
 	el.addEventListener('command', run);
 	el.addEventListener('click', run);
