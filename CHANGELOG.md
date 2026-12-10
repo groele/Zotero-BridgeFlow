@@ -1,3 +1,8 @@
+## v1.9.10 - 2026-12-10
+
+### Fixed
+- **Settings Maintenance Layout**: Stack `.zbf-maint-row` vertically and enable `flex-wrap: wrap` on `.zbf-maint-btns` in `settings.css`, preventing multi-button rows (such as Brief Notes with 5 actions) from crushing the title/description column into 1-character vertical lines or clipping buttons off-screen.
+
 ## v1.9.9 - 2026-12-09
 
 ### Fixed
