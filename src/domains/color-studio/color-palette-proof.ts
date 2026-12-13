@@ -48,7 +48,10 @@ function legend(doc: Document, colors: readonly PaletteColorSwatch[], opts: Proo
 	const simulated = colors.map((s) => simulateColorVision(s.r, s.g, s.b, opts.vision));
 	const keys = createHtmlEl(doc, 'div', 'zbf-a1-keys');
 	simulated.forEach((s, i) => {
-		const key = button(doc, 'key', number(i), () => opts.onSelect(i));
+		const key = button(doc, 'key', number(i), () => {
+			opts.onSelect(i);
+			doc.querySelector<HTMLElement>('#zbf-palette-lib-page .zbf-a1-key[aria-pressed="true"]')?.focus({ preventScroll: true });
+		});
 		key.setAttribute('aria-pressed', String(!opts.showOriginal && i === opts.active));
 		key.title = colors[i].hex + (opts.vision === 'normal' ? '' : ' → ' + s.hex);
 		key.style.setProperty('--sample', s.hex);
@@ -70,20 +73,31 @@ export function buildPerceptualSpace(doc: Document, colors: readonly PaletteColo
 		createHtmlEl(doc, 'span', '', tLocale('感知明度 L（%）', 'Lightness L (%)', doc)));
 	plot.title = tLocale('角度表示色相，半径表示色度 C（虚线环为 0.1、0.2、0.3）。点击圆点选色。', 'Angle shows hue, radius shows chroma C (0.1, 0.2, 0.3 rings). Click a point to edit.', doc);
 	plot.append(head, buildOklabVectorscopeSvg(doc, colors, opts.showOriginal ? -1 : opts.active, opts.vision, opts.onSelect));
-	const { closest, weakest, contrast } = diagnoseProof(colors, opts.vision, opts.darkPlot);
+	const { simulated, closest, weakest, contrast } = diagnoseProof(colors, opts.vision, opts.darkPlot);
 	const checks = createHtmlEl(doc, 'div', 'zbf-a1-checks');
 	checks.appendChild(createHtmlEl(doc, 'div', 'zbf-a1-sec-head', opts.showOriginal
-		? tLocale('原稿分析', 'Original analysis', doc) : tLocale('当前视图分析', 'Current view', doc)));
+		? tLocale('原稿分析', 'Original analysis', doc) : tLocale('最近色对与最低对比', 'Closest pair & lowest contrast', doc)));
+	const samples = (indices: number[]) => {
+		const strip = createHtmlEl(doc, 'span', 'zbf-a1-samples');
+		for (const i of indices) {
+			const sample = createHtmlEl(doc, 'span', '');
+			sample.style.setProperty('background-color', simulated[i].hex);
+			strip.appendChild(sample);
+		}
+		return strip;
+	};
 	if (closest) {
 		const { a, b, distance } = closest;
-		const pair = button(doc, 'check', tLocale('最近色对 ', 'Closest ', doc) + number(a) + ' / ' + number(b)
-			+ '  ΔE ' + distance.toFixed(3), () => opts.onSelect(opts.active === a ? b : a));
+		const pair = button(doc, 'check', '', () => opts.onSelect(opts.active === a ? b : a));
+		pair.append(samples([a, b]), createHtmlEl(doc, 'span', '', number(a) + ' / ' + number(b)),
+			createHtmlEl(doc, 'strong', '', 'ΔE ' + distance.toFixed(3)));
 		pair.title = tLocale('当前视图的最小 OKLab 色差，点击交替检查这两色', 'Minimum OKLab distance in this view. Click to alternate between the two colors.', doc);
 		pair.setAttribute('data-warn', String(distance < .08));
 		checks.appendChild(pair);
 	}
-	const cr = button(doc, 'check', tLocale('最低对比 ', 'Lowest ', doc) + number(weakest) + '  ' + contrast.toFixed(1) + ':1',
-		() => opts.onSelect(weakest));
+	const cr = button(doc, 'check', '', () => opts.onSelect(weakest));
+	cr.append(samples([weakest]), createHtmlEl(doc, 'span', '', number(weakest) + tLocale(' 对图底', ' vs. bg', doc)),
+		createHtmlEl(doc, 'strong', '', contrast.toFixed(1) + ':1'));
 	cr.title = tLocale('点击检查与当前图底对比最弱的颜色', 'Inspect the weakest contrast against the plot background', doc);
 	cr.setAttribute('data-warn', String(contrast < 3));
 	checks.appendChild(cr);
@@ -108,7 +122,7 @@ export function buildPublicationProofingPanel(doc: Document, effectiveSwatches: 
 	const labBody = createHtmlEl(doc, 'div', 'zbf-a1-panel-body zbf-a1-lab-body');
 	const palette = original ? opts.original : effectiveSwatches;
 	const keyRow = legend(doc, palette, opts);
-	labBody.appendChild(keyRow);
+	labHead.insertBefore(keyRow, controls);
 	const specs: [ProofChart, string][] = [
 		['line', tLocale('错位光谱', 'Offset spectra', doc)], ['scatter', tLocale('聚类散点', 'Cluster scatter', doc)],
 	];
@@ -122,6 +136,13 @@ export function buildPublicationProofingPanel(doc: Document, effectiveSwatches: 
 			type === 'line' ? tLocale('拉曼位移 / cm⁻¹', 'Raman shift / cm⁻¹', doc) : 'PC1 × PC2'));
 		const box = createHtmlEl(doc, 'div', 'zbf-a1-svg-box');
 		mountResponsiveScientificChart(doc, box, palette, opts.vision, type, true);
+		if (!original) {
+			box.title = tLocale('点击光谱线或散点簇精修对应颜色', 'Select a trace or cluster to edit its color', doc);
+			box.addEventListener('click', (ev) => {
+				const series = (ev.target as Element).closest('[data-series]');
+				if (series) opts.onSelect(Number(series.getAttribute('data-series')));
+			});
+		}
 		frame.append(cap, box);
 		charts.appendChild(frame);
 	}

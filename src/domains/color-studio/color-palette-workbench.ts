@@ -21,9 +21,7 @@ import { rgbToOklab, simulateColorVision, type VisionSimulationMode } from './co
 import { buildOklabInterpolatedRamp, purgeLowContrastBgSwatches } from './color-palette-vectorscope.ts';
 import { buildPerceptualSpace, buildPublicationProofingPanel } from './color-palette-proof.ts';
 import { createHtmlEl } from './color-palette-view.ts';
-
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
-
 export interface A1StageInput {
 	readonly original: readonly PaletteColorSwatch[];
 	readonly canUndo: boolean;
@@ -56,7 +54,6 @@ export interface A1StageInput {
 	readonly onRedo: () => void;
 	readonly onResetGlobal: () => void;
 }
-
 function makeMetricItem(doc: Document, dotColor: string, label: string, value: string): HTMLElement {
 	const item = createHtmlEl(doc, 'div', 'zbf-a1-metric');
 	const dot = createHtmlEl(doc, 'span', 'zbf-a1-dot');
@@ -64,7 +61,6 @@ function makeMetricItem(doc: Document, dotColor: string, label: string, value: s
 	item.append(dot, createHtmlEl(doc, 'span', 'zbf-a1-m-k', label), createHtmlEl(doc, 'span', 'zbf-a1-m-v', value));
 	return item;
 }
-
 export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageInput | null): void {
 	const focused = Array.from(stage.querySelectorAll('.zbf-a1-grad-range')).findIndex((n) => n === doc.activeElement);
 	const scroll = stage.querySelector('.zbf-a1-pillars')?.scrollLeft ?? 0;
@@ -79,15 +75,12 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 		stage.appendChild(empty);
 		return;
 	}
-
 	const ordered = getEffectiveOrdered(input.working, input.lShift, input.sShift, input.sortMode, input.hShift, input.algorithm);
 	const effectiveSwatches = ordered.map((x) => x.effective);
-
 	// 1. Unified Seamless Spectrum Card (Flush Swatches + Integrated Telemetry Footer)
 	const spectrumCard = createHtmlEl(doc, 'section', 'zbf-a1-spectrum-card');
 	const bake = () => ordered.forEach((x) => { input.working[x.index].swatch = x.effective; });
 	const pillarsWrap = createHtmlEl(doc, 'div', 'zbf-a1-pillars');
-
 	ordered.forEach((entry, pos) => {
 		const eff = entry.effective;
 		const sim = simulateColorVision(eff.r, eff.g, eff.b, input.vision);
@@ -99,8 +92,12 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 		pillar.style.flex = input.equalWidth ? '1 1 0' : String(Math.max(1, Math.round(eff.ratio * 100)));
 		pillar.style.setProperty('background-color', sim.hex, 'important');
 		pillar.style.setProperty('color', dark ? '#ffffff' : '#1d1d1f', 'important');
-		pillar.addEventListener('click', () => input.onSelectSwatch(entry.index));
-
+		pillar.tabIndex = entry.index === input.selectedSwatchIdx ? 0 : -1;
+		pillar.setAttribute('aria-label', tLocale('左右方向键切换颜色', 'Use arrow keys to switch colors', doc) + ' · ' + eff.hex);
+		pillar.addEventListener('click', () => {
+			input.onSelectSwatch(entry.index);
+			stage.querySelector<HTMLElement>('.zbf-a1-pillar[data-active="true"]')?.focus({ preventScroll: true });
+		});
 		// Top row: tabular index + progressive disclosure monochrome SVG tools
 		const topRow = createHtmlEl(doc, 'div', 'zbf-a1-pillar-head');
 		const idxLabel = createHtmlEl(doc, 'span', 'zbf-a1-pillar-idx', String(pos + 1).padStart(2, '0'));
@@ -114,7 +111,6 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 			input.working[entry.index].locked = !input.working[entry.index].locked;
 			input.onMutateWorking();
 		});
-
 		const rightTools = createHtmlEl(doc, 'div', 'zbf-a1-pillar-right');
 		if (pos > 0 && input.sortMode !== 'darkness') {
 			const leftBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
@@ -148,7 +144,6 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 		editBtn.appendChild(createStudioIcon(doc, 'picker', 12));
 		editBtn.addEventListener('click', (ev) => { ev.stopPropagation(); picker.click(); });
 		rightTools.appendChild(editBtn);
-
 		if (input.working.length > 2) {
 			const delBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 			delBtn.type = 'button'; delBtn.className = 'zbf-a1-chip-btn';
@@ -163,7 +158,6 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 		}
 		tools.append(lockBtn, rightTools);
 		topRow.append(idxLabel, tools);
-
 		// Bottom code + monochrome copy icon button
 		const codeLabel = formatColorCode(eff, input.format); pillar.title = codeLabel;
 		const bottom = createHtmlEl(doc, 'div', 'zbf-a1-pillar-bottom');
@@ -183,14 +177,12 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 		};
 		copyBtn.addEventListener('click', doCopyOne);
 		codeRow.append(createHtmlEl(doc, 'span', 'zbf-a1-pillar-code', codeLabel), copyBtn);
-
 		const sub = createHtmlEl(doc, 'div', 'zbf-a1-pillar-sub');
 		sub.append(createHtmlEl(doc, 'span', '', `${Math.round(eff.ratio * 100)}%`), createHtmlEl(doc, 'span', '', `L${Math.round(rgbToOklab(eff.r, eff.g, eff.b).L * 100)}`));
 		bottom.append(codeRow, sub);
 		pillar.append(topRow, picker, bottom);
 		pillarsWrap.appendChild(pillar);
 	});
-
 	if (input.working.length < 8) {
 		const addBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 		addBtn.type = 'button'; addBtn.className = 'zbf-a1-add-pillar';
@@ -204,7 +196,6 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 		});
 		pillarsWrap.appendChild(addBtn);
 	}
-
 	// Integrated Telemetry Footer
 	const diag = evaluatePaletteDiagnostics(effectiveSwatches);
 	const health = createHtmlEl(doc, 'div', 'zbf-a1-health');
@@ -229,14 +220,12 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 	widthBtn.textContent = input.equalWidth ? tLocale('等宽', 'Equal W', doc) : tLocale('按占比', 'Ratio W', doc);
 	widthBtn.title = tLocale('切换色柱等宽或面积按占比度', 'Toggle equal vs ratio width', doc);
 	widthBtn.addEventListener('click', input.onToggleEqualWidth);
-
 	const revBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 	revBtn.type = 'button'; revBtn.className = 'zbf-a1-btn';
 	revBtn.textContent = tLocale('反转', '⇄ Reverse', doc);
 	revBtn.addEventListener('click', () => { input.working.reverse(); input.onMutateWorking(false, input.working.length - 1 - input.selectedSwatchIdx); });
 	healthActs.append(widthBtn);
 	if (input.sortMode !== 'darkness') healthActs.appendChild(revBtn);
-
 	const cleaned = purgeLowContrastBgSwatches(input.working.map((x, i) => ({
 		swatch: ordered.find((entry) => entry.index === i)!.effective, locked: x.locked,
 	})));
@@ -250,7 +239,6 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 		});
 		healthActs.appendChild(purgeBtn);
 	}
-
 	const fixBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 	fixBtn.type = 'button'; fixBtn.className = 'zbf-a1-btn';
 	fixBtn.append(createStudioIcon(doc, 'spark', 12), createHtmlEl(doc, 'span', '', tLocale('优化配色', 'Auto-Optimize', doc)));
@@ -268,10 +256,8 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 	health.append(metrics, healthActs);
 	spectrumCard.append(pillarsWrap, health);
 	stage.appendChild(spectrumCard);
-
 	// 2. Two-Column Precision Workbench Grid (Left Inspector + Right Publication Proofing Lab)
 	const grid = createHtmlEl(doc, 'div', 'zbf-a1-workbench-grid');
-
 	const activeEntry = ordered.find((x) => x.index === input.selectedSwatchIdx) ?? ordered[0];
 	const leftPanel = buildSelectedColorInspector(doc, {
 		tab: input.inspectorTab,
@@ -321,7 +307,6 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 		onRedo: input.onRedo,
 		onResetGlobal: input.onResetGlobal,
 	});
-
 	const rightPanel = buildPublicationProofingPanel(doc, effectiveSwatches, {
 		original: input.original, active: ordered.indexOf(activeEntry),
 		onSelect: (pos) => input.onSelectSwatch(ordered[pos].index),
@@ -331,7 +316,6 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 		onToggleDarkPlot: input.onToggleDarkPlot,
 		onCompare: input.onCompare,
 	});
-
 	grid.append(leftPanel, rightPanel);
 	stage.appendChild(grid);
 	pillarsWrap.scrollLeft = scroll;

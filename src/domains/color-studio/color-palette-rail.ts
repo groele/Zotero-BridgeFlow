@@ -88,6 +88,12 @@ export function renderPaletteRailList(
 		item.setAttribute('data-palette-id', entry.id);
 		item.setAttribute('data-selected', String(entry.id === selectedID));
 		item.addEventListener('click', () => callbacks.onSelect(entry.id));
+		item.tabIndex = 0;
+		item.addEventListener('keydown', (ev) => {
+			if (ev.target !== item || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+			ev.preventDefault(); callbacks.onSelect(entry.id);
+			container.querySelector<HTMLElement>('[data-selected="true"]')?.focus();
+		});
 
 		const top = createHtmlEl(doc, 'div', 'zbf-a1-pal-top');
 		const isGenericFull = /^(全文主色|Paper Summary)(\s*·\s*P\.\d+)?/i.test(entry.title);
@@ -135,19 +141,22 @@ export function buildSaveAsMenu(
 	doc: Document,
 	actions: {
 		getSwatches(): readonly PaletteColorSwatch[];
-		onSaveRefined(): void;
 		onCopyImage(): void;
 		onCopy(text: string, feedback: string): void;
 	},
-): { wrap: HTMLElement; dispose: () => void } {
+): { wrap: HTMLElement; button: HTMLButtonElement; dispose: () => void } {
 	const wrap = createHtmlEl(doc, 'div', 'zbf-a1-menu-wrap');
 	const btn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 	btn.type = 'button';
-	btn.className = 'zbf-a1-btn zbf-a1-btn-primary zbf-a1-save-as-btn';
-	btn.append(createStudioIcon(doc, 'export', 12), createHtmlEl(doc, 'span', '', tLocale('另存与导出 ▾', 'Export / Save ▾', doc)));
+	btn.className = 'zbf-a1-btn zbf-a1-save-as-btn';
+	btn.append(createStudioIcon(doc, 'export', 12), createHtmlEl(doc, 'span', '', tLocale('导出 ▾', 'Export ▾', doc)));
 	const menu = createHtmlEl(doc, 'div', 'zbf-a1-menu');
 	menu.hidden = true;
-	const closeMenu = () => { menu.hidden = true; };
+	btn.setAttribute('aria-expanded', 'false');
+	const closeMenu = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+	wrap.addEventListener('keydown', (ev) => {
+		if (ev.key === 'Escape' && !menu.hidden) { ev.stopPropagation(); closeMenu(); btn.focus(); }
+	});
 
 	const addItem = (label: string, onClick: () => void, exportLang: string) => {
 		const mi = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
@@ -162,7 +171,6 @@ export function buildSaveAsMenu(
 		if (swatches.length) actions.onCopy(buildScientificCodeSnippet(swatches, lang), tLocale(`已复制 ${label} 代码`, `Copied ${label}`, doc));
 	};
 
-	addItem(tLocale('另存为新收藏色卡', 'Save as New Palette', doc), () => actions.onSaveRefined(), 'save');
 	addItem(tLocale('复制高清 PNG 色卡图', 'Copy High-DPI PNG Card', doc), () => actions.onCopyImage(), 'png');
 	addItem(tLocale('复制矢量 SVG 色卡', 'Copy Vector SVG Card', doc), () => {
 		const swatches = actions.getSwatches();
@@ -177,11 +185,11 @@ export function buildSaveAsMenu(
 	addItem('CSS Variables (:root)', () => copyCode('css', 'CSS'), 'css');
 	addItem('Origin / GIMP (.gpl)', () => copyCode('origin', 'GPL'), 'origin');
 
-	btn.addEventListener('click', (ev) => { ev.stopPropagation(); menu.hidden = !menu.hidden; });
+	btn.addEventListener('click', (ev) => { ev.stopPropagation(); menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', String(!menu.hidden)); });
 	const onDocClick = () => closeMenu();
 	doc.addEventListener?.('click', onDocClick);
 	wrap.append(btn, menu);
-	return { wrap, dispose: () => doc.removeEventListener?.('click', onDocClick) };
+	return { wrap, button: btn, dispose: () => doc.removeEventListener?.('click', onDocClick) };
 }
 
 export function buildNewPaletteButton(

@@ -1,5 +1,5 @@
 import { tLocale } from '../../kernel/locale.ts';
-import { COLOR_REFINE_ALGORITHMS, oklabToRgb, type ColorRefineAlgorithm } from './color-palette-algorithms.ts';
+import { COLOR_REFINE_ALGORITHMS, fitOklchToSrgb, type ColorRefineAlgorithm } from './color-palette-algorithms.ts';
 import { parseHexColor } from './color-palette-charts.ts';
 import {
 	createSwatchFromRgb,
@@ -50,8 +50,7 @@ function contrastRatio(lumA: number, lumB: number): number {
 }
 
 function buildFromLch(L: number, C: number, hueDeg: number, base: PaletteColorSwatch): PaletteColorSwatch {
-	const rad = (hueDeg * Math.PI) / 180;
-	const rgb = oklabToRgb(Math.max(0, Math.min(1, L)), Math.cos(rad) * C, Math.sin(rad) * C);
+	const rgb = fitOklchToSrgb(L, C, hueDeg);
 	return createSwatchFromRgb(rgb.r, rgb.g, rgb.b, base.ratio, base.pixelCount);
 }
 
@@ -82,8 +81,24 @@ function makeGradSlider(
 	const line = createHtmlEl(doc, 'div', 'zbf-a1-grad-line');
 	const top = createHtmlEl(doc, 'div', 'zbf-a1-slider-top');
 	const digits = max < 1 ? 3 : 0;
-	const display = (value: number) => value.toFixed(digits) + unit;
-	const valEl = createHtmlEl(doc, 'span', 'zbf-a1-insp-val', display(val));
+	const valEl = createHtmlEl(doc, 'label', 'zbf-a1-insp-val');
+	const field = doc.createElementNS(HTML_NS, 'input') as HTMLInputElement;
+	if (digits) line.title = tLocale('超出 sRGB 范围时将降低色度，显示实际值', 'Chroma is reduced to fit sRGB. The resulting value is shown.', doc);
+	field.type = 'number'; field.className = 'zbf-a1-value-field';
+	field.min = String(min); field.max = String(max); field.step = digits ? '0.001' : '1';
+	field.value = val.toFixed(digits);
+	field.setAttribute('aria-label', label + (unit ? ' ' + unit : ''));
+	field.addEventListener('focus', () => field.select());
+	field.addEventListener('keydown', (ev) => {
+		if (ev.key === 'Escape') { field.value = val.toFixed(digits); field.blur(); }
+		if (ev.key === 'Enter') { ev.preventDefault(); field.blur(); }
+	});
+	field.addEventListener('change', () => {
+		const value = field.valueAsNumber;
+		if (!Number.isFinite(value) || value < min || value > max) { field.value = val.toFixed(digits); return; }
+		if (value !== Number(val.toFixed(digits))) onInput(Number(value.toFixed(digits)), false);
+	});
+	valEl.append(field, createHtmlEl(doc, 'span', '', unit));
 	top.append(createHtmlEl(doc, 'span', '', label), valEl);
 	const trackWrap = createHtmlEl(doc, 'div', gradient ? 'zbf-a1-grad-track' : 'zbf-a1-grad-track zbf-a1-neutral-track');
 	if (gradient) trackWrap.style.setProperty('background', gradient, 'important');
@@ -94,7 +109,7 @@ function makeGradSlider(
 	slider.addEventListener('change', () => onInput(Number(slider.value), false));
 	slider.addEventListener('input', () => {
 		const num = Number(slider.value);
-		valEl.textContent = display(num);
+		field.value = num.toFixed(digits);
 		onInput(num, true);
 	});
 	trackWrap.appendChild(slider);

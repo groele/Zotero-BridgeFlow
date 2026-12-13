@@ -15,9 +15,11 @@ export type StudioIconName =
 	| 'undo'
 	| 'redo'
 	| 'link'
+	| 'sidebar'
 	| 'edit';
 
 const ICON_PATHS: Record<StudioIconName, readonly string[]> = {
+	sidebar: ['M2 2.5h12v11H2Z', 'M6 2.5v11'],
 	lock: [
 		'M4.5 7V5a3.5 3.5 0 0 1 7 0v2',
 		'M3.5 7h9a1 1 0 0 1 1 1v5a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 13V8a1 1 0 0 1 1-1Z',

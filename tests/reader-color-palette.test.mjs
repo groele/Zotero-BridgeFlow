@@ -17,6 +17,7 @@ import {
 } from '../src/domains/color-studio/color-palette-extract.ts';
 import {
 	assessPaletteAccessibility,
+	rgbToOklab,
 	oklabDistance,
 	samplePixelAtNormalized,
 	simulateColorVision,
@@ -29,6 +30,7 @@ import {
 } from '../src/domains/color-studio/color-palette-recommend.ts';
 import {
 	applyRefinementAlgorithm,
+	fitOklchToSrgb,
 	COLOR_REFINE_ALGORITHMS,
 	rotateAndTuneSwatch,
 } from '../src/domains/color-studio/color-palette-algorithms.ts';
@@ -489,6 +491,8 @@ test('Cross-paper ColorPaletteStore, Palette Library modal, and main toolbar pal
 	page.querySelector('.zbf-a1-save-as-btn').click();
 	page.querySelector('[data-export-lang="r"]').click();
 	assert.equal(copied[0], 'scale_color_manual(values = c("#2B6CB0", "#ED8936"))');
+	page.querySelector('.zbf-a1-copy-list').click();
+	assert.equal(copied[1], '#2B6CB0, #ED8936');
 
 	// Click paper title jumps to original PDF page
 	page.querySelector('.zbf-a1-stage-paper').click();
@@ -520,6 +524,23 @@ test('Cross-paper ColorPaletteStore, Palette Library modal, and main toolbar pal
 	// Switch to Journals preset tab
 	page.querySelector('[data-value="journals"]').click();
 	assert.equal(page.querySelectorAll('.zbf-a1-pal-item').length, 6);
+	page.querySelector('[data-value="saved"]').click();
+	assert.equal(page.querySelector('.zbf-a1-pillar').getAttribute('data-locked'), 'true');
+	page.querySelector('.zbf-a1-undo').click();
+	assert.equal(page.querySelector('.zbf-a1-pillar').getAttribute('data-locked'), 'false');
+	const original = page.querySelector('.zbf-a1-insp-hex').value;
+	page.querySelector('.zbf-a1-var-btn').click();
+	const edited = page.querySelector('.zbf-a1-insp-hex').value;
+	assert.notEqual(edited, original);
+	assert.ok(page.querySelector('.zbf-a1-draft'));
+	page.querySelector('[data-value="journals"]').click();
+	page.querySelector('[data-value="saved"]').click();
+	assert.equal(page.querySelector('.zbf-a1-insp-hex').value, edited);
+	page.querySelector('.zbf-a1-save-copy').click();
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	assert.equal(store.listSaved().length, 2);
+	assert.equal(page.querySelector('.zbf-a1-draft'), null);
+	assert.equal(store.listSaved().find((p) => p.id === saved.id).swatches[0].hex, original);
 });
 
 test('ColorStudioDomainModule (7th) and PdfReaderDomainModule (6th) operate as independent subsystems', () => {
@@ -625,4 +646,17 @@ test('OKLab ramp preserves both endpoints and cleanup preserves the locked backg
 	assert.equal(ramp.at(-1).hex, '#FFFFFF');
 	const whites = [255, 240, 232, 228].map((v) => ({ swatch: createSwatchFromRgb(v, v, v), locked: v === 255 }));
 	assert.deepEqual(purgeLowContrastBgSwatches(whites), [whites[0], whites[3]]);
+});
+
+test('Direct OKLCH editing limits chroma while preserving requested lightness and hue', () => {
+	for (const [L, C, hue] of [[.48, .098, 220], [.62, .33, 140], [.82, .31, 12]]) {
+		const { r, g, b } = fitOklchToSrgb(L, C, hue);
+		const result = rgbToOklab(r, g, b);
+		assert.ok(Math.abs(result.L - L) < .003);
+		assert.ok(Math.hypot(result.a, result.b) <= C + .002);
+		const h = Math.atan2(result.b, result.a) * 180 / Math.PI;
+		assert.ok(Math.abs((h - hue + 540) % 360 - 180) < 1.5);
+	}
+	assert.deepEqual(fitOklchToSrgb(0, .24, 95), { r: 0, g: 0, b: 0 });
+	assert.deepEqual(fitOklchToSrgb(1, .24, 95), { r: 255, g: 255, b: 255 });
 });
