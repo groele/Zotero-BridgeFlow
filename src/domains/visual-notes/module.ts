@@ -14,9 +14,6 @@ import type { ServiceContainer } from '../../services/service-container.ts';
 import { bindCustomStatusColorPersistence, loadCustomStatusColors } from '../../services/status-tag-colors.ts';
 import { buildVisualNotesCommands, collectCurrentMatrixItemIDs } from './visual-notes-commands.ts';
 import { openAnnotationMatrixModal } from './hub/annotation-matrix-modal.ts';
-import { clearFigureIndexCache } from './reader/figure-index-extract.ts';
-import { ReaderAnnotationTools } from './reader/annotation-tools.ts';
-import { ReaderMarginController } from './reader/margin-controller.ts';
 import { openCollectionNotesHubModal } from './hub/collection-notes-hub.ts';
 import { clearExtraRemarkCache, type VisualNotesDataSource } from './data-source.ts';
 import { clearGalleryCardCache } from './gallery/gallery-board-helpers.ts';
@@ -38,8 +35,6 @@ export class VisualNotesDomainModule implements DomainModule {
 	public readonly statusRatingColumns: StatusRatingColumnsController;
 	public readonly galleryBoard: GalleryBoardController;
 	public readonly titleHeatmap: TitleHeatmapController;
-	public readonly annotationTools: ReaderAnnotationTools;
-	public readonly marginController: ReaderMarginController;
 
 	private readonly kernel: PluginKernel;
 	private readonly services: ServiceContainer;
@@ -77,14 +72,10 @@ export class VisualNotesDomainModule implements DomainModule {
 		});
 		this.titleHeatmap = new TitleHeatmapController(kernel, (item) => this.readingColumns.getReadProgressForItem(item));
 		this.galleryBoard = new GalleryBoardController({
-			kernel,
-			clipboard: services?.clipboard,
-			getReadProgress: (item) => this.readingColumns.getReadProgressForItem(item),
+			kernel, clipboard: services?.clipboard, getReadProgress: (item) => this.readingColumns.getReadProgressForItem(item),
 			onOpenHub: (win) => this.openCollectionHub(win),
 			onMutated: (ids) => { clearGalleryCardCache(ids); this.statusRatingColumns.refreshColumns(ids); this.remarkColumn.refresh(); },
 		});
-		this.annotationTools = new ReaderAnnotationTools(kernel, services?.clipboard);
-		this.marginController = new ReaderMarginController(kernel, services?.clipboard, services?.csl);
 		this.setDataSource(undefined);
 	}
 
@@ -95,7 +86,6 @@ export class VisualNotesDomainModule implements DomainModule {
 		this.remarkColumn.setDataSource(effective);
 		this.readingColumns.setDataSource(effective);
 		this.galleryBoard.setDataSource(effective);
-		this.marginController.setDataSource(effective);
 	}
 
 	isActive(): boolean {
@@ -116,8 +106,6 @@ export class VisualNotesDomainModule implements DomainModule {
 		});
 
 		this.syncFeatureStates();
-		this.annotationTools.register();
-		this.marginController.start();
 		this.runStatusTagDotSync(Boolean(this.kernel.prefs.get('visualNotes.statusSyncZoteroTagColor')));
 
 		this.disposables.add(
@@ -130,8 +118,6 @@ export class VisualNotesDomainModule implements DomainModule {
 						readingColumns: this.readingColumns,
 						statusRatingColumns: this.statusRatingColumns,
 						galleryBoard: this.galleryBoard,
-						annotationTools: this.annotationTools,
-						marginController: this.marginController,
 						syncFeatureStates: () => this.syncFeatureStates(),
 						runStatusTagDotSync: (enable) => this.runStatusTagDotSync(enable),
 					},
@@ -155,8 +141,6 @@ export class VisualNotesDomainModule implements DomainModule {
 			build: (win, doc) => buildVisualNotesCommands(this.kernel, win, doc, {
 				toggleGalleryBoard: (targetWin) => this.toggleGalleryBoard(targetWin),
 				openCollectionHub: (targetWin) => this.openCollectionHub(targetWin),
-				toggleFigureInspector: (tabID) => { this.annotationTools.figureInspector.toggleActiveReader(tabID); },
-				toggleColorPalette: (tabID) => { this.annotationTools.colorPalette.toggleActiveReader(tabID); },
 			}),
 		}));
 
@@ -174,7 +158,7 @@ export class VisualNotesDomainModule implements DomainModule {
 					return;
 				}
 				if (event === 'modify' || event === 'trash' || event === 'delete') {
-					for (const raw of ids) { const n = Number(raw); if (n > 0) { invalidatePdfCover(n); clearFigureIndexCache(n); } }
+					for (const raw of ids) { const n = Number(raw); if (n > 0) invalidatePdfCover(n); }
 				}
 				if (event === 'modify' && this.dataSource && this.kernel.prefs.get('workspace.syncRemarkToExtra')) {
 					const hostItems = (globalThis as { Zotero?: { Items?: { get?: (id: number) => unknown } } }).Zotero?.Items;
@@ -197,19 +181,13 @@ export class VisualNotesDomainModule implements DomainModule {
 	onMainWindowLoad(win: Window): void {
 		if (!this.active || !win || this.windows.has(win)) return;
 		this.windows.add(win);
-		this.infoBriefNote.attachWindow(win);
-		this.titleHeatmap.attachWindow(win);
-		this.galleryBoard.attachWindow(win);
+		this.infoBriefNote.attachWindow(win); this.titleHeatmap.attachWindow(win); this.galleryBoard.attachWindow(win);
 	}
 
 	onMainWindowUnload(win: Window): void {
-		closeHubPage(win);
-		closeStatusPickerPopover(win?.document);
-		closeVisualColumnPopover(win?.document);
+		closeHubPage(win); closeStatusPickerPopover(win?.document); closeVisualColumnPopover(win?.document);
 		this.windows.delete(win);
-		this.infoBriefNote.detachWindow(win);
-		this.titleHeatmap.detachWindow(win);
-		this.galleryBoard.detachWindow(win);
+		this.infoBriefNote.detachWindow(win); this.titleHeatmap.detachWindow(win); this.galleryBoard.detachWindow(win);
 	}
 
 	scheduleLibraryRefresh(delayMs = 50, affectedIDs?: ReadonlySet<number>): void {
@@ -330,8 +308,6 @@ export class VisualNotesDomainModule implements DomainModule {
 		this.statusRatingColumns.unregisterAll();
 		this.galleryBoard.disposeAll();
 		this.titleHeatmap.disposeAll();
-		this.annotationTools.unregister(); clearFigureIndexCache();
-		this.marginController.stop();
 		for (const win of this.windows) closeHubPage(win);
 		this.windows.clear();
 		this.disposables.disposeAll();

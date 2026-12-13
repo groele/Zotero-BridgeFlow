@@ -2,23 +2,48 @@ const HTML_NS = 'http://www.w3.org/1999/xhtml';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const TOAST_ID = 'zbf-daily-folder-toast';
 
+let calGradSeq = 0;
+
 export function createCalendarSvg(doc: Document): Element {
 	const svg = doc.createElementNS(SVG_NS, 'svg');
 	svg.setAttribute('width', '20');
 	svg.setAttribute('height', '20');
 	svg.setAttribute('viewBox', '0 0 24 24');
 	svg.setAttribute('aria-hidden', 'true');
-	const shape = (fill: string, d: string) => {
-		const path = doc.createElementNS(SVG_NS, 'path');
-		path.setAttribute('fill', fill);
-		path.setAttribute('d', d);
-		svg.appendChild(path);
+	const uid = `zbf-cal-${++calGradSeq}`;
+	const defs = doc.createElementNS(SVG_NS, 'defs');
+	svg.appendChild(defs);
+	const grad = (name: string, c1: string, c2: string): string => {
+		const id = `${uid}-${name}`;
+		const lg = doc.createElementNS(SVG_NS, 'linearGradient');
+		lg.setAttribute('id', id); lg.setAttribute('x1', '0%'); lg.setAttribute('y1', '0%');
+		lg.setAttribute('x2', '100%'); lg.setAttribute('y2', '100%');
+		for (const [offset, color] of [['0%', c1], ['100%', c2]] as const) {
+			const st = doc.createElementNS(SVG_NS, 'stop');
+			st.setAttribute('offset', offset); st.setAttribute('stop-color', color);
+			lg.appendChild(st);
+		}
+		defs.appendChild(lg);
+		return `url(#${id})`;
 	};
-	shape('#635BD9', 'M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4H4V5z');
-	shape('#818CF8', 'M7 1.5h2v3H7z M15 1.5h2v3h-2z');
-	shape('#169A99', 'M4 9h16v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9z');
-	shape('#FABB56', 'M7 12h4.2v4.2H7z');
-	shape('#fff', 'M13.5 12h3.5v1.6h-3.5z M13.5 15.2h3.5v1.6h-3.5z M7 17.6h10v1.3H7z');
+	const el = (tag: string, attrs: Record<string, string>) => {
+		const n = doc.createElementNS(SVG_NS, tag);
+		for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+		svg.appendChild(n);
+	};
+	const gTop = grad('top', '#60A5FA', '#4F46E5');
+	const gBody = grad('body', '#F8FAFC', '#E0F2FE');
+	const gToday = grad('day', '#FB923C', '#F43F5E');
+	el('rect', { x: '3', y: '4', width: '18', height: '17', rx: '3.2', fill: gBody, stroke: '#93C5FD', 'stroke-width': '1.1' });
+	el('path', { d: 'M3 7.2A3.2 3.2 0 0 1 6.2 4h11.6A3.2 3.2 0 0 1 21 7.2v2.4H3V7.2z', fill: gTop });
+	el('rect', { x: '7.2', y: '1.8', width: '2.1', height: '4', rx: '1.05', fill: '#4F46E5' });
+	el('rect', { x: '14.7', y: '1.8', width: '2.1', height: '4', rx: '1.05', fill: '#4F46E5' });
+	el('rect', { x: '6', y: '12', width: '3.6', height: '3.6', rx: '1.1', fill: gToday });
+	el('circle', { cx: '12.6', cy: '13.8', r: '1.35', fill: '#64748B', opacity: '0.65' });
+	el('circle', { cx: '16.8', cy: '13.8', r: '1.35', fill: '#64748B', opacity: '0.65' });
+	el('circle', { cx: '7.8', cy: '17.8', r: '1.35', fill: '#64748B', opacity: '0.5' });
+	el('circle', { cx: '12.6', cy: '17.8', r: '1.35', fill: '#64748B', opacity: '0.5' });
+	el('circle', { cx: '16.8', cy: '17.8', r: '1.35', fill: '#38BDF8' });
 	return svg;
 }
 

@@ -4,20 +4,50 @@ import {
 	extractPaletteFromPixels,
 	formatColorCode,
 	formatCssPalette,
+	formatMatlabPalette,
 	formatPaletteList,
 	formatPythonPalette,
+	formatRPalette,
+	formatSvgPalette,
 	mergePaperPalettes,
 	rgbToHex,
 	rgbToHsl,
 	sortPaletteSwatches,
-} from '../src/domains/visual-notes/reader/color-palette-extract.ts';
+} from '../src/domains/color-studio/color-palette-extract.ts';
+import {
+	assessPaletteAccessibility,
+	oklabDistance,
+	samplePixelAtNormalized,
+	simulateColorVision,
+} from '../src/domains/color-studio/color-palette-science.ts';
+import {
+	autoFixCvdPalette,
+	evaluatePaletteDiagnostics,
+	harmonizePalette,
+	matchJournalPalette,
+} from '../src/domains/color-studio/color-palette-recommend.ts';
+import {
+	applyRefinementAlgorithm,
+	COLOR_REFINE_ALGORITHMS,
+	rotateAndTuneSwatch,
+} from '../src/domains/color-studio/color-palette-algorithms.ts';
+import { COLOR_STUDIO_PALETTE_BTN_ID, ColorStudioDomainModule } from '../src/domains/color-studio/module.ts';
+import { PdfReaderDomainModule } from '../src/domains/pdf-reader/module.ts';
+import { ColorPaletteStore } from '../src/services/color-palette-store.ts';
+import {
+	condensePaperTitle,
+	formatCondensedCardTitle,
+	openPaletteLibraryModal,
+	PALETTE_LIBRARY_PAGE_ID,
+} from '../src/domains/color-studio/color-palette-library-modal.ts';
+import { syncVisualNotesToolbarGroup } from '../src/domains/visual-notes/gallery/gallery-cover-hydrator.ts';
 import {
 	COLOR_PALETTE_BTN_CLASS,
 	COLOR_PALETTE_PANEL_ID,
 	ColorPalettePanel,
 	mountColorPaletteButton,
-} from '../src/domains/visual-notes/reader/color-palette-panel.ts';
-import { ReaderColorPaletteController } from '../src/domains/visual-notes/reader/color-palette-controller.ts';
+} from '../src/domains/color-studio/color-palette-panel.ts';
+import { ReaderColorPaletteController } from '../src/domains/color-studio/color-palette-controller.ts';
 import { PluginKernel } from '../src/kernel/plugin-kernel.ts';
 
 function buildPixelBuffer(blocks) {
@@ -55,7 +85,19 @@ function makeMockDoc() {
 			parentElement: null,
 			children,
 			get childElementCount() { return children.length; },
-			style: {},
+			get lastElementChild() { return children[children.length - 1] ?? null; },
+			contains(node) { return node === proxy || children.includes(node); },
+			insertBefore(n, ref) {
+				n.parentElement = el;
+				const idx = children.indexOf(ref);
+				if (idx >= 0) children.splice(idx, 0, n);
+				else children.push(n);
+				if (n?.id) byId.set(n.id, n);
+				return n;
+			},
+			style: {
+				setProperty(k, v) { this[k] = v; },
+			},
 			classList: {
 				add: (c) => classes.add(c),
 				remove: (c) => classes.delete(c),
@@ -96,9 +138,9 @@ function makeMockDoc() {
 					if (sel.startsWith('.')) {
 						const cls = sel.slice(1);
 						if (String(n.className || '').split(/\s+/).includes(cls)) out.push(n);
-					} else if (sel.includes('[data-value=')) {
-						const m = /\[data-value="([^"]+)"\]/.exec(sel);
-						if (m && n.getAttribute?.('data-value') === m[1]) out.push(n);
+					} else if (sel.includes('[')) {
+						const m = /\[([a-z0-9-]+)="([^"]+)"\]/i.exec(sel);
+						if (m && n.getAttribute?.(m[1]) === m[2]) out.push(n);
 					}
 					for (const c of n.children || []) walk(c);
 				};
@@ -325,4 +367,215 @@ test('ReaderColorPaletteController mounts sidebar palette icon and respects pref
 	assert.equal(tablist.querySelectorAll(`.${COLOR_PALETTE_BTN_CLASS}`).length, 0);
 	ctrl.stop();
 	kernel.shutdown();
+});
+
+test('OKLab science helpers: multi-format export, CVD simulation, accessibility report, and eyedropper sampling', () => {
+	const { buf, width, height } = buildPixelBuffer([
+		{ r: 43, g: 108, b: 176, count: 200 },
+		{ r: 237, g: 137, b: 54, count: 120 },
+	]);
+	const swatches = extractPaletteFromPixels(buf, width, height);
+	assert.equal(formatRPalette(swatches), 'c("#2B6CB0", "#ED8936")');
+	assert.equal(formatMatlabPalette(swatches), '[0.169 0.424 0.690; 0.929 0.537 0.212]');
+	assert.match(formatSvgPalette(swatches), /<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+
+	assert.ok(oklabDistance({ r: 43, g: 108, b: 176 }, { r: 237, g: 137, b: 54 }) > 0.2);
+	const gray = simulateColorVision(43, 108, 176, 'grayscale');
+	assert.equal(gray.r, gray.g);
+	assert.equal(gray.g, gray.b);
+
+	const goodReport = assessPaletteAccessibility(swatches);
+	assert.equal(goodReport.level, 'good');
+
+	const sampled = samplePixelAtNormalized(buf, width, height, 0.1, 0.5);
+	assert.deepEqual(sampled, { r: 43, g: 108, b: 176 });
+});
+
+test('Cross-paper ColorPaletteStore, Palette Library modal, and main toolbar palette icon work end-to-end', async () => {
+	const store = new ColorPaletteStore();
+	const { buf, width, height } = buildPixelBuffer([
+		{ r: 43, g: 108, b: 176, count: 200 },
+		{ r: 237, g: 137, b: 54, count: 100 },
+	]);
+	const swatches = extractPaletteFromPixels(buf, width, height);
+	const saved = await store.savePalette({
+		sourceKey: '101:fig1',
+		name: 'Nature 2026 · Fig. 1',
+		paperTitle: 'Quantum Dynamics in 1T-ReS2',
+		figureLabel: 'Fig. 1',
+		pageNumber: 2,
+		itemID: 55,
+		attachmentID: 101,
+		swatches,
+	});
+	assert.ok(saved);
+	assert.equal(store.listSaved().length, 1);
+
+	const renamed = await store.renamePalette(saved.id, 'My Top Journal Palette');
+	assert.equal(renamed, true);
+	assert.equal(store.listSaved()[0].name, 'My Top Journal Palette');
+
+	const exported = store.exportSavedJson();
+	assert.match(exported, /My Top Journal Palette/);
+
+	const { doc } = makeMockDoc();
+	const toolbar = doc.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+	toolbar.id = 'zotero-items-toolbar';
+	doc.body.appendChild(toolbar);
+
+	let openedLib = 0;
+	const mounted = syncVisualNotesToolbarGroup({
+		doc,
+		zh: true,
+		galEnabled: true,
+		hubEnabled: true,
+		paletteEnabled: true,
+		isOpen: false,
+		existingGroup: null,
+		onToggleGallery: () => {},
+		onOpenHub: () => {},
+		onOpenPaletteLibrary: () => { openedLib++; },
+	});
+	assert.ok(mounted.btnPalette);
+	assert.equal(mounted.btnPalette.id, 'zbf-tb-palette-library');
+	mounted.btnPalette.click();
+	assert.equal(openedLib, 1);
+
+	const copied = [];
+	const openedSources = [];
+	const tabContainer = doc.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+	doc.body.appendChild(tabContainer);
+	let addedTabTitle = '';
+	const fakeWin = {
+		document: doc,
+		Zotero_Tabs: {
+			add(opts) { addedTabTitle = opts.title; return { id: 'tab-pal-1', container: tabContainer }; },
+			select() {},
+			close() {},
+		},
+		addEventListener() {},
+		removeEventListener() {},
+	};
+	openPaletteLibraryModal({
+		win: fakeWin,
+		store,
+		clipboard: { writePayload: (_h, t) => { copied.push(t); return true; } },
+		onOpenSource: (target) => openedSources.push(target),
+	});
+	assert.equal(addedTabTitle, 'Palettes');
+	const page = doc.getElementById(PALETTE_LIBRARY_PAGE_ID);
+	assert.ok(page);
+	// Left rail list + interactive hero pillars + 3 metrics + 3 recommendations
+	assert.equal(page.querySelectorAll('.zbf-a1-pal-item').length, 1);
+	assert.equal(page.querySelectorAll('.zbf-a1-pillar').length, 2);
+	assert.equal(page.querySelectorAll('.zbf-a1-metric').length, 3);
+	assert.equal(page.querySelectorAll('.zbf-a1-rec-card').length, 3);
+	assert.ok(page.querySelector('.zbf-a1-insp'), 'Selected color precision inspector should render below recommendations');
+	assert.equal(page.querySelectorAll('.zbf-a1-var-btn').length, 5);
+	assert.equal(page.querySelectorAll('.zbf-a1-de-pill').length, 1);
+	assert.equal(page.querySelectorAll('.zbf-a1-chart-slot').length, 4, 'Default all-four mode renders 2x2 publication proof');
+
+	// Code bar removed from stage; code export moved into Save As menu
+	assert.equal(page.querySelector('.zbf-a1-code-bar'), null);
+	page.querySelector('.zbf-a1-save-as-btn').click();
+	page.querySelector('[data-export-lang="r"]').click();
+	assert.equal(copied[0], 'scale_color_manual(values = c("#2B6CB0", "#ED8936"))');
+
+	// Click paper title jumps to original PDF page
+	page.querySelector('.zbf-a1-stage-paper').click();
+	assert.deepEqual(openedSources, [{ itemID: 55, attachmentID: 101, pageNumber: 2 }]);
+
+	// Toggle 4-chart lab to scatter + 2D heatmap
+	page.querySelector('[data-chart-mode="scatter-heat"]').click();
+	assert.equal(page.querySelectorAll('.zbf-a1-chart-slot').length, 2);
+
+	assert.equal(condensePaperTitle('Stacking-order-driven optical properties and carrier dynamics in 1T-ReS2', 30), 'Stacking-order-driven optical…');
+	assert.equal(formatCondensedCardTitle({
+		...saved,
+		name: 'Stacking-order-driven optical properties and car · Fig. 1',
+		paperTitle: 'Stacking-order-driven optical properties and carrier dynamics',
+		figureLabel: 'Fig. 1',
+		pageNumber: 3,
+	}), 'Fig. 1 · P.3');
+	// Switch to Journals preset tab
+	page.querySelector('[data-value="journals"]').click();
+	assert.equal(page.querySelectorAll('.zbf-a1-pal-item').length, 6);
+});
+
+test('ColorStudioDomainModule (7th) and PdfReaderDomainModule (6th) operate as independent subsystems', () => {
+	const { buf, width, height } = buildPixelBuffer([
+		{ r: 217, g: 38, b: 38, count: 200 },
+		{ r: 38, g: 166, b: 55, count: 200 },
+	]);
+	const conflict = extractPaletteFromPixels(buf, width, height, { algorithm: 'chroma-weighted' });
+	const before = evaluatePaletteDiagnostics(conflict);
+	const fixed = autoFixCvdPalette(conflict);
+	const after = evaluatePaletteDiagnostics(fixed);
+	assert.ok(after.cvdScore >= before.cvdScore);
+
+	const matched = matchJournalPalette(conflict);
+	assert.ok(matched.preset.name.length > 0);
+	assert.equal(harmonizePalette(conflict, 6).length, 6);
+
+	const { doc } = makeMockDoc();
+	const toolbar = doc.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+	toolbar.id = 'zotero-items-toolbar';
+	doc.body.appendChild(toolbar);
+	const store = new Map([
+		['extensions.zotero.bridgeflow.modules.pdfReader.enable', true],
+		['extensions.zotero.bridgeflow.modules.colorStudio.enable', true],
+		['extensions.zotero.bridgeflow.visualNotes.colorPalette.enable', true],
+		['extensions.zotero.bridgeflow.visualNotes.figureInspector.enable', true],
+	]);
+	const kernel = new PluginKernel({
+		prefAdapter: { get: (k) => store.get(k), set: (k, v) => store.set(k, v), clear: (k) => store.delete(k) },
+	});
+	const pdfMod = new PdfReaderDomainModule(kernel, {});
+	const colorMod = new ColorStudioDomainModule(kernel, {});
+	assert.equal(pdfMod.id, 'pdf-reader');
+	assert.equal(colorMod.id, 'color-studio');
+	pdfMod.start();
+	colorMod.start();
+	assert.equal(pdfMod.isActive(), true);
+	assert.equal(colorMod.isActive(), true);
+	const win = { document: doc };
+	colorMod.onMainWindowLoad(win);
+	assert.ok(doc.getElementById(COLOR_STUDIO_PALETTE_BTN_ID));
+	pdfMod.stop();
+	assert.equal(pdfMod.isActive(), false);
+	assert.ok(doc.getElementById(COLOR_STUDIO_PALETTE_BTN_ID), 'Stopping PDF Reader must not remove Color Studio toolbar icon');
+	colorMod.stop();
+	assert.equal(doc.getElementById(COLOR_STUDIO_PALETTE_BTN_ID), null);
+	kernel.shutdown();
+});
+
+test('Post-extraction color refinement algorithms respect locked colors and improve CVD, print, and contrast metrics', () => {
+	const { buf, width, height } = buildPixelBuffer([
+		{ r: 225, g: 55, b: 55, count: 200 },
+		{ r: 58, g: 175, b: 70, count: 180 },
+		{ r: 240, g: 215, b: 140, count: 140 },
+		{ r: 90, g: 120, b: 220, count: 100 },
+	]);
+	const raw = extractPaletteFromPixels(buf, width, height);
+	const items = raw.map((swatch, idx) => ({ swatch, locked: idx === 0 }));
+	assert.equal(COLOR_REFINE_ALGORITHMS.length, 7);
+
+	for (const spec of COLOR_REFINE_ALGORITHMS) {
+		const out = applyRefinementAlgorithm(items, spec.id);
+		assert.equal(out.length, raw.length);
+		assert.equal(out[0].hex, raw[0].hex, `${spec.id} must preserve locked swatch #0`);
+	}
+
+	const vivid = applyRefinementAlgorithm(items, 'journal-vivid');
+	const vividDiag = evaluatePaletteDiagnostics(vivid);
+	assert.ok(vividDiag.minWhiteContrast >= 2.5);
+
+	const grayPrint = applyRefinementAlgorithm(items, 'print-gray');
+	assert.ok(evaluatePaletteDiagnostics(grayPrint).grayScore >= 60);
+
+	const cvdSafe = applyRefinementAlgorithm(items, 'cvd-safe');
+	assert.ok(evaluatePaletteDiagnostics(cvdSafe).cvdScore >= evaluatePaletteDiagnostics(raw).cvdScore);
+
+	const rotated = rotateAndTuneSwatch(raw[0], 5, 10, 60);
+	assert.notEqual(rotated.hex, raw[0].hex);
 });

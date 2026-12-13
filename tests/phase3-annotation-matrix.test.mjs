@@ -13,7 +13,7 @@ import {
 } from '../src/services/annotation-matrix.ts';
 import { openAnnotationMatrixModal } from '../src/domains/visual-notes/hub/annotation-matrix-modal.ts';
 import { extractQueryTerms } from '../src/domains/visual-notes/hub/annotation-matrix-ui.ts';
-import { resolvePopupButtonColor } from '../src/domains/visual-notes/reader/annotation-popup-labels.ts';
+import { resolvePopupButtonColor } from '../src/domains/pdf-reader/annotation-popup-labels.ts';
 import {
 	buildColorLabelsJsonFromInputs,
 	initAnnotationColorEditor,

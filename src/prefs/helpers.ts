@@ -2,6 +2,7 @@ import { tLocale } from '../kernel/locale.ts';
 import type { UnifiedPrefService } from '../kernel/pref-service.ts';
 import { initAnnotationColorEditor, syncAnnotationColorInputs } from './color-editor.ts';
 import { bindBriefNoteMaintenanceTools } from './brief-note-tools.ts';
+import { bindColorStudioPreferenceTools } from './color-studio-tools.ts';
 import { setRawStatusFeedback, setStatusFeedback, setSubtreeDisabled, syncMenulistLabels, updatePreferenceDependencies } from './dependencies.ts';
 
 export { setStatusFeedback, setSubtreeDisabled, syncMenulistLabels, updatePreferenceDependencies };
@@ -155,6 +156,7 @@ export function bindPreferenceActions(
 	});
 
 	bindBriefNoteMaintenanceTools({ doc, targetWin, bindActionBtn, getApp, syncAll });
+	bindColorStudioPreferenceTools({ doc, targetWin, bindActionBtn, getApp, getMainWin, exportJsonBackup });
 	bindActionBtn(doc.getElementById('zbf-btn-export-brief-notes'), () => {
 		void exportJsonBackup(
 			tLocale('导出条目简记 (Note) 备份 (JSON)', 'Export Brief Notes Backup (JSON)', doc),

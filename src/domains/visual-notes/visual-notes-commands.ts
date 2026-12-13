@@ -10,12 +10,8 @@ export function buildVisualNotesCommands(
 	handlers: {
 		toggleGalleryBoard: (win: Window) => void;
 		openCollectionHub: (win: Window) => void;
-		toggleFigureInspector?: (tabID: string) => void;
-		toggleColorPalette?: (tabID: string) => void;
 	},
 ): CommandDefinition[] {
-	const activeTabID = String((win as { Zotero_Tabs?: { selectedID?: string } }).Zotero_Tabs?.selectedID || '');
-	const isReaderTab = Boolean(activeTabID && activeTabID !== 'zotero-pane');
 	return [
 		...(kernel.prefs.get('visualNotes.gallery.enable') ? [{
 			id: 'cmd:toggle-gallery-board',
@@ -32,22 +28,6 @@ export function buildVisualNotesCommands(
 			badge: tLocale('汇总', 'Hub', doc),
 			keywords: 'notes hub annotations 笔记 标注 汇总 简记',
 			action: () => handlers.openCollectionHub(win),
-		}] : []),
-		...(isReaderTab && kernel.prefs.get('visualNotes.figureInspector.enable') && handlers.toggleFigureInspector ? [{
-			id: 'cmd:toggle-figure-inspector',
-			title: tLocale('> 打开当前 PDF 图表目录', '> Browse PDF Figures & Tables', doc),
-			subtitle: tLocale('按需提取当前 PDF 的 Figure / Table 题注并支持快速跳转', 'Extract Figure / Table captions in the active PDF for quick jump', doc),
-			badge: tLocale('图表', 'Figs', doc),
-			keywords: 'figure table figs 图表 目录',
-			action: () => handlers.toggleFigureInspector?.(activeTabID),
-		}] : []),
-		...(isReaderTab && kernel.prefs.get('visualNotes.colorPalette.enable') && handlers.toggleColorPalette ? [{
-			id: 'cmd:toggle-color-palette',
-			title: tLocale('> 打开当前 PDF 配色参考', '> Open PDF Figure Color Palette', doc),
-			subtitle: tLocale('提取当前 PDF 插图主色调、比例排序并一键复制颜色编码', 'Extract dominant colors and ratios from PDF figures with one-click copy', doc),
-			badge: tLocale('配色', 'Colors', doc),
-			keywords: 'color palette swatch hex rgb 配色 颜色 色卡 色号',
-			action: () => handlers.toggleColorPalette?.(activeTabID),
 		}] : []),
 	];
 }

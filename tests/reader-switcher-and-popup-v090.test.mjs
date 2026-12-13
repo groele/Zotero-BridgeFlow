@@ -13,7 +13,7 @@ import {
 	clearSelectionPopupDoc,
 	decorateSelectionPopupDoc,
 	ReaderPopupLabelsController,
-} from '../src/domains/visual-notes/reader/annotation-popup-labels.ts';
+} from '../src/domains/pdf-reader/annotation-popup-labels.ts';
 import { parseColorSemantics } from '../src/services/annotation-utils.ts';
 
 function makeRichReaderDoc({ innerWidth = 1024, rectLeft = 200, rectRight = 290, menuWidth = 260 } = {}) {

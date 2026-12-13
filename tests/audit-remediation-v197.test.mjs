@@ -9,9 +9,9 @@ import {
 import { executeBatchLookup } from '../src/domains/inspector/lookup/citation-batch-lookup.ts';
 import { CitationLookupEngine } from '../src/domains/inspector/lookup/citation-lookup-engine.ts';
 import { CitationHistoryStore } from '../src/services/citation-history-store.ts';
-import { extractReferenceQueryFromLink } from '../src/domains/visual-notes/reader/citation-preview-extract.ts';
-import { CitationPreviewCard } from '../src/domains/visual-notes/reader/citation-preview-card.ts';
-import { FigurePinManager } from '../src/domains/visual-notes/reader/figure-pin-window.ts';
+import { extractReferenceQueryFromLink } from '../src/domains/pdf-reader/citation-preview-extract.ts';
+import { CitationPreviewCard } from '../src/domains/pdf-reader/citation-preview-card.ts';
+import { FigurePinManager } from '../src/domains/pdf-reader/figure-pin-window.ts';
 
 function makeFakeDoc() {
 	class FakeEl {

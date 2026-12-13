@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { bindActionBtn } from '../src/prefs/helpers.ts';
-import { FigurePinManager } from '../src/domains/visual-notes/reader/figure-pin-window.ts';
+import { FigurePinManager } from '../src/domains/pdf-reader/figure-pin-window.ts';
 import { backfillDailyCollectionsByDateAdded } from '../src/domains/daily-folder/daily-digest.ts';
 
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');

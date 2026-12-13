@@ -1,0 +1,108 @@
+import { DisposableStack } from '../../kernel/disposable.ts';
+import { tLocale } from '../../kernel/locale.ts';
+import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
+import type { PrefKey } from '../../kernel/pref-schema.ts';
+import type { DomainModule } from '../../kernel/types.ts';
+import { clearFigureIndexCache } from '../../services/pdf-figures/figure-index-extract.ts';
+import type { ServiceContainer } from '../../services/service-container.ts';
+import { ReaderAnnotationTools } from './annotation-tools.ts';
+import { ReaderFigureInspectorController } from './figure-inspector-controller.ts';
+import { ReaderMarginController } from './margin-controller.ts';
+
+const PDF_READER_WATCHED_PREFS: readonly PrefKey[] = [
+	'inspector.annotations.popupLabelsEnable',
+	'inspector.annotations.colorLabels',
+	'inspector.annotations.enabledColors',
+	'visualNotes.citationPreview.enable',
+	'visualNotes.figureInspector.enable',
+	'visualNotes.marginComments.enable',
+	'visualNotes.marginComments.cleanDisplayText',
+	'visualNotes.annotationLinks.enable',
+	'visualNotes.minimap.enable',
+	'visualNotes.figurePin.enable',
+	'visualNotes.marginNotes.enable',
+	'visualNotes.marginNotes.avoidWidenedRight',
+];
+
+export class PdfReaderDomainModule implements DomainModule {
+	public readonly id = 'pdf-reader' as const;
+	public readonly enabledPref = 'modules.pdfReader.enable' as const;
+	public readonly annotationTools: ReaderAnnotationTools;
+	public readonly marginController: ReaderMarginController;
+	public readonly figureInspector: ReaderFigureInspectorController;
+
+	private readonly kernel: PluginKernel;
+	private readonly disposables = new DisposableStack();
+	private active = false;
+
+	constructor(kernel: PluginKernel, services: ServiceContainer) {
+		this.kernel = kernel;
+		this.annotationTools = new ReaderAnnotationTools(kernel, services?.clipboard);
+		this.marginController = new ReaderMarginController(kernel, services?.clipboard, services?.csl);
+		this.marginController.setDataSource(services?.getFallbackReadingDataSource?.());
+		this.figureInspector = new ReaderFigureInspectorController(kernel);
+	}
+
+	isActive(): boolean { return this.active; }
+
+	start(): void {
+		if (this.active) return;
+		this.active = true;
+		this.disposables.reset();
+		this.annotationTools.register();
+		this.marginController.start();
+		this.figureInspector.start();
+
+		this.disposables.add(this.kernel.prefs.observeKeys([...PDF_READER_WATCHED_PREFS], (key) => {
+			if (!this.active) return;
+			if (key === 'inspector.annotations.popupLabelsEnable' || key === 'inspector.annotations.colorLabels' || key === 'inspector.annotations.enabledColors') {
+				this.annotationTools.popupLabels.sync();
+				this.marginController.sync();
+			} else if (key === 'visualNotes.citationPreview.enable') {
+				this.annotationTools.citationPreview.sync();
+			} else if (key === 'visualNotes.figureInspector.enable') {
+				this.figureInspector.sync();
+			} else {
+				this.marginController.sync();
+			}
+		}));
+
+		this.disposables.add(this.kernel.notifier.subscribe(['item'], ({ event, ids }) => {
+			if (!this.active) return;
+			if (event === 'modify' || event === 'trash' || event === 'delete') {
+				for (const raw of ids) { const n = Number(raw); if (n > 0) clearFigureIndexCache(n); }
+			}
+		}));
+
+		this.disposables.add(this.kernel.commands.register({
+			id: 'pdf-reader-commands',
+			owner: 'pdf-reader',
+			priority: 55,
+			isEnabled: () => this.active && Boolean(this.kernel.prefs.get('fusion.spotlightCrossDomain')),
+			build: (win, doc) => {
+				const activeTabID = String((win as { Zotero_Tabs?: { selectedID?: string } }).Zotero_Tabs?.selectedID || '');
+				const isReaderTab = Boolean(activeTabID && activeTabID !== 'zotero-pane');
+				return [
+					...(isReaderTab && this.kernel.prefs.get('visualNotes.figureInspector.enable') ? [{
+						id: 'cmd:toggle-figure-inspector',
+						title: tLocale('> 打开当前 PDF 图表目录', '> Browse PDF Figures & Tables', doc),
+						subtitle: tLocale('按需提取当前 PDF 的 Figure / Table 题注并支持快速跳转', 'Extract Figure / Table captions in the active PDF for quick jump', doc),
+						badge: tLocale('图表', 'Figs', doc),
+						keywords: 'figure table figs 图表 目录',
+						action: () => { this.figureInspector.toggleActiveReader(activeTabID); },
+					}] : []),
+				];
+			},
+		}));
+	}
+
+	stop(): void {
+		if (!this.active) return;
+		this.active = false;
+		this.annotationTools.unregister();
+		this.marginController.stop();
+		this.figureInspector.stop();
+		clearFigureIndexCache();
+		this.disposables.disposeAll();
+	}
+}

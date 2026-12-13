@@ -169,6 +169,10 @@ pref("extensions.zotero.bridgeflow.visualNotes.figurePin.enable", true);
 
 // Domain E: Daily Folder
 pref("extensions.zotero.bridgeflow.modules.dailyFolder.enable", true);
+pref("extensions.zotero.bridgeflow.modules.pdfReader.enable", true);
+pref("extensions.zotero.bridgeflow.modules.colorStudio.enable", true);
+pref("extensions.zotero.bridgeflow.figureStudio.palette.algorithm", "oklab");
+pref("extensions.zotero.bridgeflow.figureStudio.palette.excludeEdgeMix", true);
 pref("extensions.zotero.bridgeflow.dailyFolder.rootCollectionName", "Daily Folder");
 pref("extensions.zotero.bridgeflow.dailyFolder.dateFormat", "YYYY-MM-DD");
 pref("extensions.zotero.bridgeflow.dailyFolder.hierarchyMode", "year-month-day");

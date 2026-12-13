@@ -4,9 +4,9 @@ import {
 	clearFigureIndexCache,
 	extractCaptionsFromPageItems,
 	extractPdfFiguresIndex,
-} from '../src/domains/visual-notes/reader/figure-index-extract.ts';
-import { ReaderFigureInspectorController } from '../src/domains/visual-notes/reader/figure-inspector-controller.ts';
-import { FigureInspectorPanel, summarizeCaptionLead } from '../src/domains/visual-notes/reader/figure-inspector-panel.ts';
+} from '../src/services/pdf-figures/figure-index-extract.ts';
+import { ReaderFigureInspectorController } from '../src/domains/pdf-reader/figure-inspector-controller.ts';
+import { FigureInspectorPanel, summarizeCaptionLead } from '../src/domains/pdf-reader/figure-inspector-panel.ts';
 import { PluginKernel } from '../src/kernel/plugin-kernel.ts';
 import { awaitCrossCompartment, ensureXrayDocument } from '../src/services/host/host-queries.ts';
 import { buildPageTextZones, collectPdfGraphics, findPdfFigureCrop, trimCanvasWhitespace } from '../src/services/host/reader-figure-thumbnail.ts';

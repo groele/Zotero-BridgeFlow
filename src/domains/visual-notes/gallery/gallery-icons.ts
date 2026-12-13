@@ -1,28 +1,69 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const XHTML_NS = 'http://www.w3.org/1999/xhtml';
 
-export function createToolbarArt(doc: Document, kind: 'gallery' | 'notes'): SVGSVGElement {
+let toolbarGradSeq = 0;
+
+export function createToolbarArt(doc: Document, kind: 'gallery' | 'notes' | 'palette'): SVGSVGElement {
 	const svg = doc.createElementNS(SVG_NS, 'svg');
 	svg.setAttribute('viewBox', '0 0 24 24');
 	svg.setAttribute('width', '20');
 	svg.setAttribute('height', '20');
 	svg.setAttribute('aria-hidden', 'true');
-	const shape = (fill: string, d: string) => {
-		const path = doc.createElementNS(SVG_NS, 'path');
-		path.setAttribute('fill', fill);
-		path.setAttribute('d', d);
-		svg.appendChild(path);
+	const uid = `zbf-tb-${++toolbarGradSeq}`;
+	const defs = doc.createElementNS(SVG_NS, 'defs');
+	svg.appendChild(defs);
+
+	const grad = (name: string, c1: string, c2: string, x2 = '100%', y2 = '100%'): string => {
+		const id = `${uid}-${name}`;
+		const lg = doc.createElementNS(SVG_NS, 'linearGradient');
+		lg.setAttribute('id', id);
+		lg.setAttribute('x1', '0%'); lg.setAttribute('y1', '0%');
+		lg.setAttribute('x2', x2); lg.setAttribute('y2', y2);
+		for (const [offset, color] of [['0%', c1], ['100%', c2]] as const) {
+			const st = doc.createElementNS(SVG_NS, 'stop');
+			st.setAttribute('offset', offset); st.setAttribute('stop-color', color);
+			lg.appendChild(st);
+		}
+		defs.appendChild(lg);
+		return `url(#${id})`;
 	};
+	const el = (tag: string, attrs: Record<string, string>) => {
+		const n = doc.createElementNS(SVG_NS, tag);
+		for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+		svg.appendChild(n);
+	};
+
 	if (kind === 'gallery') {
-		shape('#635BD9', 'M3 4a2 2 0 0 1 2-2h7v13H5a2 2 0 0 1-2-2z');
-		shape('#169A99', 'M14 5h5a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-5z');
-		shape('#818CF8', 'M3 17h9v5H5a2 2 0 0 1-2-2z');
-		shape('#fff', 'M5 5h5v1.4H5z M16 8h3v1.4h-3z');
+		const gBlue = grad('b', '#60A5FA', '#4F46E5');
+		const gTeal = grad('t', '#2DD4BF', '#0284C7');
+		const gSoft = grad('s', '#C4B5FD', '#818CF8');
+		el('rect', { x: '2.5', y: '2.5', width: '9.5', height: '11.5', rx: '2.6', fill: gBlue });
+		el('rect', { x: '13.5', y: '2.5', width: '8', height: '8', rx: '2.4', fill: gTeal });
+		el('rect', { x: '2.5', y: '15.5', width: '9.5', height: '6', rx: '2.2', fill: gSoft });
+		el('rect', { x: '13.5', y: '12', width: '8', height: '9.5', rx: '2.4', fill: gBlue, opacity: '0.88' });
+		el('rect', { x: '4.7', y: '5.3', width: '5.1', height: '1.5', rx: '0.75', fill: '#fff', opacity: '0.9' });
+		el('rect', { x: '4.7', y: '8', width: '3.4', height: '1.3', rx: '0.65', fill: '#fff', opacity: '0.65' });
+		el('circle', { cx: '17.5', cy: '6.5', r: '1.6', fill: '#fff', opacity: '0.88' });
+	} else if (kind === 'palette') {
+		const gCoral = grad('c', '#FB7185', '#E11D48');
+		const gSky = grad('k', '#38BDF8', '#2563EB');
+		const gMint = grad('m', '#34D399', '#0D9488');
+		// Modern Pantone swatch fan: 3 overlapping rounded cards pivoting from bottom-left
+		el('rect', { x: '3.2', y: '4.2', width: '7.4', height: '16', rx: '2.6', fill: gCoral, transform: 'rotate(-14 7 18)' });
+		el('rect', { x: '8.3', y: '3.2', width: '7.4', height: '16.5', rx: '2.6', fill: gSky, transform: 'rotate(7 11 18)' });
+		el('rect', { x: '12.6', y: '5.4', width: '7.4', height: '15.2', rx: '2.6', fill: gMint, transform: 'rotate(28 14 18)' });
+		el('circle', { cx: '8.6', cy: '17.4', r: '2.35', fill: '#fff' });
+		el('circle', { cx: '8.6', cy: '17.4', r: '1.05', fill: '#3B82F6' });
 	} else {
-		shape('#635BD9', 'M2 5q5-1.6 9.5 1v15Q7 18.7 2 20z');
-		shape('#169A99', 'M13 6q4-2.5 9-1v15q-5-1.3-9 1z');
-		shape('#FABB56', 'M16 3h3.5v9L18 10.5 16 12z');
-		shape('#fff', 'M4.5 8q2.6-.3 4.6.8v1.3q-2.3-1-4.6-.8z M4.5 11q2.6-.3 4.6.8v1.3q-2.3-1-4.6-.8z');
+		const gLeft = grad('l', '#818CF8', '#4F46E5');
+		const gRight = grad('r', '#38BDF8', '#0EA5E9');
+		const gGold = grad('g', '#FDE047', '#F59E0B');
+		el('path', { d: 'M2.5 5.4c0-1.1.9-1.9 2-1.8 2.6.2 5 .9 6.8 2.1v14.8c-1.8-1-4.2-1.6-6.9-1.7-1.1 0-1.9-.9-1.9-1.9V5.4z', fill: gLeft });
+		el('path', { d: 'M21.5 5.4c0-1.1-.9-1.9-2-1.8-2.6.2-5 .9-6.8 2.1v14.8c1.8-1 4.2-1.6 6.9-1.7 1.1 0 1.9-.9 1.9-1.9V5.4z', fill: gRight });
+		el('path', { d: 'M15.4 3.4h3.2v7.6l-1.6-1.3-1.6 1.3V3.4z', fill: gGold });
+		el('rect', { x: '4.6', y: '8', width: '4.4', height: '1.35', rx: '0.67', fill: '#fff', opacity: '0.88' });
+		el('rect', { x: '4.6', y: '11', width: '3.6', height: '1.35', rx: '0.67', fill: '#fff', opacity: '0.68' });
+		el('rect', { x: '4.6', y: '14', width: '4.1', height: '1.35', rx: '0.67', fill: '#fff', opacity: '0.52' });
 	}
 	return svg;
 }

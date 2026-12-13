@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { WorkspaceSpotlightEngine } from '../src/domains/workspace/spotlight/spotlight-engine.ts';
 import { extractSpotlightHighlightTokens } from '../src/domains/workspace/spotlight/spotlight-row-renderer.ts';
 import { computeReaderNeighbors, neighborFingerprint } from '../src/domains/workspace/reader/reader-neighbors.ts';
-import { FigurePinManager } from '../src/domains/visual-notes/reader/figure-pin-window.ts';
+import { FigurePinManager } from '../src/domains/pdf-reader/figure-pin-window.ts';
 import {
 	parseRecentCslStyles,
 	pushRecentCslStyle,

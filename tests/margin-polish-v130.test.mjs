@@ -8,7 +8,7 @@ import {
 	computeResponsivePageLayout,
 	renderPageLeaderLines,
 	resolveScrolledCardAnchor,
-} from '../src/domains/visual-notes/reader/margin-peek-and-leaders.ts';
+} from '../src/domains/pdf-reader/margin-peek-and-leaders.ts';
 
 function makeCard(overrides = {}) {
 	return {

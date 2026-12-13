@@ -2,8 +2,10 @@ import { CiteBadgeBridge } from './bridges/cite-badge-bridge.ts';
 import { CopyHistoryBridge } from './bridges/copy-history-bridge.ts';
 import { SpotlightFusionBridge } from './bridges/spotlight-fusion-bridge.ts';
 import { VisualNotesBridge } from './bridges/visual-notes-bridge.ts';
+import { ColorStudioDomainModule } from './domains/color-studio/module.ts';
 import { DailyFolderDomainModule } from './domains/daily-folder/module.ts';
 import { InspectorDomainModule } from './domains/inspector/module.ts';
+import { PdfReaderDomainModule } from './domains/pdf-reader/module.ts';
 import { VisualNotesDomainModule } from './domains/visual-notes/module.ts';
 import { WordCiteDomainModule } from './domains/word-cite/module.ts';
 import { WorkspaceDomainModule } from './domains/workspace/module.ts';
@@ -22,6 +24,8 @@ export class BridgeFlowApp {
 	public readonly wordCite: WordCiteDomainModule;
 	public readonly visualNotes: VisualNotesDomainModule;
 	public readonly dailyFolder: DailyFolderDomainModule;
+	public readonly pdfReader: PdfReaderDomainModule;
+	public readonly colorStudio: ColorStudioDomainModule;
 	public _ftlRegistered = false;
 
 	constructor(options: { prefAdapter?: HostPrefsAdapter } = {}) {
@@ -33,12 +37,16 @@ export class BridgeFlowApp {
 		this.wordCite = new WordCiteDomainModule(this.kernel, this.services);
 		this.visualNotes = new VisualNotesDomainModule(this.kernel, this.services);
 		this.dailyFolder = new DailyFolderDomainModule(this.kernel, this.services);
+		this.pdfReader = new PdfReaderDomainModule(this.kernel, this.services);
+		this.colorStudio = new ColorStudioDomainModule(this.kernel, this.services);
 
 		this.kernel.registerDomain(this.workspace);
 		this.kernel.registerDomain(this.inspector);
 		this.kernel.registerDomain(this.wordCite);
 		this.kernel.registerDomain(this.visualNotes);
 		this.kernel.registerDomain(this.dailyFolder);
+		this.kernel.registerDomain(this.pdfReader);
+		this.kernel.registerDomain(this.colorStudio);
 
 		this.kernel.registerBridge(new CopyHistoryBridge(this.kernel, this.services));
 		this.kernel.registerBridge(new CiteBadgeBridge(this.kernel, this.workspace));

@@ -1,0 +1,344 @@
+import { tLocale } from '../../kernel/locale.ts';
+import type { UnifiedClipboardService } from '../../services/clipboard-service.ts';
+import type { ColorPaletteStore, SavedColorPalette } from '../../services/color-palette-store.ts';
+import { getSharedColorPaletteStore } from '../../services/color-palette-store.ts';
+import type { ColorRefineAlgorithm } from './color-palette-algorithms.ts';
+import type { ChartLabMode } from './color-palette-charts.ts';
+import type { ColorCodeFormat, PaletteSortMode } from './color-palette-extract.ts';
+import { createStudioIcon } from './color-palette-icons.ts';
+import { copyPaletteCardAsImage } from './color-palette-image.ts';
+import type { InspectorModeTab } from './color-palette-inspector.ts';
+import { ensurePaletteLibraryStyles } from './color-palette-library-styles.ts';
+import { ensureColorPaletteStyles } from './color-palette-panel.ts';
+import { JOURNAL_PALETTE_PRESETS } from './color-palette-recommend.ts';
+import {
+	buildSaveAsMenu, condensePaperTitle, formatCondensedCardTitle,
+	openPaletteSourceInZotero, renderPaletteRailList,
+	type PaletteListEntry, type PaletteSourceTarget, type PaletteTabHost,
+} from './color-palette-rail.ts';
+import type { VisionSimulationMode } from './color-palette-science.ts';
+import { createHtmlEl } from './color-palette-view.ts';
+import { getEffectiveOrdered, renderA1Stage, type EditablePaletteSwatch } from './color-palette-workbench.ts';
+
+export { condensePaperTitle, formatCondensedCardTitle, openPaletteSourceInZotero, type PaletteSourceTarget };
+
+const HTML_NS = 'http://www.w3.org/1999/xhtml';
+export const PALETTE_LIBRARY_PAGE_ID = 'zbf-palette-lib-page';
+
+export interface OpenPaletteLibraryOptions {
+	readonly win: Window;
+	readonly store?: ColorPaletteStore;
+	readonly clipboard?: Pick<UnifiedClipboardService, 'writePayload'>;
+	readonly onOpenSource?: (target: PaletteSourceTarget) => void;
+	readonly onFallbackOpenItem?: (itemID: number) => void;
+}
+
+const activeTabs = new WeakMap<Window, { tabId: string; close: () => void }>();
+
+export function closePaletteLibraryModal(win: Window | null | undefined): void {
+	if (!win) return;
+	const entry = activeTabs.get(win);
+	if (!entry) return;
+	activeTabs.delete(win);
+	try { entry.close(); } catch { /* ignore */ }
+}
+
+export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
+	const { win } = opts;
+	const doc = win?.document;
+	if (!doc) return;
+
+	const tabs = (win as Window & { Zotero_Tabs?: PaletteTabHost }).Zotero_Tabs;
+	const existing = activeTabs.get(win);
+	if (existing && existing.tabId && tabs?.select) {
+		try { tabs.select(existing.tabId); return; } catch { /* reopen */ }
+	}
+	closePaletteLibraryModal(win);
+
+	const store = opts.store ?? getSharedColorPaletteStore();
+	ensureColorPaletteStyles(doc);
+	ensurePaletteLibraryStyles(doc);
+
+	let viewTab: 'saved' | 'journals' = 'saved';
+	let inspectorTab: InspectorModeTab = 'single';
+	let selectedID = '', loadedID = '', query = '';
+	let working: EditablePaletteSwatch[] = [], undoStack: EditablePaletteSwatch[][] = [], redoStack: EditablePaletteSwatch[][] = [];
+	let format: ColorCodeFormat = 'hex', sortMode: PaletteSortMode = 'ratio', vision: VisionSimulationMode = 'normal';
+	let chartMode: ChartLabMode = 'all-four', algorithm: ColorRefineAlgorithm = 'raw';
+	let lShift = 0, sShift = 0, hShift = 0, selectedSwatchIdx = 0;
+
+	const cloneWorking = (src: readonly EditablePaletteSwatch[]) => src.map((x) => ({ swatch: x.swatch, locked: x.locked }));
+	const pushUndo = () => {
+		undoStack.push(cloneWorking(working));
+		if (undoStack.length > 20) undoStack.shift();
+		redoStack = [];
+	};
+
+	const copyText = (text: string): boolean => {
+		const clean = String(text || '').trim();
+		if (!clean) return false;
+		if (opts.clipboard?.writePayload?.('', clean, true)) return true;
+		const helper = (globalThis as { Zotero?: { Utilities?: { Internal?: { copyTextToClipboard?: (t: string) => void } } } }).Zotero?.Utilities?.Internal?.copyTextToClipboard;
+		if (typeof helper === 'function') { try { helper(clean); return true; } catch { /* ignore */ } }
+		const navClip = win.navigator?.clipboard;
+		if (typeof navClip?.writeText === 'function') { void navClip.writeText(clean).catch(() => {}); return true; }
+		return false;
+	};
+
+	const renderInto = (hostEl: HTMLElement): (() => void) => {
+		const page = createHtmlEl(doc, 'div', 'zbf-a1-page');
+		page.id = PALETTE_LIBRARY_PAGE_ID;
+		let currentEntry: PaletteListEntry | null = null;
+
+		const statusEl = createHtmlEl(doc, 'span', 'zbf-a1-status', '');
+		const setStatus = (msg: string) => {
+			statusEl.textContent = msg;
+			setTimeout(() => { if (statusEl.isConnected && statusEl.textContent === msg) statusEl.textContent = ''; }, 2200);
+		};
+
+		const buildSeg = <T extends string>(specs: ReadonlyArray<{ value: T; label: string }>, getVal: () => T, setVal: (v: T) => void, full = false) => {
+			const seg = createHtmlEl(doc, 'div', full ? 'zbf-a1-seg zbf-a1-seg-full' : 'zbf-a1-seg');
+			for (const s of specs) {
+				const b = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
+				b.type = 'button'; b.className = 'zbf-a1-seg-btn'; b.textContent = s.label;
+				b.setAttribute('data-value', s.value); b.setAttribute('aria-pressed', String(getVal() === s.value));
+				b.addEventListener('click', () => {
+					if (getVal() === s.value) return;
+					setVal(s.value);
+					seg.querySelectorAll('.zbf-a1-seg-btn').forEach((n) => n.setAttribute('aria-pressed', String(n === b)));
+					render();
+				});
+				seg.appendChild(b);
+			}
+			return seg;
+		};
+
+		// 1. Dedicated Left Library Rail
+		const rail = createHtmlEl(doc, 'aside', 'zbf-a1-rail');
+		const railHead = createHtmlEl(doc, 'div', 'zbf-a1-rail-head');
+		const railTitleWrap = createHtmlEl(doc, 'div', 'zbf-a1-rail-title-wrap');
+		const badgeEl = createHtmlEl(doc, 'span', 'zbf-a1-rail-badge', '0');
+		railTitleWrap.append(createHtmlEl(doc, 'h2', 'zbf-a1-rail-title', tLocale('科研配色库', 'Palette Studio', doc)), badgeEl);
+		railHead.appendChild(railTitleWrap);
+
+		const railTop = createHtmlEl(doc, 'div', 'zbf-a1-rail-top');
+		const search = doc.createElementNS(HTML_NS, 'input') as HTMLInputElement;
+		search.type = 'search'; search.className = 'zbf-a1-search';
+		search.placeholder = tLocale('检索论文、图号、期刊或色号…', 'Filter palettes or hex…', doc);
+		search.addEventListener('input', () => { query = search.value; render(); });
+		const tabSeg = buildSeg<'saved' | 'journals'>(
+			[{ value: 'saved', label: tLocale('收藏色卡', 'Saved', doc) }, { value: 'journals', label: tLocale('顶刊标准', 'Journals', doc) }],
+			() => viewTab,
+			(v) => { viewTab = v; selectedID = ''; loadedID = ''; },
+			true,
+		);
+		railTop.append(search, tabSeg);
+
+		const railScroll = createHtmlEl(doc, 'div', 'zbf-a1-rail-scroll');
+		const palListEl = createHtmlEl(doc, 'div', 'zbf-a1-pal-list');
+		railScroll.appendChild(palListEl);
+
+		const railFoot = createHtmlEl(doc, 'div', 'zbf-a1-rail-foot');
+		const mkGhostBtn = (label: string, onClick: () => void) => {
+			const b = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
+			b.type = 'button'; b.className = 'zbf-a1-btn zbf-a1-btn-ghost'; b.textContent = label;
+			b.addEventListener('click', onClick);
+			return b;
+		};
+		const footLeft = createHtmlEl(doc, 'div', 'zbf-a1-top-controls');
+		footLeft.append(
+			mkGhostBtn(tLocale('备份 JSON', 'Backup', doc), () => {
+				if (copyText(store.exportSavedJson())) setStatus(tLocale('已复制 JSON', 'Copied JSON', doc));
+			}),
+			mkGhostBtn(tLocale('导入', 'Import', doc), () => {
+				const raw = win.prompt?.(tLocale('粘贴导出的科研配色库 JSON：', 'Paste exported Palette Library JSON:', doc), '');
+				if (raw) void store.importSavedJson(raw).then((n) => setStatus(tLocale(`已导入 ${n} 组`, `Imported ${n}`, doc))).catch(() => setStatus(tLocale('JSON 无效', 'Invalid JSON', doc)));
+			}),
+		);
+		railFoot.appendChild(footLeft);
+		rail.append(railHead, railTop, railScroll, railFoot);
+
+		// 2. Main Workspace (Top Command Bar + Studio Canvas)
+		const mainWrap = createHtmlEl(doc, 'div', 'zbf-a1-main');
+		const topbar = createHtmlEl(doc, 'header', 'zbf-a1-topbar');
+		const idGroup = createHtmlEl(doc, 'div', 'zbf-a1-id-group');
+		const topControls = createHtmlEl(doc, 'div', 'zbf-a1-top-controls');
+
+		const copyCurrentImage = () => {
+			if (!currentEntry || !working.length) return;
+			const swatches = getEffectiveOrdered(working, lShift, sShift, sortMode, hShift, algorithm).map((x) => x.effective);
+			void copyPaletteCardAsImage(win, doc, { title: currentEntry.title, paperTitle: currentEntry.paperTitle, swatches, vision }).then((res) => {
+				if (res === 'copied') setStatus(tLocale('已复制高清色卡图', 'Copied PNG card', doc));
+				else if (res === 'downloaded') setStatus(tLocale('已导出 PNG 色卡', 'Saved PNG card', doc));
+				else setStatus(tLocale('当前环境不支持导出图片', 'Image export unavailable', doc));
+			});
+		};
+
+		const imgBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
+		imgBtn.type = 'button'; imgBtn.className = 'zbf-a1-btn zbf-a1-copy-img-btn';
+		imgBtn.append(createStudioIcon(doc, 'image', 13), createHtmlEl(doc, 'span', '', tLocale('复制图片', 'Copy Image', doc)));
+		imgBtn.addEventListener('click', copyCurrentImage);
+
+		const saveMenuCtl = buildSaveAsMenu(doc, {
+			getSwatches: () => (working.length ? getEffectiveOrdered(working, lShift, sShift, sortMode, hShift, algorithm).map((x) => x.effective) : []),
+			onSaveRefined: () => {
+				if (!currentEntry || !working.length) return;
+				const swatches = getEffectiveOrdered(working, lShift, sShift, sortMode, hShift, algorithm).map((x) => x.effective);
+				const name = `${currentEntry.title} · ${tLocale('精修', 'Refined', doc)}`;
+				const s = currentEntry.saved;
+				void store.savePalette({
+					sourceKey: `refined:${Date.now().toString(36)}`, name, paperTitle: s?.paperTitle ?? currentEntry.paperTitle,
+					figureLabel: s?.figureLabel ?? '', pageNumber: s?.pageNumber ?? 0, itemID: s?.itemID ?? 0, attachmentID: s?.attachmentID ?? 0, swatches,
+				}).then(() => setStatus(tLocale(`已另存：${name}`, `Saved: ${name}`, doc)));
+			},
+			onCopyImage: copyCurrentImage,
+			onCopy: (text, feedback) => { if (copyText(text)) setStatus(feedback); },
+		});
+
+		topControls.append(
+			statusEl,
+			buildSeg<VisionSimulationMode>([
+				{ value: 'normal', label: tLocale('原色', 'Normal', doc) },
+				{ value: 'deuteranopia', label: tLocale('色盲', 'CVD', doc) },
+				{ value: 'grayscale', label: tLocale('黑白', 'Gray', doc) },
+			], () => vision, (v) => { vision = v; }),
+			buildSeg<ColorCodeFormat>([{ value: 'hex', label: 'HEX' }, { value: 'rgb', label: 'RGB' }, { value: 'hsl', label: 'HSL' }], () => format, (v) => { format = v; }),
+			buildSeg<PaletteSortMode>([{ value: 'ratio', label: tLocale('比例', 'Ratio', doc) }, { value: 'darkness', label: tLocale('明暗', 'Dark', doc) }], () => sortMode, (v) => { sortMode = v; }),
+			imgBtn,
+			saveMenuCtl.wrap,
+		);
+		topbar.append(idGroup, topControls);
+
+		const stageEl = createHtmlEl(doc, 'main', 'zbf-a1-stage');
+		mainWrap.append(topbar, stageEl);
+		page.append(rail, mainWrap);
+		hostEl.textContent = '';
+		hostEl.appendChild(page);
+
+		const jumpSource = (pal: SavedColorPalette) => {
+			if (!pal.attachmentID && !pal.itemID) return;
+			const target = { itemID: pal.itemID, attachmentID: pal.attachmentID, pageNumber: pal.pageNumber };
+			if (opts.onOpenSource) opts.onOpenSource(target);
+			else openPaletteSourceInZotero(win, target, opts.onFallbackOpenItem);
+		};
+
+		const renderStageOnly = () => {
+			idGroup.textContent = '';
+			if (currentEntry) {
+				idGroup.appendChild(createHtmlEl(doc, 'h1', 'zbf-a1-stage-h1', currentEntry.title));
+				if (currentEntry.paperTitle) {
+					const cleanPaper = currentEntry.paperTitle.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+					const canJump = Boolean(currentEntry.saved && (currentEntry.saved.attachmentID > 0 || currentEntry.saved.itemID > 0));
+					const paperBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
+					paperBtn.type = 'button'; paperBtn.className = 'zbf-a1-stage-paper';
+					paperBtn.append(createHtmlEl(doc, 'span', '', cleanPaper));
+					if (canJump) {
+						paperBtn.appendChild(createStudioIcon(doc, 'link', 11));
+						paperBtn.title = tLocale('点击打开原文 PDF 对应页', 'Open source PDF page', doc);
+						paperBtn.addEventListener('click', () => { if (currentEntry?.saved) jumpSource(currentEntry.saved); });
+					}
+					idGroup.appendChild(paperBtn);
+				}
+			}
+
+			renderA1Stage(doc, stageEl, currentEntry ? {
+				working, lShift, sShift, hShift, algorithm, inspectorTab, format, sortMode, vision, chartMode,
+				selectedSwatchIdx: Math.max(0, Math.min(working.length - 1, selectedSwatchIdx)),
+				onSelectSwatch: (idx) => { selectedSwatchIdx = idx; renderStageOnly(); },
+				onSwitchInspectorTab: (tab) => { inspectorTab = tab; renderStageOnly(); },
+				onCopy: (text, feedback) => { if (copyText(text)) setStatus(feedback); },
+				onMutateWorking: (recordUndo) => { if (recordUndo) pushUndo(); renderStageOnly(); },
+				onChangeChartMode: (mode) => { chartMode = mode; renderStageOnly(); },
+				onLoadRecommendation: (swatches, label) => {
+					pushUndo();
+					working = swatches.map((swatch) => ({ swatch, locked: false }));
+					algorithm = 'raw'; lShift = 0; sShift = 0; hShift = 0; selectedSwatchIdx = 0;
+					setStatus(tLocale(`已载入：${label}`, `Loaded: ${label}`, doc));
+					renderStageOnly();
+				},
+				onSelectAlgorithm: (algo) => { algorithm = algo; renderStageOnly(); },
+				onBakeAlgorithm: () => {
+					pushUndo();
+					const baked = getEffectiveOrdered(working, lShift, sShift, 'ratio', hShift, algorithm);
+					working = baked.map((x) => ({ swatch: x.effective, locked: x.locked }));
+					algorithm = 'raw'; lShift = 0; sShift = 0; hShift = 0;
+					setStatus(tLocale('已固化至色卡', 'Applied to palette', doc));
+					renderStageOnly();
+				},
+				onGlobalTune: (axis, v) => {
+					if (axis === 'l') lShift = v; else if (axis === 's') sShift = v; else hShift = v;
+					renderStageOnly();
+				},
+				onUndo: () => { const prev = undoStack.pop(); if (prev) { redoStack.push(cloneWorking(working)); working = prev; renderStageOnly(); } },
+				onRedo: () => { const next = redoStack.pop(); if (next) { undoStack.push(cloneWorking(working)); working = next; renderStageOnly(); } },
+				onResetGlobal: () => {
+					loadedID = ''; algorithm = 'raw'; lShift = 0; sShift = 0; hShift = 0; undoStack = []; redoStack = [];
+					render(); setStatus(tLocale('已恢复初始状态', 'Reset palette', doc));
+				},
+			} : null);
+		};
+
+		const render = () => {
+			const allSaved = store.listSaved();
+			badgeEl.textContent = String(allSaved.length);
+			const savedTabBtn = tabSeg.querySelector('[data-value="saved"]');
+			const journalTabBtn = tabSeg.querySelector('[data-value="journals"]');
+			if (savedTabBtn) savedTabBtn.textContent = tLocale(`收藏 (${allSaved.length})`, `Saved (${allSaved.length})`, doc);
+			if (journalTabBtn) journalTabBtn.textContent = tLocale(`顶刊 (${JOURNAL_PALETTE_PRESETS.length})`, `Journals (${JOURNAL_PALETTE_PRESETS.length})`, doc);
+
+			const q = query.normalize('NFKC').toLowerCase().trim();
+			const entries: PaletteListEntry[] = viewTab === 'journals'
+				? JOURNAL_PALETTE_PRESETS
+					.filter((p) => !q || `${p.name} ${p.descZh} ${p.descEn} ${p.swatches.map((s) => s.hex).join(' ')}`.toLowerCase().includes(q))
+					.map((p) => ({ id: p.id, title: p.name, paperTitle: tLocale(p.descZh, p.descEn, doc), swatches: p.swatches }))
+				: allSaved
+					.filter((p) => !q || `${p.name} ${p.paperTitle} ${p.figureLabel} ${p.swatches.map((s) => `${s.hex} ${s.rgb}`).join(' ')}`.toLowerCase().includes(q))
+					.map((p) => ({ id: p.id, title: formatCondensedCardTitle(p), paperTitle: p.paperTitle, swatches: p.swatches, saved: p }));
+
+			if (!entries.some((e) => e.id === selectedID)) selectedID = entries[0]?.id ?? '';
+			currentEntry = entries.find((e) => e.id === selectedID) ?? null;
+			if (currentEntry && loadedID !== currentEntry.id) {
+				loadedID = currentEntry.id;
+				working = currentEntry.swatches.map((swatch) => ({ swatch, locked: false }));
+				undoStack = []; redoStack = []; algorithm = 'raw'; lShift = 0; sShift = 0; hShift = 0; selectedSwatchIdx = 0;
+			} else if (!currentEntry) {
+				loadedID = ''; working = [];
+			}
+
+			renderPaletteRailList(doc, win, palListEl, entries, selectedID, vision, {
+				onSelect: (id) => { selectedID = id; loadedID = ''; render(); },
+				onRename: (id, nextName) => { void store.renamePalette(id, nextName); },
+				onDelete: (id) => { void store.removePalette(id); },
+			});
+			renderStageOnly();
+		};
+
+		const unsub = store.onChange(() => { if (page.isConnected) render(); });
+		void store.ensureLoaded().then(() => { if (page.isConnected) render(); });
+		render();
+		return () => { saveMenuCtl.dispose(); unsub(); page.remove(); };
+	};
+
+	if (tabs?.add && tabs?.close) {
+		let done = false, tabId = ''; let disposeView: (() => void) | null = null;
+		const close = () => {
+			if (done) return;
+			done = true; disposeView?.(); disposeView = null;
+			if (activeTabs.get(win)?.tabId === tabId) activeTabs.delete(win);
+			if (tabId) { try { tabs.close(tabId); } catch { /* ignore */ } }
+		};
+		const tab = tabs.add({
+			type: 'bridgeflow-palette-library', title: tLocale('配色库', 'Palettes', doc), data: {}, select: true,
+			onClose: () => { done = true; disposeView?.(); disposeView = null; if (activeTabs.get(win)?.tabId === tabId) activeTabs.delete(win); },
+		});
+		if (!tab?.container) return;
+		if (tab.container.style) { tab.container.style.minWidth = '0'; tab.container.style.overflow = 'hidden'; tab.container.style.display = 'flex'; }
+		tabId = tab.id; activeTabs.set(win, { tabId, close });
+		disposeView = renderInto(tab.container);
+		return;
+	}
+	const host = createHtmlEl(doc, 'div', 'zbf-pl-fallback-host');
+	(doc.body || doc.documentElement).appendChild(host);
+	const disposeView = renderInto(host);
+	activeTabs.set(win, { tabId: '', close: () => { disposeView(); host.remove(); } });
+}

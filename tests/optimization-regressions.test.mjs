@@ -313,7 +313,7 @@ test('loadAttachmentPreviewDoc includes item-details owner in zbf:pdf-attachment
 });
 
 test('FigurePinManager prunes disconnected pins on pin() and releases drag listeners on window blur', async () => {
-	const { FigurePinManager } = await import('../src/domains/visual-notes/reader/figure-pin-window.ts');
+	const { FigurePinManager } = await import('../src/domains/pdf-reader/figure-pin-window.ts');
 	const winListeners = new Map();
 	const win = {
 		closed: false,
@@ -392,7 +392,7 @@ test('FigurePinManager prunes disconnected pins on pin() and releases drag liste
 });
 
 test('ReaderMinimapController skips annotation scans when hidden and refreshes when shown again', async () => {
-	const { ReaderMinimapController } = await import('../src/domains/visual-notes/reader/reader-minimap.ts');
+	const { ReaderMinimapController } = await import('../src/domains/pdf-reader/reader-minimap.ts');
 	const kernel = new PluginKernel({ prefAdapter: createMemoryPrefs().adapter });
 	let annotationReads = 0;
 	const prevZotero = globalThis.Zotero;

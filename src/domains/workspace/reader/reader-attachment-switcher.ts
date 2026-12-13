@@ -140,7 +140,8 @@ export class ReaderAttachmentSwitcher {
 	}
 
 	private isEnabled(): boolean {
-		return Boolean(this.kernel.prefs.get('workspace.enableReaderAttachmentSwitcher'));
+		return Boolean(this.kernel.prefs.get('modules.pdfReader.enable'))
+			&& Boolean(this.kernel.prefs.get('workspace.enableReaderAttachmentSwitcher'));
 	}
 
 	private registerToolbarHook(): void {

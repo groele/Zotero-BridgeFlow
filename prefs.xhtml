@@ -8,7 +8,7 @@
 			<html:div class="zbf-title-left">
 				<html:img class="zbf-brand-icon" alt=""/>
 				<html:h1 id="zbf-settings-title" data-l10n-id="zbf-prefs-title"/>
-				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"2.4.2"}'>v2.4.2</html:span>
+				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"2.6.0"}'>v2.6.0</html:span>
 			</html:div>
 			<html:span id="zbf-prefs-status" class="zbf-status-pill" role="status" aria-live="polite" data-l10n-id="zbf-prefs-status-ready"/>
 		</html:div>
@@ -22,6 +22,8 @@
 		<html:button type="button" id="zbf-tab-inspector" class="zbf-tab-btn" role="tab" aria-selected="false" aria-controls="zbf-panel-inspector" tabindex="-1" data-zbf-tab="inspector" data-l10n-id="zbf-tab-inspector"/>
 		<html:button type="button" id="zbf-tab-wordcite" class="zbf-tab-btn" role="tab" aria-selected="false" aria-controls="zbf-panel-wordcite" tabindex="-1" data-zbf-tab="wordcite" data-l10n-id="zbf-tab-wordcite"/>
 		<html:button type="button" id="zbf-tab-dailyfolder" class="zbf-tab-btn" role="tab" aria-selected="false" aria-controls="zbf-panel-dailyfolder" tabindex="-1" data-zbf-tab="dailyfolder" data-l10n-id="zbf-tab-dailyfolder"/>
+		<html:button type="button" id="zbf-tab-pdfreader" class="zbf-tab-btn" role="tab" aria-selected="false" aria-controls="zbf-panel-pdfreader" tabindex="-1" data-zbf-tab="pdfreader" data-l10n-id="zbf-tab-pdfreader"/>
+		<html:button type="button" id="zbf-tab-colorstudio" class="zbf-tab-btn" role="tab" aria-selected="false" aria-controls="zbf-panel-colorstudio" tabindex="-1" data-zbf-tab="colorstudio" data-l10n-id="zbf-tab-colorstudio"/>
 		<html:button type="button" id="zbf-tab-maintenance" class="zbf-tab-btn" role="tab" aria-selected="false" aria-controls="zbf-panel-maintenance" tabindex="-1" data-zbf-tab="maintenance" data-l10n-id="zbf-tab-maintenance"/>
 	</html:nav>
 
@@ -37,6 +39,8 @@
 					<html:button type="button" class="zbf-step" data-zbf-jump="inspector" data-l10n-id="zbf-step-sub-3"/>
 					<html:button type="button" class="zbf-step" data-zbf-jump="wordcite" data-l10n-id="zbf-step-sub-4"/>
 					<html:button type="button" class="zbf-step" data-zbf-jump="dailyfolder" data-l10n-id="zbf-step-sub-5"/>
+					<html:button type="button" class="zbf-step" data-zbf-jump="pdfreader" data-l10n-id="zbf-step-sub-6"/>
+					<html:button type="button" class="zbf-step" data-zbf-jump="colorstudio" data-l10n-id="zbf-step-sub-7"/>
 				</html:div>
 			</html:div>
 			<html:div class="zbf-card">
@@ -47,6 +51,8 @@
 					<checkbox id="zbf-chk-mod-inspector" preference="extensions.zotero.bridgeflow.modules.inspector.enable" native="true" data-l10n-id="zbf-pref-mod-inspector"/>
 					<checkbox id="zbf-chk-mod-wordcite" preference="extensions.zotero.bridgeflow.modules.wordCite.enable" native="true" data-l10n-id="zbf-pref-mod-wordcite"/>
 					<checkbox id="zbf-chk-mod-dailyfolder" preference="extensions.zotero.bridgeflow.modules.dailyFolder.enable" native="true" data-l10n-id="zbf-pref-mod-dailyfolder"/>
+					<checkbox id="zbf-chk-mod-pdfreader" preference="extensions.zotero.bridgeflow.modules.pdfReader.enable" native="true" data-l10n-id="zbf-pref-mod-pdfreader"/>
+					<checkbox id="zbf-chk-mod-colorstudio" preference="extensions.zotero.bridgeflow.modules.colorStudio.enable" native="true" data-l10n-id="zbf-pref-mod-colorstudio"/>
 				</html:div>
 			</html:div>
 			<html:div class="zbf-card">
@@ -265,11 +271,6 @@
 								<checkbox preference="extensions.zotero.bridgeflow.workspace.hoverPreviewShowHeatmap" native="true" data-l10n-id="zbf-pref-ws-hover-heatmap"/>
 							</html:div>
 						</html:div>
-						<checkbox preference="extensions.zotero.bridgeflow.workspace.enableReaderAttachmentSwitcher" native="true" data-l10n-id="zbf-pref-ws-reader-att-switcher"/>
-						<html:div id="zbf-sub-reader-switcher-cfg" class="zbf-sub-stack">
-							<checkbox preference="extensions.zotero.bridgeflow.workspace.readerSwitcherIncludeSnapshots" native="true" data-l10n-id="zbf-pref-ws-att-snapshots"/>
-							<checkbox id="zbf-chk-ws-att-filename" preference="extensions.zotero.bridgeflow.workspace.readerSwitcherUseFilename" native="true" data-l10n-id="zbf-pref-ws-att-filename"/>
-						</html:div>
 						<checkbox preference="extensions.zotero.bridgeflow.workspace.enableSpotlight" native="true" data-l10n-id="zbf-pref-ws-spotlight"/>
 						<html:div id="zbf-sub-spotlight-cfg" class="zbf-sub-stack">
 						<checkbox id="zbf-option-workspace-annotationsearch" preference="extensions.zotero.bridgeflow.workspace.annotationSearch" native="true" data-l10n-id="zbf-option-workspace-annotationsearch"/>
@@ -414,86 +415,8 @@
 						</html:div>
 					</html:div>
 				</html:div>
-				<html:div class="zbf-card">
-					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-vn-notes"/>
-					<html:div class="zbf-stack">
-						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.infoBriefNote.enable" native="true" data-l10n-id="zbf-pref-vn-info-note"/>
-						<checkbox preference="extensions.zotero.bridgeflow.workspace.remarkColumn.enable" native="true" data-l10n-id="zbf-pref-ws-remark-col"/>
-						<checkbox preference="extensions.zotero.bridgeflow.workspace.syncRemarkToExtra" native="true" data-l10n-id="zbf-pref-ws-remark-sync"/>
-					</html:div>
-				</html:div>
-				<html:div id="zbf-card-reader-assist" class="zbf-card">
-					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-vn-reader-assist"/>
-					<html:p class="zbf-field-hint" data-l10n-id="zbf-sec-vn-reader-assist-desc"/>
-					<html:div class="zbf-item-group">
-						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.marginComments.enable" native="true" data-l10n-id="zbf-pref-vn-margin-comments"/>
-						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-margin-comments"/>
-						<html:div id="zbf-sub-margin-comments" class="zbf-sub-stack">
-							<checkbox preference="extensions.zotero.bridgeflow.visualNotes.marginComments.cleanDisplayText" native="true" data-l10n-id="zbf-pref-vn-margin-clean-text"/>
-						</html:div>
-					</html:div>
-					<html:div class="zbf-item-group">
-						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.minimap.enable" native="true" data-l10n-id="zbf-pref-vn-minimap"/>
-						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-minimap"/>
-					</html:div>
-					<html:div class="zbf-item-group">
-						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.annotationLinks.enable" native="true" data-l10n-id="zbf-pref-vn-ann-links"/>
-						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-ann-links"/>
-					</html:div>
-					<html:div class="zbf-item-group">
-						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.citationPreview.enable" native="true" data-l10n-id="zbf-pref-vn-cite-preview"/>
-						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-cite-preview"/>
-					</html:div>
-					<html:div class="zbf-item-group">
-						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.figureInspector.enable" native="true" data-l10n-id="zbf-pref-vn-fig-inspector"/>
-						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-fig-inspector"/>
-					</html:div>
-					<html:div class="zbf-item-group">
-						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.colorPalette.enable" native="true" data-l10n-id="zbf-pref-vn-color-palette"/>
-						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-color-palette"/>
-					</html:div>
-					<html:div class="zbf-item-group">
-						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.figurePin.enable" native="true" data-l10n-id="zbf-pref-vn-figure-pin"/>
-						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-figure-pin"/>
-					</html:div>
-					<html:div class="zbf-item-group">
-						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.marginNotes.enable" native="true" data-l10n-id="zbf-pref-vn-margin-notes"/>
-						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-margin-notes"/>
-						<html:div id="zbf-sub-margin-notes" class="zbf-sub-stack">
-							<html:div class="zbf-inline-field">
-								<label data-l10n-id="zbf-pref-vn-margin-right-pct" control="zbf-num-margin-right-pct"/>
-								<html:input id="zbf-num-margin-right-pct" class="zbf-num-input" type="number" min="10" max="100" value="38" data-zbf-pref="visualNotes.marginNotes.rightPercent"/>
-							</html:div>
-							<checkbox preference="extensions.zotero.bridgeflow.visualNotes.marginNotes.copyAnnotations" native="true" data-l10n-id="zbf-pref-vn-margin-copy-anns"/>
-							<checkbox preference="extensions.zotero.bridgeflow.visualNotes.marginNotes.avoidWidenedRight" native="true" data-l10n-id="zbf-pref-vn-margin-avoid-right"/>
-							<checkbox preference="extensions.zotero.bridgeflow.visualNotes.marginNotes.rememberLastPdf" native="true" data-l10n-id="zbf-pref-vn-margin-remember-last"/>
-						</html:div>
-					</html:div>
-				</html:div>
-				<html:div id="zbf-card-annotations" class="zbf-card">
-					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-annotations-matrix"/>
-					<html:div class="zbf-item-group">
-						<checkbox preference="extensions.zotero.bridgeflow.inspector.annotations.mergeEnable" native="true" data-l10n-id="zbf-pref-ins-ann-merge"/>
-						<checkbox preference="extensions.zotero.bridgeflow.inspector.annotations.popupLabelsEnable" native="true" data-l10n-id="zbf-pref-ins-ann-popup"/>
-					</html:div>
-					<html:div class="zbf-item-group">
-						<html:div class="zbf-inline-field">
-							<label data-l10n-id="zbf-pref-ins-ann-color-count" control="zbf-sel-ann-color-count"/>
-							<html:div class="zbf-actions">
-								<menulist id="zbf-sel-ann-color-count" native="true" data-zbf-pref="inspector.annotations.enabledColors">
-									<menupopup>
-										<menuitem value="3" data-l10n-id="zbf-opt-ann-colors-3"/>
-										<menuitem value="5" data-l10n-id="zbf-opt-ann-colors-5"/>
-										<menuitem value="8" data-l10n-id="zbf-opt-ann-colors-8"/>
-										<menuitem value="custom" data-l10n-id="zbf-opt-ann-colors-custom"/>
-									</menupopup>
-								</menulist>
-								<button id="zbf-btn-reset-ann-colors" native="true" data-l10n-id="zbf-btn-reset-ann-colors"/>
-							</html:div>
-						</html:div>
-						<label class="zbf-field-hint" data-l10n-id="zbf-pref-ins-ann-color-grid"/>
-						<html:div id="zbf-ann-color-grid" class="zbf-color-label-grid" data-zbf-pref="inspector.annotations.colorLabels"/>
-					</html:div>
+				<html:div id="zbf-card-vn-hub" class="zbf-card">
+					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-vn-hub-matrix"/>
 					<html:div class="zbf-item-group">
 						<checkbox preference="extensions.zotero.bridgeflow.workspace.enableAnnotationMatrix" native="true" data-l10n-id="zbf-pref-ws-matrix"/>
 						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.collectionHub.enable" native="true" data-l10n-id="zbf-pref-vn-hub-enable"/>
@@ -506,6 +429,14 @@
 							<button id="zbf-btn-open-matrix" native="true" data-l10n-id="zbf-btn-open-matrix"/>
 							<button id="zbf-btn-open-collection-hub" native="true" data-l10n-id="zbf-btn-open-collection-hub"/>
 						</html:div>
+					</html:div>
+				</html:div>
+				<html:div class="zbf-card">
+					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-vn-notes"/>
+					<html:div class="zbf-stack">
+						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.infoBriefNote.enable" native="true" data-l10n-id="zbf-pref-vn-info-note"/>
+						<checkbox preference="extensions.zotero.bridgeflow.workspace.remarkColumn.enable" native="true" data-l10n-id="zbf-pref-ws-remark-col"/>
+						<checkbox preference="extensions.zotero.bridgeflow.workspace.syncRemarkToExtra" native="true" data-l10n-id="zbf-pref-ws-remark-sync"/>
 					</html:div>
 				</html:div>
 			</html:div>
@@ -778,7 +709,181 @@
 			</html:div>
 		</html:section>
 
-		<!-- Tab 6: Shared Storage, Diagnostics & System Maintenance -->
+		<!-- Tab 6: Subsystem 5 - Daily Calendar Collections -->
+		<html:section id="zbf-panel-dailyfolder" class="zbf-panel" role="tabpanel" aria-labelledby="zbf-tab-dailyfolder" data-zbf-panel="dailyfolder" hidden="hidden">
+			<html:div id="zbf-off-dailyfolder" class="zbf-disabled-banner" hidden="hidden">
+				<html:span data-l10n-id="zbf-off-notice"/>
+				<button type="button" class="zbf-enable-mod-btn" native="true" data-zbf-enable-mod="modules.dailyFolder.enable" data-l10n-id="zbf-btn-enable-mod"/>
+			</html:div>
+			<html:div id="zbf-group-dailyfolder" class="zbf-panel-stack">
+				<html:div class="zbf-card">
+					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-dailyfolder"/>
+					<html:div class="zbf-item-group">
+						<checkbox preference="extensions.zotero.bridgeflow.dailyFolder.showToolbarButton" native="true" data-l10n-id="zbf-pref-df-toolbar"/>
+						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-toolbar"/>
+					</html:div>
+					<html:div class="zbf-item-group">
+						<checkbox preference="extensions.zotero.bridgeflow.dailyFolder.createOnDateClick" native="true" data-l10n-id="zbf-pref-df-create-click"/>
+						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-create-click"/>
+					</html:div>
+					<html:div class="zbf-item-group">
+						<checkbox preference="extensions.zotero.bridgeflow.dailyFolder.showItemContextMenu" native="true" data-l10n-id="zbf-pref-df-itemmenu"/>
+						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-itemmenu"/>
+					</html:div>
+					<html:div class="zbf-item-group">
+						<checkbox preference="extensions.zotero.bridgeflow.dailyFolder.autoFileNewItems" native="true" data-l10n-id="zbf-pref-df-autofile"/>
+						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-autofile"/>
+					</html:div>
+					<html:div class="zbf-item-group">
+						<checkbox preference="extensions.zotero.bridgeflow.dailyFolder.enableShortcut" native="true" data-l10n-id="zbf-pref-df-shortcut"/>
+						<checkbox id="zbf-option-dailyfolder-repair" preference="extensions.zotero.bridgeflow.dailyFolder.repair" native="true" data-l10n-id="zbf-option-dailyfolder-repair"/>
+						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-shortcut"/>
+					</html:div>
+					<html:div class="zbf-item-group">
+						<html:div class="zbf-inline-field">
+							<label data-l10n-id="zbf-pref-df-backfill"/>
+							<html:div class="zbf-actions">
+								<button id="zbf-btn-df-backfill-7" native="true" data-l10n-id="zbf-btn-df-backfill-7"/>
+								<button id="zbf-btn-df-backfill-30" native="true" data-l10n-id="zbf-btn-df-backfill-30"/>
+								<button id="zbf-btn-df-backfill-90" native="true" data-l10n-id="zbf-btn-df-backfill-90"/>
+							</html:div>
+						</html:div>
+						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-backfill"/>
+					</html:div>
+					<html:div class="zbf-item-group">
+						<html:div class="zbf-inline-field">
+							<label data-l10n-id="zbf-pref-df-rootname" control="zbf-inp-df-root"/>
+							<html:input id="zbf-inp-df-root" type="text" class="zbf-text-input" data-zbf-pref="dailyFolder.rootCollectionName" preference="extensions.zotero.bridgeflow.dailyFolder.rootCollectionName"/>
+						</html:div>
+						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-rootname"/>
+					</html:div>
+				</html:div>
+			</html:div>
+		</html:section>
+
+		<!-- Tab 7: Subsystem 6 - PDF Reader Enhancements, Annotations & Figures -->
+		<html:section id="zbf-panel-pdfreader" class="zbf-panel" role="tabpanel" aria-labelledby="zbf-tab-pdfreader" data-zbf-panel="pdfreader" hidden="hidden">
+			<html:div id="zbf-off-pdfreader" class="zbf-disabled-banner" hidden="hidden">
+				<html:span data-l10n-id="zbf-off-notice"/>
+				<button type="button" class="zbf-enable-mod-btn" native="true" data-zbf-enable-mod="modules.pdfReader.enable" data-l10n-id="zbf-btn-enable-mod"/>
+			</html:div>
+			<html:div id="zbf-group-pdfreader" class="zbf-panel-stack">
+				<html:div class="zbf-card">
+					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-fs-figures"/>
+					<html:div class="zbf-item-group">
+						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.figureInspector.enable" native="true" data-l10n-id="zbf-pref-vn-fig-inspector"/>
+						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-fig-inspector"/>
+					</html:div>
+					<html:div class="zbf-item-group">
+						<checkbox preference="extensions.zotero.bridgeflow.workspace.enableReaderAttachmentSwitcher" native="true" data-l10n-id="zbf-pref-ws-reader-att-switcher"/>
+						<html:div id="zbf-sub-reader-switcher-cfg" class="zbf-sub-stack">
+							<checkbox preference="extensions.zotero.bridgeflow.workspace.readerSwitcherIncludeSnapshots" native="true" data-l10n-id="zbf-pref-ws-att-snapshots"/>
+							<checkbox id="zbf-chk-ws-att-filename" preference="extensions.zotero.bridgeflow.workspace.readerSwitcherUseFilename" native="true" data-l10n-id="zbf-pref-ws-att-filename"/>
+						</html:div>
+					</html:div>
+					<html:div class="zbf-item-group">
+						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.citationPreview.enable" native="true" data-l10n-id="zbf-pref-vn-cite-preview"/>
+						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-cite-preview"/>
+					</html:div>
+					<html:div class="zbf-item-group">
+						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.figurePin.enable" native="true" data-l10n-id="zbf-pref-vn-figure-pin"/>
+						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-figure-pin"/>
+					</html:div>
+				</html:div>
+				<html:div id="zbf-card-annotations" class="zbf-card">
+					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-annotations-matrix"/>
+					<html:div class="zbf-item-group">
+						<checkbox preference="extensions.zotero.bridgeflow.inspector.annotations.mergeEnable" native="true" data-l10n-id="zbf-pref-ins-ann-merge"/>
+						<checkbox preference="extensions.zotero.bridgeflow.inspector.annotations.popupLabelsEnable" native="true" data-l10n-id="zbf-pref-ins-ann-popup"/>
+					</html:div>
+					<html:div class="zbf-item-group">
+						<html:div class="zbf-inline-field">
+							<label data-l10n-id="zbf-pref-ins-ann-color-count" control="zbf-sel-ann-color-count"/>
+							<html:div class="zbf-actions">
+								<menulist id="zbf-sel-ann-color-count" native="true" data-zbf-pref="inspector.annotations.enabledColors">
+									<menupopup>
+										<menuitem value="3" data-l10n-id="zbf-opt-ann-colors-3"/>
+										<menuitem value="5" data-l10n-id="zbf-opt-ann-colors-5"/>
+										<menuitem value="8" data-l10n-id="zbf-opt-ann-colors-8"/>
+										<menuitem value="custom" data-l10n-id="zbf-opt-ann-colors-custom"/>
+									</menupopup>
+								</menulist>
+								<button id="zbf-btn-reset-ann-colors" native="true" data-l10n-id="zbf-btn-reset-ann-colors"/>
+							</html:div>
+						</html:div>
+						<label class="zbf-field-hint" data-l10n-id="zbf-pref-ins-ann-color-grid"/>
+						<html:div id="zbf-ann-color-grid" class="zbf-color-label-grid" data-zbf-pref="inspector.annotations.colorLabels"/>
+					</html:div>
+				</html:div>
+				<html:div id="zbf-card-reader-assist" class="zbf-card">
+					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-vn-reader-assist"/>
+					<html:p class="zbf-field-hint" data-l10n-id="zbf-sec-vn-reader-assist-desc"/>
+					<html:div class="zbf-item-group">
+						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.marginComments.enable" native="true" data-l10n-id="zbf-pref-vn-margin-comments"/>
+						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-margin-comments"/>
+						<html:div id="zbf-sub-margin-comments" class="zbf-sub-stack">
+							<checkbox preference="extensions.zotero.bridgeflow.visualNotes.marginComments.cleanDisplayText" native="true" data-l10n-id="zbf-pref-vn-margin-clean-text"/>
+						</html:div>
+					</html:div>
+					<html:div class="zbf-item-group">
+						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.minimap.enable" native="true" data-l10n-id="zbf-pref-vn-minimap"/>
+						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-minimap"/>
+					</html:div>
+					<html:div class="zbf-item-group">
+						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.annotationLinks.enable" native="true" data-l10n-id="zbf-pref-vn-ann-links"/>
+						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-ann-links"/>
+					</html:div>
+					<html:div class="zbf-item-group">
+						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.marginNotes.enable" native="true" data-l10n-id="zbf-pref-vn-margin-notes"/>
+						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-margin-notes"/>
+						<html:div id="zbf-sub-margin-notes" class="zbf-sub-stack">
+							<html:div class="zbf-inline-field">
+								<label data-l10n-id="zbf-pref-vn-margin-right-pct" control="zbf-num-margin-right-pct"/>
+								<html:input id="zbf-num-margin-right-pct" class="zbf-num-input" type="number" min="10" max="100" value="38" data-zbf-pref="visualNotes.marginNotes.rightPercent"/>
+							</html:div>
+							<checkbox preference="extensions.zotero.bridgeflow.visualNotes.marginNotes.copyAnnotations" native="true" data-l10n-id="zbf-pref-vn-margin-copy-anns"/>
+							<checkbox preference="extensions.zotero.bridgeflow.visualNotes.marginNotes.avoidWidenedRight" native="true" data-l10n-id="zbf-pref-vn-margin-avoid-right"/>
+							<checkbox preference="extensions.zotero.bridgeflow.visualNotes.marginNotes.rememberLastPdf" native="true" data-l10n-id="zbf-pref-vn-margin-remember-last"/>
+						</html:div>
+					</html:div>
+				</html:div>
+			</html:div>
+		</html:section>
+
+		<!-- Tab 8: Subsystem 7 - Scientific Color Collection & Palette Studio -->
+		<html:section id="zbf-panel-colorstudio" class="zbf-panel" role="tabpanel" aria-labelledby="zbf-tab-colorstudio" data-zbf-panel="colorstudio" hidden="hidden">
+			<html:div id="zbf-off-colorstudio" class="zbf-disabled-banner" hidden="hidden">
+				<html:span data-l10n-id="zbf-off-notice"/>
+				<button type="button" class="zbf-enable-mod-btn" native="true" data-zbf-enable-mod="modules.colorStudio.enable" data-l10n-id="zbf-btn-enable-mod"/>
+			</html:div>
+			<html:div id="zbf-group-colorstudio" class="zbf-panel-stack">
+				<html:div class="zbf-card">
+					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-fs-palette"/>
+					<html:div class="zbf-item-group">
+						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.colorPalette.enable" native="true" data-l10n-id="zbf-pref-vn-color-palette"/>
+						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-color-palette"/>
+						<html:div id="zbf-sub-fs-palette" class="zbf-sub-stack">
+							<html:div class="zbf-inline-field">
+								<label data-l10n-id="zbf-pref-fs-algorithm" control="zbf-sel-fs-algo"/>
+								<menulist id="zbf-sel-fs-algo" native="true" preference="extensions.zotero.bridgeflow.figureStudio.palette.algorithm">
+									<menupopup>
+										<menuitem value="oklab" data-l10n-id="zbf-opt-fs-oklab"/>
+										<menuitem value="chroma-weighted" data-l10n-id="zbf-opt-fs-chroma"/>
+									</menupopup>
+								</menulist>
+							</html:div>
+							<checkbox preference="extensions.zotero.bridgeflow.figureStudio.palette.excludeEdgeMix" native="true" data-l10n-id="zbf-pref-fs-edge-mix"/>
+							<html:div class="zbf-actions">
+								<button id="zbf-btn-open-palette-studio" native="true" data-l10n-id="zbf-btn-open-palette-studio"/>
+								<button id="zbf-btn-export-palettes" native="true" data-l10n-id="zbf-btn-export-palettes"/>
+							</html:div>
+						</html:div>
+					</html:div>
+				</html:div>
+			</html:div>
+		</html:section>
+
+		<!-- Tab 9: Shared Storage, Diagnostics & System Maintenance -->
 		<html:section id="zbf-panel-maintenance" class="zbf-panel" role="tabpanel" aria-labelledby="zbf-tab-maintenance" data-zbf-panel="maintenance" hidden="hidden">
 			<html:div class="zbf-panel-stack">
 				<html:div class="zbf-card">
@@ -864,6 +969,19 @@
 						<html:div class="zbf-maint-row">
 							<html:div class="zbf-maint-info">
 								<html:div class="zbf-maint-head">
+									<html:span class="zbf-maint-name" data-l10n-id="zbf-maint-palettes-title"/>
+									<html:code class="zbf-maint-file">color-palette/saved-palettes.json</html:code>
+								</html:div>
+								<html:div class="zbf-maint-desc" data-l10n-id="zbf-maint-palettes-desc"/>
+							</html:div>
+							<html:div class="zbf-maint-btns">
+								<button id="zbf-btn-maint-export-palettes" native="true" data-l10n-id="zbf-btn-export-palettes"/>
+								<button id="zbf-clear-palettes-cache" class="zbf-btn-danger" native="true" data-l10n-id="zbf-btn-clear-palettes"/>
+							</html:div>
+						</html:div>
+						<html:div class="zbf-maint-row">
+							<html:div class="zbf-maint-info">
+								<html:div class="zbf-maint-head">
 									<html:span class="zbf-maint-name" data-l10n-id="zbf-maint-citation-title"/>
 									<html:code class="zbf-maint-file">citations/citation-history.json</html:code>
 								</html:div>
@@ -907,57 +1025,6 @@
 				</html:div>
 			</html:div>
 		</html:section>
-	<html:section id="zbf-panel-dailyfolder" class="zbf-panel" role="tabpanel" aria-labelledby="zbf-tab-dailyfolder" data-zbf-panel="dailyfolder" hidden="hidden">
-		<html:div id="zbf-off-dailyfolder" class="zbf-disabled-banner" hidden="hidden">
-			<html:span data-l10n-id="zbf-off-notice"/>
-			<button type="button" class="zbf-enable-mod-btn" native="true" data-zbf-enable-mod="modules.dailyFolder.enable" data-l10n-id="zbf-btn-enable-mod"/>
-		</html:div>
-		<html:div id="zbf-group-dailyfolder" class="zbf-panel-stack">
-			<html:div class="zbf-card">
-				<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-dailyfolder"/>
-				<html:div class="zbf-item-group">
-					<checkbox preference="extensions.zotero.bridgeflow.dailyFolder.showToolbarButton" native="true" data-l10n-id="zbf-pref-df-toolbar"/>
-					<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-toolbar"/>
-				</html:div>
-				<html:div class="zbf-item-group">
-					<checkbox preference="extensions.zotero.bridgeflow.dailyFolder.createOnDateClick" native="true" data-l10n-id="zbf-pref-df-create-click"/>
-					<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-create-click"/>
-				</html:div>
-				<html:div class="zbf-item-group">
-					<checkbox preference="extensions.zotero.bridgeflow.dailyFolder.showItemContextMenu" native="true" data-l10n-id="zbf-pref-df-itemmenu"/>
-					<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-itemmenu"/>
-				</html:div>
-				<html:div class="zbf-item-group">
-					<checkbox preference="extensions.zotero.bridgeflow.dailyFolder.autoFileNewItems" native="true" data-l10n-id="zbf-pref-df-autofile"/>
-					<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-autofile"/>
-				</html:div>
-				<html:div class="zbf-item-group">
-					<checkbox preference="extensions.zotero.bridgeflow.dailyFolder.enableShortcut" native="true" data-l10n-id="zbf-pref-df-shortcut"/>
-						<checkbox id="zbf-option-dailyfolder-repair" preference="extensions.zotero.bridgeflow.dailyFolder.repair" native="true" data-l10n-id="zbf-option-dailyfolder-repair"/>
-					<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-shortcut"/>
-				</html:div>
-				<html:div class="zbf-item-group">
-					<html:div class="zbf-inline-field">
-						<label data-l10n-id="zbf-pref-df-backfill"/>
-						<html:div class="zbf-actions">
-							<button id="zbf-btn-df-backfill-7" native="true" data-l10n-id="zbf-btn-df-backfill-7"/>
-							<button id="zbf-btn-df-backfill-30" native="true" data-l10n-id="zbf-btn-df-backfill-30"/>
-							<button id="zbf-btn-df-backfill-90" native="true" data-l10n-id="zbf-btn-df-backfill-90"/>
-						</html:div>
-					</html:div>
-					<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-backfill"/>
-				</html:div>
-				<html:div class="zbf-item-group">
-					<html:div class="zbf-inline-field">
-						<label data-l10n-id="zbf-pref-df-rootname" control="zbf-inp-df-root"/>
-						<html:input id="zbf-inp-df-root" type="text" class="zbf-text-input" data-zbf-pref="dailyFolder.rootCollectionName" preference="extensions.zotero.bridgeflow.dailyFolder.rootCollectionName"/>
-					</html:div>
-					<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-rootname"/>
-				</html:div>
-			</html:div>
-		</html:div>
-	</html:section>
-
 	</html:div>
 
 	<html:footer class="zbf-settings-footer">

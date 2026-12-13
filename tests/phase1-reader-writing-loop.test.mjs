@@ -5,7 +5,7 @@ import {
 	extractActiveWikiLinkQuery,
 	filterLinkCandidates,
 	replaceWikiLinkToken,
-} from '../src/domains/visual-notes/reader/margin-link-query.ts';
+} from '../src/domains/pdf-reader/margin-link-query.ts';
 import {
 	appendPageToInTextCitation,
 	buildQuoteWithCitation,
@@ -16,7 +16,7 @@ import {
 	computePageIndexFromRailClick,
 	computeViewportThumb,
 	findNextTickByColor,
-} from '../src/domains/visual-notes/reader/reader-minimap-viewport.ts';
+} from '../src/domains/pdf-reader/reader-minimap-viewport.ts';
 import { resolveHubScopeItems } from '../src/services/collection-notes.ts';
 import { filterMatrixRowsByWordState } from '../src/domains/visual-notes/hub/annotation-matrix-cells.ts';
 import { matchesEvidenceRelation } from '../src/domains/visual-notes/hub/collection-notes-inline.ts';

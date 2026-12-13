@@ -175,16 +175,23 @@ export function syncVisualNotesToolbarGroup(opts: {
 	zh: boolean;
 	galEnabled: boolean;
 	hubEnabled: boolean;
+	paletteEnabled?: boolean;
 	isOpen: boolean;
 	existingGroup: HTMLElement | null;
 	onToggleGallery: () => void;
 	onOpenHub: () => void;
-}): { tbGroup: HTMLElement | null; btnGallery: HTMLButtonElement | null; btnHub: HTMLButtonElement | null } {
-	const { doc, zh, galEnabled, hubEnabled } = opts;
+	onOpenPaletteLibrary?: () => void;
+}): {
+	tbGroup: HTMLElement | null;
+	btnGallery: HTMLButtonElement | null;
+	btnHub: HTMLButtonElement | null;
+	btnPalette: HTMLButtonElement | null;
+} {
+	const { doc, zh, galEnabled, hubEnabled, paletteEnabled = false } = opts;
 	const toolbar = doc.getElementById('zotero-items-toolbar');
-	if (!toolbar || (!galEnabled && !hubEnabled)) {
+	if (!toolbar || (!galEnabled && !hubEnabled && !paletteEnabled)) {
 		opts.existingGroup?.remove();
-		return { tbGroup: null, btnGallery: null, btnHub: null };
+		return { tbGroup: null, btnGallery: null, btnHub: null, btnPalette: null };
 	}
 	let tbGroup = opts.existingGroup;
 	if (!tbGroup || !tbGroup.isConnected) {
@@ -200,6 +207,7 @@ export function syncVisualNotesToolbarGroup(opts: {
 	tbGroup.textContent = '';
 	let btnGallery: HTMLButtonElement | null = null;
 	let btnHub: HTMLButtonElement | null = null;
+	let btnPalette: HTMLButtonElement | null = null;
 	if (galEnabled) {
 		btnGallery = galEl(doc, 'button');
 		btnGallery.id = 'zbf-tb-gallery-toggle';
@@ -221,6 +229,16 @@ export function syncVisualNotesToolbarGroup(opts: {
 		btnHub.addEventListener('click', opts.onOpenHub);
 		tbGroup.appendChild(btnHub);
 	}
-	if (focusedButton) (doc.getElementById(focusedButton) || btnGallery || btnHub)?.focus();
-	return { tbGroup, btnGallery, btnHub };
+	if (paletteEnabled && opts.onOpenPaletteLibrary) {
+		btnPalette = galEl(doc, 'button');
+		btnPalette.id = 'zbf-tb-palette-library';
+		btnPalette.type = 'button';
+		btnPalette.className = 'zbf-items-tb-icon';
+		btnPalette.title = zh ? '打开跨论文科研配色收藏库' : 'Open Research Color Palette Library';
+		btnPalette.appendChild(createToolbarArt(doc, 'palette'));
+		btnPalette.addEventListener('click', opts.onOpenPaletteLibrary);
+		tbGroup.appendChild(btnPalette);
+	}
+	if (focusedButton) (doc.getElementById(focusedButton) || btnGallery || btnHub || btnPalette)?.focus();
+	return { tbGroup, btnGallery, btnHub, btnPalette };
 }

@@ -37,15 +37,16 @@ export class GalleryBoardController {
 	private dataSource?: VisualNotesDataSource;
 	private readonly getReadProgress: (item: any) => TabReadingProgress | undefined;
 	private readonly onOpenHub: (win: Window) => void;
+	private readonly onOpenPaletteLibrary?: (win: Window) => void;
 	private readonly onMutated: (itemIDs?: readonly number[]) => void;
 
 	constructor(options: {
 		kernel: PluginKernel; clipboard?: Pick<UnifiedClipboardService, 'copyItems'>;
 		getReadProgress: (item: any) => TabReadingProgress | undefined;
-		onOpenHub: (win: Window) => void; onMutated: (itemIDs?: readonly number[]) => void;
+		onOpenHub: (win: Window) => void; onOpenPaletteLibrary?: (win: Window) => void; onMutated: (itemIDs?: readonly number[]) => void;
 	}) {
 		this.kernel = options.kernel; this.clipboard = options.clipboard; this.getReadProgress = options.getReadProgress;
-		this.onOpenHub = options.onOpenHub; this.onMutated = options.onMutated;
+		this.onOpenHub = options.onOpenHub; this.onOpenPaletteLibrary = options.onOpenPaletteLibrary; this.onMutated = options.onMutated;
 	}
 
 	setDataSource(source?: VisualNotesDataSource): void { this.dataSource = source; }
@@ -177,13 +178,15 @@ export class GalleryBoardController {
 		ensureGalleryStyles(doc);
 		const galEnabled = Boolean(this.kernel.prefs.get('visualNotes.gallery.enable'));
 		const hubEnabled = Boolean(this.kernel.prefs.get('visualNotes.collectionHub.enable'));
+		const paletteEnabled = Boolean(this.kernel.prefs.get('visualNotes.colorPalette.enable'));
 		if (!galEnabled && st.open) this.setGalleryOpen(st, false);
 
 		const mounted = syncVisualNotesToolbarGroup({
-			doc, zh: this.isZh(doc), galEnabled, hubEnabled, isOpen: st.open,
+			doc, zh: this.isZh(doc), galEnabled, hubEnabled, paletteEnabled, isOpen: st.open,
 			existingGroup: st.tbGroup,
 			onToggleGallery: () => this.setGalleryOpen(st, !st.open),
 			onOpenHub: () => this.onOpenHub(st.win),
+			onOpenPaletteLibrary: this.onOpenPaletteLibrary ? () => this.onOpenPaletteLibrary?.(st.win) : undefined,
 		});
 		st.tbGroup = mounted.tbGroup;
 		st.btnGallery = mounted.btnGallery;

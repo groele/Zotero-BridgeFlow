@@ -1,0 +1,209 @@
+import { DisposableStack } from '../../kernel/disposable.ts';
+import { tLocale } from '../../kernel/locale.ts';
+import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
+import type { PrefKey } from '../../kernel/pref-schema.ts';
+import type { DomainModule } from '../../kernel/types.ts';
+import { openLibraryItem } from '../../services/open-library-item.ts';
+import { getSharedColorPaletteStore } from '../../services/color-palette-store.ts';
+import type { ServiceContainer } from '../../services/service-container.ts';
+import { ReaderColorPaletteController } from './color-palette-controller.ts';
+import { closePaletteLibraryModal, openPaletteLibraryModal } from './color-palette-library-modal.ts';
+
+const HTML_NS = 'http://www.w3.org/1999/xhtml';
+const SVG_NS = 'http://www.w3.org/2000/svg';
+export const COLOR_STUDIO_PALETTE_BTN_ID = 'zbf-tb-palette-library';
+const COLOR_STUDIO_TB_STYLE_ID = 'zbf-cs-toolbar-style';
+
+const COLOR_STUDIO_WATCHED_PREFS: readonly PrefKey[] = [
+	'visualNotes.colorPalette.enable',
+	'figureStudio.palette.algorithm',
+	'figureStudio.palette.excludeEdgeMix',
+];
+
+let csGradSeq = 0;
+
+export function createPaletteStudioToolbarIcon(doc: Document): SVGSVGElement {
+	const svg = doc.createElementNS(SVG_NS, 'svg') as unknown as SVGSVGElement;
+	svg.setAttribute('viewBox', '0 0 24 24');
+	svg.setAttribute('width', '20');
+	svg.setAttribute('height', '20');
+	svg.setAttribute('aria-hidden', 'true');
+	const uid = `zbf-cs-${++csGradSeq}`;
+	const defs = doc.createElementNS(SVG_NS, 'defs');
+	svg.appendChild(defs);
+	const grad = (name: string, c1: string, c2: string): string => {
+		const id = `${uid}-${name}`;
+		const lg = doc.createElementNS(SVG_NS, 'linearGradient');
+		lg.setAttribute('id', id); lg.setAttribute('x1', '0%'); lg.setAttribute('y1', '0%');
+		lg.setAttribute('x2', '100%'); lg.setAttribute('y2', '100%');
+		for (const [offset, color] of [['0%', c1], ['100%', c2]] as const) {
+			const st = doc.createElementNS(SVG_NS, 'stop');
+			st.setAttribute('offset', offset); st.setAttribute('stop-color', color);
+			lg.appendChild(st);
+		}
+		defs.appendChild(lg);
+		return `url(#${id})`;
+	};
+	const el = (tag: string, attrs: Record<string, string>) => {
+		const n = doc.createElementNS(SVG_NS, tag);
+		for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+		svg.appendChild(n);
+	};
+	el('rect', { x: '3.2', y: '4.2', width: '7.4', height: '16', rx: '2.6', fill: grad('c', '#FB7185', '#E11D48'), transform: 'rotate(-14 7 18)' });
+	el('rect', { x: '8.3', y: '3.2', width: '7.4', height: '16.5', rx: '2.6', fill: grad('k', '#38BDF8', '#2563EB'), transform: 'rotate(7 11 18)' });
+	el('rect', { x: '12.6', y: '5.4', width: '7.4', height: '15.2', rx: '2.6', fill: grad('m', '#34D399', '#0D9488'), transform: 'rotate(28 14 18)' });
+	el('circle', { cx: '8.6', cy: '17.4', r: '2.35', fill: '#fff' });
+	el('circle', { cx: '8.6', cy: '17.4', r: '1.05', fill: '#3B82F6' });
+	return svg;
+}
+
+function ensureToolbarBtnStyle(doc: Document): void {
+	const head = doc.head || doc.documentElement;
+	if (!head || doc.getElementById?.(COLOR_STUDIO_TB_STYLE_ID)) return;
+	const style = doc.createElementNS(HTML_NS, 'style');
+	style.id = COLOR_STUDIO_TB_STYLE_ID;
+	style.textContent = `.zbf-cs-tb-btn{appearance:none;margin:0 2px;padding:0;width:28px;height:28px;border:1px solid transparent;border-radius:6px;background:transparent;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}.zbf-cs-tb-btn:hover{background:var(--fill-quinary,rgba(15,23,42,0.08))}`;
+	head.appendChild(style);
+}
+
+export class ColorStudioDomainModule implements DomainModule {
+	public readonly id = 'color-studio' as const;
+	public readonly enabledPref = 'modules.colorStudio.enable' as const;
+	public readonly colorPalette: ReaderColorPaletteController;
+
+	private readonly kernel: PluginKernel;
+	private readonly services: ServiceContainer;
+	private readonly disposables = new DisposableStack();
+	private readonly windows = new Map<Window, HTMLButtonElement | null>();
+	private active = false;
+
+	constructor(kernel: PluginKernel, services: ServiceContainer) {
+		this.kernel = kernel;
+		this.services = services;
+		this.colorPalette = new ReaderColorPaletteController(kernel, services?.clipboard, (win) => this.openPaletteLibrary(win));
+	}
+
+	isActive(): boolean { return this.active; }
+
+	start(): void {
+		if (this.active) return;
+		this.active = true;
+		this.disposables.reset();
+		this.colorPalette.start();
+
+		this.disposables.add(this.kernel.prefs.observeKeys([...COLOR_STUDIO_WATCHED_PREFS], () => {
+			if (!this.active) return;
+			this.colorPalette.sync();
+			for (const win of this.windows.keys()) this.syncWindowButton(win);
+		}));
+
+		this.disposables.add(this.kernel.commands.register({
+			id: 'color-studio-commands',
+			owner: 'color-studio',
+			priority: 54,
+			isEnabled: () => this.active && Boolean(this.kernel.prefs.get('fusion.spotlightCrossDomain')),
+			build: (win, doc) => {
+				const activeTabID = String((win as { Zotero_Tabs?: { selectedID?: string } }).Zotero_Tabs?.selectedID || '');
+				const isReaderTab = Boolean(activeTabID && activeTabID !== 'zotero-pane');
+				return [
+					...(isReaderTab && this.kernel.prefs.get('visualNotes.colorPalette.enable') ? [{
+						id: 'cmd:toggle-color-palette',
+						title: tLocale('> 打开当前 PDF 配色参考', '> Open PDF Figure Color Palette', doc),
+						subtitle: tLocale('提取当前 PDF 插图主色调、比例排序并一键复制颜色编码', 'Extract dominant colors and ratios from PDF figures with one-click copy', doc),
+						badge: tLocale('配色', 'Colors', doc),
+						keywords: 'color palette swatch hex rgb 配色 颜色 色卡 色号',
+						action: () => { this.colorPalette.toggleActiveReader(activeTabID); },
+					}] : []),
+					...(this.kernel.prefs.get('visualNotes.colorPalette.enable') ? [{
+						id: 'cmd:open-palette-library',
+						title: tLocale('> 打开科研配色工作台与收藏库', '> Open Research Palette Studio & Library', doc),
+						subtitle: tLocale('交互式精调色柱、四图科研校样、顶刊标准色板与多语言代码导出', 'Interactive swatch editor, 4-chart lab, journal presets, and code export', doc),
+						badge: tLocale('色库', 'Studio', doc),
+						keywords: 'palette library studio saved colors 配色库 工作台 收藏 顶刊',
+						action: () => { this.openPaletteLibrary(win); },
+					}] : []),
+				];
+			},
+		}));
+
+		const wins = (globalThis as { Zotero?: { getMainWindows?: () => Window[] } }).Zotero?.getMainWindows?.() || [];
+		for (const win of wins) this.onMainWindowLoad(win);
+	}
+
+	onMainWindowLoad(win: Window): void {
+		if (!this.active || !win || this.windows.has(win)) return;
+		this.windows.set(win, null);
+		this.syncWindowButton(win);
+	}
+
+	onMainWindowUnload(win: Window): void {
+		closePaletteLibraryModal(win);
+		this.windows.get(win)?.remove();
+		this.windows.delete(win);
+	}
+
+	openPaletteLibrary(win: Window): void {
+		if (!this.active || !win || !this.kernel.prefs.get('visualNotes.colorPalette.enable')) return;
+		openPaletteLibraryModal({
+			win,
+			clipboard: this.services?.clipboard,
+			onFallbackOpenItem: (id) => { void openLibraryItem(id, win, this.kernel.ports.get('workspace')); },
+		});
+	}
+
+	async exportSavedPalettesJson(): Promise<string> {
+		const store = getSharedColorPaletteStore();
+		await store.ensureLoaded();
+		return store.exportSavedJson();
+	}
+
+	async clearAllPalettes(): Promise<boolean> {
+		return getSharedColorPaletteStore().clearAll();
+	}
+
+	stop(): void {
+		if (!this.active) return;
+		this.active = false;
+		this.colorPalette.stop();
+		for (const [win, btn] of this.windows.entries()) {
+			closePaletteLibraryModal(win);
+			btn?.remove();
+		}
+		this.windows.clear();
+		this.disposables.disposeAll();
+	}
+
+	private syncWindowButton(win: Window, attempt = 0): void {
+		const doc = win?.document;
+		if (!doc || !this.windows.has(win)) return;
+		const enabled = Boolean(this.kernel.prefs.get('visualNotes.colorPalette.enable'));
+		if (!enabled) {
+			this.windows.get(win)?.remove();
+			doc.getElementById(COLOR_STUDIO_PALETTE_BTN_ID)?.remove();
+			this.windows.set(win, null);
+			return;
+		}
+		const prev = this.windows.get(win);
+		if (prev?.isConnected) return;
+		const toolbar = doc.getElementById('zotero-items-toolbar');
+		if (!toolbar) {
+			if (attempt < 6) win.setTimeout?.(() => { if (this.active && this.windows.has(win)) this.syncWindowButton(win, attempt + 1); }, 250);
+			return;
+		}
+		doc.getElementById(COLOR_STUDIO_PALETTE_BTN_ID)?.remove();
+		ensureToolbarBtnStyle(doc);
+		const tip = tLocale('打开科研配色工作台与收藏库', 'Open Research Palette Studio & Library', doc);
+		const btn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
+		btn.id = COLOR_STUDIO_PALETTE_BTN_ID;
+		btn.type = 'button';
+		btn.className = 'zbf-cs-tb-btn';
+		btn.title = tip;
+		btn.setAttribute('aria-label', tip);
+		btn.appendChild(createPaletteStudioToolbarIcon(doc) as unknown as Node);
+		btn.addEventListener('click', () => { this.openPaletteLibrary(win); });
+		const anchor = toolbar.querySelector(':scope > spacer[flex="1"]') || toolbar.lastElementChild;
+		if (anchor) toolbar.insertBefore(btn, anchor);
+		else toolbar.appendChild(btn);
+		this.windows.set(win, btn);
+	}
+}

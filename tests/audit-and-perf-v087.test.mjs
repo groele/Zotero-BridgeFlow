@@ -27,7 +27,7 @@ import {
 	clearReminderFieldsCache,
 	DEFAULT_REMINDER_RULE_CONFIG,
 } from '../src/domains/inspector/word-panel/word-cite-reminders-model.ts';
-import { ReaderPopupLabelsController } from '../src/domains/visual-notes/reader/annotation-popup-labels.ts';
+import { ReaderPopupLabelsController } from '../src/domains/pdf-reader/annotation-popup-labels.ts';
 import { patchCollectionsViewForWindow } from '../src/domains/word-cite/governance/collection-tree-order.ts';
 
 function createMemoryPrefs(initial = {}) {

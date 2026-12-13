@@ -8,7 +8,7 @@ import { assembleWordCiteViewModel } from '../src/domains/inspector/word-panel/w
 import { createReminderCardDom, renderReminderCardDom } from '../src/domains/inspector/word-panel/word-cite-reminders-ui.ts';
 import { ReminderUiState } from '../src/domains/inspector/word-panel/word-cite-reminders-model.ts';
 import { handleWordCiteReceiptAction, openWordCiteItemInWorkspace } from '../src/domains/inspector/word-panel/word-cite-requests.ts';
-import { CitationPreviewCard } from '../src/domains/visual-notes/reader/citation-preview-card.ts';
+import { CitationPreviewCard } from '../src/domains/pdf-reader/citation-preview-card.ts';
 import { syncGallerySelectionBar } from '../src/domains/visual-notes/gallery/gallery-selection-bar.ts';
 import { buildDailyReadingDigestMarkdown } from '../src/domains/daily-folder/daily-digest.ts';
 import { focusOrOpenTrackedItem } from '../src/domains/workspace/tabs/tab-actions-helpers.ts';

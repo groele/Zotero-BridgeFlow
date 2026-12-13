@@ -1,3 +1,13 @@
+## v2.6.0 - 2026-12-13
+
+### Added
+- **Independent Subsystem ⑦ Color Studio (`modules.colorStudio.enable`)**: Extract scientific figure palettes in the PDF reader sidebar using OKLab perceptual clustering or chroma-weighted saliency with anti-aliased edge noise suppression, and launch the native Zotero tab **Scientific Palette Studio & Cross-Paper Library** from the main toolbar (`color-palette/saved-palettes.json`).
+- **Precision Palette Studio & 2×2 Publication Proofing Lab**: Unified seamless spectrum strip with progressive-disclosure monochrome vector SVG tools, single-swatch copy feedback, source-PDF page jump, OKLab L/C/H gradient single-color precision inspector with pairwise ΔE collision matrix and 5 scientific variants, 7 perceptual refinement algorithms respecting locked colors, pixel-exact responsive 2×2 scientific chart proofing (multi-curve decay kinetics, multi-group error bars, PCA confidence ellipses, 2D scalar field heatmap with colorbar), High-DPI PNG card copy, and multi-language code export (`Python / Matplotlib`, `Seaborn`, `R / ggplot2`, `MATLAB`, `LaTeX xcolor`, `SVG`).
+- **Independent Subsystem ⑥ PDF Reader (`modules.pdfReader.enable`)**: Elevate PDF reader enhancements (lazy figure/table inspector, sibling attachment version switcher, citation hover preview, floating figure/equation pin, annotation merge & semantic color labels, margin comment cards, bidirectional annotation links, right-edge minimap, and widened-margin `*.margin.pdf` copies) into a dedicated hot-togglable subsystem, sharing `src/services/pdf-figures/` across domains without cross-domain coupling.
+
+### Improved
+- **Seven-Subsystem Normalization & 9-Tab Preferences**: Align all runtime controllers, 9 horizontal settings tabs, dependency cascades, and symmetric `zh-CN` / `en-US` Fluent bundles with their canonical owning subsystems, and add isolated JSON backup export and cache reset governance for saved color palettes under System Maintenance.
+
 ## v2.4.0 - 2026-12-13
 
 - Add a research workspace, evidence capture, PDF comparison, library annotation search and document-scoped citation audits.

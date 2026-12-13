@@ -6,7 +6,7 @@ import {
 	FigurePinManager,
 	localPathToFileUrl,
 	pinAnnotationAsFloatingCard,
-} from '../src/domains/visual-notes/reader/figure-pin-window.ts';
+} from '../src/domains/pdf-reader/figure-pin-window.ts';
 
 function makeAnnotation(id, pageIndex, y1, overrides = {}) {
 	return {

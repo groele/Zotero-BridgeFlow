@@ -8,9 +8,9 @@ import {
 	extractReferenceQueryFromLink,
 	formatMatchedItemSummary,
 	isLikelyCitationLink,
-} from '../src/domains/visual-notes/reader/citation-preview-extract.ts';
-import { CitationPreviewCard } from '../src/domains/visual-notes/reader/citation-preview-card.ts';
-import { ReaderCitationPreviewController } from '../src/domains/visual-notes/reader/citation-preview-controller.ts';
+} from '../src/domains/pdf-reader/citation-preview-extract.ts';
+import { CitationPreviewCard } from '../src/domains/pdf-reader/citation-preview-card.ts';
+import { ReaderCitationPreviewController } from '../src/domains/pdf-reader/citation-preview-controller.ts';
 import { PluginKernel } from '../src/kernel/plugin-kernel.ts';
 
 function makeMockDoc() {

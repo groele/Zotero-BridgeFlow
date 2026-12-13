@@ -10,8 +10,8 @@ import {
 	clearTitleHeatmapFromCell,
 	TitleHeatmapController,
 } from '../src/domains/visual-notes/columns/title-heatmap.ts';
-import { ReaderAnnotationTools } from '../src/domains/visual-notes/reader/annotation-tools.ts';
-import { decorateSelectionPopupDoc } from '../src/domains/visual-notes/reader/annotation-popup-labels.ts';
+import { ReaderAnnotationTools } from '../src/domains/pdf-reader/annotation-tools.ts';
+import { decorateSelectionPopupDoc } from '../src/domains/pdf-reader/annotation-popup-labels.ts';
 import { trackActiveReaderProgress } from '../src/domains/workspace/tabs/tab-actions-helpers.ts';
 import { WorkspaceDiskCache } from '../src/domains/workspace/store/workspace-disk-cache.ts';
 import { readWorkspace } from '../src/domains/workspace/store/workspace-schema.ts';
