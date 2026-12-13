@@ -11,6 +11,7 @@ export function buildVisualNotesCommands(
 		toggleGalleryBoard: (win: Window) => void;
 		openCollectionHub: (win: Window) => void;
 		toggleFigureInspector?: (tabID: string) => void;
+		toggleColorPalette?: (tabID: string) => void;
 	},
 ): CommandDefinition[] {
 	const activeTabID = String((win as { Zotero_Tabs?: { selectedID?: string } }).Zotero_Tabs?.selectedID || '');
@@ -39,6 +40,14 @@ export function buildVisualNotesCommands(
 			badge: tLocale('图表', 'Figs', doc),
 			keywords: 'figure table figs 图表 目录',
 			action: () => handlers.toggleFigureInspector?.(activeTabID),
+		}] : []),
+		...(isReaderTab && kernel.prefs.get('visualNotes.colorPalette.enable') && handlers.toggleColorPalette ? [{
+			id: 'cmd:toggle-color-palette',
+			title: tLocale('> 打开当前 PDF 配色参考', '> Open PDF Figure Color Palette', doc),
+			subtitle: tLocale('提取当前 PDF 插图主色调、比例排序并一键复制颜色编码', 'Extract dominant colors and ratios from PDF figures with one-click copy', doc),
+			badge: tLocale('配色', 'Colors', doc),
+			keywords: 'color palette swatch hex rgb 配色 颜色 色卡 色号',
+			action: () => handlers.toggleColorPalette?.(activeTabID),
 		}] : []),
 	];
 }

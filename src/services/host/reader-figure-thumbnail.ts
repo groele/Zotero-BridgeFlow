@@ -27,12 +27,21 @@ interface ThumbnailPage {
 export interface FigureThumbnail {
 	readonly url: string;
 	readonly cropped: boolean;
+	readonly pixels?: Uint8ClampedArray;
+	readonly width?: number;
+	readonly height?: number;
+}
+
+export interface FigureThumbnailRendererOptions {
+	readonly includePixels?: boolean;
 }
 
 export function createReaderFigureThumbnailRenderer(
 	viewWin: Window,
 	pdf: { getPage?(pageNumber: number): unknown },
+	options?: FigureThumbnailRendererOptions,
 ): (target: FigureThumbnailTarget, signal: AbortSignal) => Promise<FigureThumbnail | null> {
+	const includePixels = Boolean(options?.includePixels);
 	const layouts = new Map<number, { graphics: readonly Rect[]; zones: PageTextZones }>();
 	const win = unwrapXray(viewWin) as Window & typeof globalThis;
 	const unwrappedPdf = unwrapXray(pdf) as object;
@@ -72,7 +81,9 @@ export function createReaderFigureThumbnailRenderer(
 		}
 
 		const base = page.getViewport(opts({ scale: 1 }));
-		const renderRegion = async (region: Rect | null): Promise<{ url: string; cropped: boolean; blank: boolean } | null> => {
+		const renderRegion = async (
+			region: Rect | null,
+		): Promise<{ url: string; cropped: boolean; blank: boolean; pixels?: Uint8ClampedArray; width?: number; height?: number } | null> => {
 			const bounds = region ? base.convertToViewportRectangle(cloneIntoWindow(region, win)) : [0, 0, base.width, base.height];
 			const left = Math.min(bounds[0], bounds[2]);
 			const top = Math.min(bounds[1], bounds[3]);
@@ -100,8 +111,26 @@ export function createReaderFigureThumbnailRenderer(
 					if (trimRes.canvas !== canvas) trimmed = trimRes.canvas;
 				}
 				const outCanvas = trimmed ?? canvas;
+				let pixels: Uint8ClampedArray | undefined;
+				let outWidth: number | undefined;
+				let outHeight: number | undefined;
+				if (includePixels && outCanvas.width > 0 && outCanvas.height > 0) {
+					try {
+						const outCtx = trimmed ? trimmed.getContext('2d') : context;
+						const imgData = outCtx?.getImageData?.(0, 0, outCanvas.width, outCanvas.height);
+						if (imgData?.data) {
+							pixels = new Uint8ClampedArray(imgData.data);
+							outWidth = outCanvas.width;
+							outHeight = outCanvas.height;
+						}
+					} catch {
+						pixels = undefined;
+					}
+				}
 				const url = outCanvas.toDataURL('image/jpeg', 0.87);
-				return url.startsWith('data:image/jpeg;') ? { url, cropped: Boolean(region), blank: false } : null;
+				return url.startsWith('data:image/jpeg;')
+					? { url, cropped: Boolean(region), blank: false, pixels, width: outWidth, height: outHeight }
+					: null;
 			} finally {
 				signal.removeEventListener('abort', cancel);
 				canvas.width = 0;
@@ -116,8 +145,12 @@ export function createReaderFigureThumbnailRenderer(
 		const rendered = await renderRegion(crop);
 		if (rendered?.blank && crop) {
 			const fallback = await renderRegion(null);
-			return fallback && !fallback.blank ? { url: fallback.url, cropped: false } : null;
+			return fallback && !fallback.blank
+				? { url: fallback.url, cropped: false, pixels: fallback.pixels, width: fallback.width, height: fallback.height }
+				: null;
 		}
-		return rendered && !rendered.blank ? { url: rendered.url, cropped: rendered.cropped } : null;
+		return rendered && !rendered.blank
+			? { url: rendered.url, cropped: rendered.cropped, pixels: rendered.pixels, width: rendered.width, height: rendered.height }
+			: null;
 	};
 }

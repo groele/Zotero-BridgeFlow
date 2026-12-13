@@ -5,6 +5,7 @@ import { mergeAnnotationsByIDs } from '../../../services/annotation-utils.ts';
 import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
 import { ReaderPopupLabelsController } from './annotation-popup-labels.ts';
 import { ReaderCitationPreviewController } from './citation-preview-controller.ts';
+import { ReaderColorPaletteController } from './color-palette-controller.ts';
 import { ReaderFigureInspectorController } from './figure-inspector-controller.ts';
 
 export class ReaderAnnotationTools {
@@ -13,18 +14,21 @@ export class ReaderAnnotationTools {
 	public readonly popupLabels: ReaderPopupLabelsController;
 	public readonly citationPreview: ReaderCitationPreviewController;
 	public readonly figureInspector: ReaderFigureInspectorController;
+	public readonly colorPalette: ReaderColorPaletteController;
 
 	constructor(kernel: PluginKernel, clipboard?: UnifiedClipboardService) {
 		this.kernel = kernel;
 		this.popupLabels = new ReaderPopupLabelsController(kernel);
 		this.citationPreview = new ReaderCitationPreviewController(kernel, clipboard);
 		this.figureInspector = new ReaderFigureInspectorController(kernel);
+		this.colorPalette = new ReaderColorPaletteController(kernel, clipboard);
 	}
 
 	register(): void {
 		this.popupLabels.start();
 		this.citationPreview.start();
 		this.figureInspector.start();
+		this.colorPalette.start();
 		if (this.unregisterListener) return;
 		const readerApi = (globalThis as any).Zotero?.Reader;
 		if (typeof readerApi?.registerEventListener !== 'function') return;
@@ -72,6 +76,7 @@ export class ReaderAnnotationTools {
 		this.popupLabels.stop();
 		this.citationPreview.stop();
 		this.figureInspector.stop();
+		this.colorPalette.stop();
 		this.unregisterListener?.();
 		this.unregisterListener = null;
 	}

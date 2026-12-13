@@ -23,6 +23,7 @@ export const VISUAL_NOTES_WATCHED_PREFS: readonly PrefKey[] = [
 	'visualNotes.marginComments.enable', 'visualNotes.marginComments.cleanDisplayText',
 	'visualNotes.annotationLinks.enable', 'visualNotes.citationPreview.enable',
 	'visualNotes.figureInspector.enable',
+	'visualNotes.colorPalette.enable',
 	'visualNotes.minimap.enable', 'visualNotes.figurePin.enable',
 	'visualNotes.marginNotes.enable', 'visualNotes.marginNotes.avoidWidenedRight',
 ];
@@ -60,6 +61,9 @@ export function handleVisualNotesPrefChange(ctx: VisualNotesPrefContext, key: Pr
 	}
 	if (key === 'visualNotes.figureInspector.enable') {
 		ctx.annotationTools.figureInspector.sync();
+	}
+	if (key === 'visualNotes.colorPalette.enable') {
+		ctx.annotationTools.colorPalette.sync();
 	}
 	if (
 		key === 'visualNotes.marginComments.enable'

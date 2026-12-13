@@ -57,6 +57,7 @@ pref("extensions.zotero.bridgeflow.visualNotes.collectionHub.ignoreFigureTable",
 pref("extensions.zotero.bridgeflow.visualNotes.collectionHub.preferCommentOverQuote", false);
 pref("extensions.zotero.bridgeflow.visualNotes.citationPreview.enable", true);
 pref("extensions.zotero.bridgeflow.visualNotes.figureInspector.enable", true);
+pref("extensions.zotero.bridgeflow.visualNotes.colorPalette.enable", true);
 pref("extensions.zotero.bridgeflow.workspace.remarkDisplayMode", "both");
 pref("extensions.zotero.bridgeflow.workspace.verticalTabTitleMode", "title");
 pref("extensions.zotero.bridgeflow.workspace.verticalTabSubtitleMode", "source");
