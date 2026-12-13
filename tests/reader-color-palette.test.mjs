@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
 	extractPaletteFromPixels,
+	createSwatchFromRgb,
 	formatColorCode,
 	formatCssPalette,
 	formatMatlabPalette,
@@ -137,10 +138,13 @@ function makeMockDoc() {
 					if (!n) return;
 					if (sel.startsWith('.')) {
 						const cls = sel.slice(1);
-						if (String(n.className || '').split(/\s+/).includes(cls)) out.push(n);
+						if (String(n.getAttribute?.('class') || n.className || '').split(/\s+/).includes(cls)) out.push(n);
 					} else if (sel.includes('[')) {
 						const m = /\[([a-z0-9-]+)="([^"]+)"\]/i.exec(sel);
 						if (m && n.getAttribute?.(m[1]) === m[2]) out.push(n);
+						if (!m && n.getAttribute?.(sel.slice(1, -1)) != null) out.push(n);
+					} else if (n.tagName === sel.toUpperCase()) {
+						out.push(n);
 					}
 					for (const c of n.children || []) walk(c);
 				};
@@ -469,11 +473,16 @@ test('Cross-paper ColorPaletteStore, Palette Library modal, and main toolbar pal
 	assert.equal(page.querySelectorAll('.zbf-a1-pal-item').length, 1);
 	assert.equal(page.querySelectorAll('.zbf-a1-pillar').length, 2);
 	assert.equal(page.querySelectorAll('.zbf-a1-metric').length, 3);
-	assert.equal(page.querySelectorAll('.zbf-a1-rec-card').length, 3);
-	assert.ok(page.querySelector('.zbf-a1-insp'), 'Selected color precision inspector should render below recommendations');
+	assert.equal(page.querySelector('.zbf-a1-insp').querySelectorAll('.zbf-a1-rec-card').length, 3);
+	const proof = page.querySelector('.zbf-a1-proof');
+	assert.ok(proof.children[0].className.includes('zbf-a1-scope-box'));
+	assert.equal(proof.querySelectorAll('.zbf-a1-scope-svg').length, 1);
+	assert.equal(proof.querySelectorAll('.zbf-a1-check').length, 2);
+	assert.equal(proof.querySelectorAll('.zbf-a1-rec-card').length, 0);
+	assert.ok(page.querySelector('.zbf-a1-insp'), 'The editor owns the recommendations');
 	assert.equal(page.querySelectorAll('.zbf-a1-var-btn').length, 5);
 	assert.equal(page.querySelectorAll('.zbf-a1-de-pill').length, 1);
-	assert.equal(page.querySelectorAll('.zbf-a1-chart-slot').length, 4, 'Default all-four mode renders 2x2 publication proof');
+	assert.equal(page.querySelectorAll('.zbf-a1-chart-slot').length, 2, 'A single proof surface shows spectra and cluster scatter');
 
 	// Code bar removed from stage; code export moved into Save As menu
 	assert.equal(page.querySelector('.zbf-a1-code-bar'), null);
@@ -485,8 +494,19 @@ test('Cross-paper ColorPaletteStore, Palette Library modal, and main toolbar pal
 	page.querySelector('.zbf-a1-stage-paper').click();
 	assert.deepEqual(openedSources, [{ itemID: 55, attachmentID: 101, pageNumber: 2 }]);
 
-	// Toggle 4-chart lab to scatter + 2D heatmap
-	page.querySelector('[data-chart-mode="scatter-heat"]').click();
+	// Compare in place and keep history available in the single-color editor.
+	assert.equal(page.querySelector('[data-chart-mode]'), null);
+	assert.equal(page.querySelectorAll('.zbf-a1-chart-svg')[1].querySelectorAll('ellipse').length, 2);
+	assert.equal(page.querySelectorAll('.zbf-a1-chart-svg')[1].querySelectorAll('circle').length, 76);
+	page.querySelector('.zbf-a1-compare').click();
+	assert.equal(page.querySelector('.zbf-a1-chart-slot').getAttribute('data-original'), 'true');
+	page.querySelector('.zbf-a1-compare').click();
+	page.querySelector('.zbf-a1-lock-btn').click();
+	assert.equal(page.querySelector('.zbf-a1-pillar').getAttribute('data-locked'), 'true');
+	page.querySelector('.zbf-a1-undo').click();
+	assert.equal(page.querySelector('.zbf-a1-pillar').getAttribute('data-locked'), 'false');
+	page.querySelector('.zbf-a1-redo').click();
+	assert.equal(page.querySelector('.zbf-a1-pillar').getAttribute('data-locked'), 'true');
 	assert.equal(page.querySelectorAll('.zbf-a1-chart-slot').length, 2);
 
 	assert.equal(condensePaperTitle('Stacking-order-driven optical properties and carrier dynamics in 1T-ReS2', 30), 'Stacking-order-driven optical…');
@@ -578,4 +598,31 @@ test('Post-extraction color refinement algorithms respect locked colors and impr
 
 	const rotated = rotateAndTuneSwatch(raw[0], 5, 10, 60);
 	assert.notEqual(rotated.hex, raw[0].hex);
+});
+
+test('Color proof checks every series and recomputes contrast on the selected background', async () => {
+	const { diagnoseProof } = await import('../src/domains/color-studio/color-palette-proof.ts');
+	const colors = [0, 35, 75, 110, 140, 190, 255, 255].map((v) => createSwatchFromRgb(v, v, v));
+	const white = diagnoseProof(colors, 'normal', false);
+	assert.deepEqual(white.closest, { a: 6, b: 7, distance: 0 });
+	assert.equal(white.weakest, 6);
+	assert.equal(white.contrast, 1);
+	const dark = diagnoseProof([...colors.slice(0, 7), createSwatchFromRgb(17, 22, 34)], 'normal', true);
+	assert.equal(dark.weakest, 7);
+	assert.equal(dark.contrast, 1);
+	assert.equal(evaluatePaletteDiagnostics(colors).grayScore, 0);
+	assert.equal(evaluatePaletteDiagnostics(colors).cvdScore, 0);
+	assert.equal(assessPaletteAccessibility(colors).level, 'caution');
+	const pair = [createSwatchFromRgb(243, 14, 55), createSwatchFromRgb(15, 185, 61)];
+	assert.notEqual(diagnoseProof(pair, 'normal', false).closest.distance, diagnoseProof(pair, 'protanopia', false).closest.distance);
+});
+
+test('OKLab ramp preserves both endpoints and cleanup preserves the locked background', async () => {
+	const { buildOklabInterpolatedRamp, purgeLowContrastBgSwatches } = await import('../src/domains/color-studio/color-palette-vectorscope.ts');
+	const colors = [0, 255].map((v) => createSwatchFromRgb(v, v, v));
+	const ramp = buildOklabInterpolatedRamp(colors, 8);
+	assert.equal(ramp[0].hex, '#000000');
+	assert.equal(ramp.at(-1).hex, '#FFFFFF');
+	const whites = [255, 240, 232, 228].map((v) => ({ swatch: createSwatchFromRgb(v, v, v), locked: v === 255 }));
+	assert.deepEqual(purgeLowContrastBgSwatches(whites), [whites[0], whites[3]]);
 });

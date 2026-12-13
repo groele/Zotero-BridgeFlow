@@ -15,11 +15,11 @@ export const PREVIEW_CSS = `
 	border-bottom: 1px solid var(--fill-quinary, color-mix(in srgb, currentColor 7%, transparent));
 }
 .ztf-pdf-att-select {
-	flex: 1 1 100%; min-inline-size: 0; inline-size: 100%; block-size: 22px;
+	flex: 1 1 100%; min-inline-size: 0; inline-size: 100%; block-size: 25px;
 	padding: 0 6px; margin-top: 2px; border-radius: 4px;
-	border: 1px solid var(--fill-quarternary, rgba(127, 127, 127, 0.22));
+	border: 1px solid var(--material-border,light-dark(#0000001c,#ffffff24));
 	background: var(--material-background, transparent);
-	color: var(--fill-primary, inherit); font: 500 11px/1.3 system-ui, sans-serif; cursor: pointer;
+	color: var(--fill-primary, inherit); font: 500 12px/1.3 system-ui, sans-serif; cursor: pointer;
 }
 .ztf-pdf-btn-group { display: flex; align-items: center; gap: 2px; }
 .ztf-pdf-btn {
@@ -68,8 +68,8 @@ export const PREVIEW_CSS = `
 .ztf-pdf-compare-select, .ztf-pdf-att-select, .ztf-pdf-folder-select {
 	appearance: none !important; -moz-appearance: none !important;
 	flex: 1 1 auto; min-inline-size: 0; max-inline-size: 100%;
-	block-size: 22px; padding: 0 20px 0 7px; border-radius: 5px;
-	border: 1px solid var(--fill-quarternary, rgba(127, 127, 127, 0.22));
+	block-size: 25px; padding: 0 20px 0 7px; border-radius: 5px;
+	border: 1px solid var(--material-border,light-dark(#0000001c,#ffffff24));
 	background-color: var(--fill-senary, rgba(127, 127, 127, 0.06));
 	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 16 16' fill='none' stroke='%2364748b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
 	background-repeat: no-repeat; background-position: right 6px center;
@@ -176,6 +176,10 @@ export const PREVIEW_CSS = `
 	border-color: var(--accent-blue50, #2563eb);
 	background: light-dark(rgba(37, 99, 235, 0.14), rgba(96, 165, 250, 0.24));
 	color: light-dark(#1d4ed8, #93c5fd); font-weight: 600;
+}
+:is(.ztf-pdf-root) :is(button,input,select,textarea,[tabindex]):focus-visible { outline: 2px solid var(--accent-blue,light-dark(#245eb7,#85baff)); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) {
+  :is(.ztf-pdf-root), :is(.ztf-pdf-root) * { transition-duration: 0s; animation-duration: 0s; }
 }
 `;
 

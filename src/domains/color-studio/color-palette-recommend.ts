@@ -58,7 +58,7 @@ export const JOURNAL_PALETTE_PRESETS: readonly JournalPalettePreset[] = [
 ];
 
 export function evaluatePaletteDiagnostics(swatches: readonly PaletteColorSwatch[]): PaletteDiagnostics {
-	const top = swatches.slice(0, 6);
+	const top = swatches.slice(0, 8);
 	if (top.length < 2) return { cvdScore: 100, grayScore: 100, minWhiteContrast: 5, chartKind: 'categorical' };
 	let minCvd = 1;
 	let minGray = 1;

@@ -29,7 +29,7 @@ collapsible-section:has(> .zotero-preview-root) {
 	min-width: 0;
 	font-size: var(--zotero-preview-font-size, 1em);
 	line-height: var(--zotero-preview-line-height, 1.5);
-	padding-left: 5px;
+	padding-inline: 6px;
 	padding-bottom: 5px;
 	overflow-wrap: anywhere;
 }
@@ -40,7 +40,7 @@ collapsible-section:has(> .zotero-preview-root) {
 
 .zotero-preview-block + .zotero-preview-block,
 .zotero-preview-separator + .zotero-preview-block {
-	margin-top: 6px;
+	margin-top: 8px;
 }
 
 .zotero-preview-block-row {
@@ -71,7 +71,7 @@ collapsible-section:has(> .zotero-preview-root) {
 }
 
 .zotero-preview-message-info {
-	color: #666;
+	color: var(--fill-secondary,light-dark(#58616c,#bcc1cb));
 }
 
 .zotero-preview-message-warning,
@@ -298,6 +298,10 @@ collapsible-section:has(> .zotero-viewflow-lookup-body) {
 .viewflow-lookup-card .viewflow-lookup-actions { color: var(--fill-primary, light-dark(#222, #eee)); }
 .viewflow-lookup-status ul { display: grid; gap: 4px; padding: 0; list-style: none; }
 .viewflow-lookup-status li button { width: 100%; text-align: start; white-space: normal; }
+:is(.zotero-preview-root) :is(button,input,select,textarea,[tabindex]):focus-visible { outline: 2px solid var(--accent-blue,light-dark(#245eb7,#85baff)); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) {
+  :is(.zotero-preview-root), :is(.zotero-preview-root) * { transition-duration: 0s; animation-duration: 0s; }
+}
 `;
 
 export function ensureViewFlowStyles(doc: Document | null): void {

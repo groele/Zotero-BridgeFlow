@@ -1,0 +1,174 @@
+import { tLocale } from '../../kernel/locale.ts';
+import { applyRefinementAlgorithm } from './color-palette-algorithms.ts';
+import { mountResponsiveScientificChart, type ProofChart } from './color-palette-charts.ts';
+import { relativeLuminance, type PaletteColorSwatch } from './color-palette-extract.ts';
+import { autoFixCvdPalette, evaluatePaletteDiagnostics, harmonizePalette, matchJournalPalette } from './color-palette-recommend.ts';
+import { oklabDistance, simulateColorVision, type VisionSimulationMode } from './color-palette-science.ts';
+import { buildOklabVectorscopeSvg } from './color-palette-vectorscope.ts';
+import { createHtmlEl } from './color-palette-view.ts';
+
+interface ProofOptions {
+	readonly vision: VisionSimulationMode;
+	readonly showOriginal: boolean;
+	readonly darkPlot: boolean;
+	readonly original: readonly PaletteColorSwatch[];
+	readonly active: number;
+	readonly onSelect: (pos: number) => void;
+	readonly onToggleDarkPlot: () => void;
+	readonly onCompare: () => void;
+}
+
+export function diagnoseProof(colors: readonly PaletteColorSwatch[], vision: VisionSimulationMode, dark: boolean) {
+	const simulated = colors.map((s) => simulateColorVision(s.r, s.g, s.b, vision));
+	const paper = dark ? relativeLuminance(17, 22, 34) : 1;
+	let weakest = 0, contrast = Infinity;
+	let closest: { a: number; b: number; distance: number } | undefined;
+	for (const [i, color] of simulated.entries()) {
+		const y = relativeLuminance(color.r, color.g, color.b);
+		const ratio = (Math.max(y, paper) + .05) / (Math.min(y, paper) + .05);
+		if (ratio < contrast) { weakest = i; contrast = ratio; }
+		for (let j = i + 1; j < simulated.length; j++) {
+			const distance = oklabDistance(color, simulated[j]);
+			if (!closest || distance < closest.distance) closest = { a: i, b: j, distance };
+		}
+	}
+	return { simulated, closest, weakest, contrast };
+}
+
+const number = (i: number) => String(i + 1).padStart(2, '0');
+function button(doc: Document, cls: string, text: string, run: () => void) {
+	const b = doc.createElementNS('http://www.w3.org/1999/xhtml', 'button') as HTMLButtonElement;
+	b.type = 'button'; b.className = 'zbf-a1-' + cls; b.textContent = text;
+	b.addEventListener('click', run);
+	return b;
+}
+
+function legend(doc: Document, colors: readonly PaletteColorSwatch[], opts: ProofOptions) {
+	const row = createHtmlEl(doc, 'div', 'zbf-a1-legend');
+	const simulated = colors.map((s) => simulateColorVision(s.r, s.g, s.b, opts.vision));
+	const keys = createHtmlEl(doc, 'div', 'zbf-a1-keys');
+	simulated.forEach((s, i) => {
+		const key = button(doc, 'key', number(i), () => opts.onSelect(i));
+		key.setAttribute('aria-pressed', String(!opts.showOriginal && i === opts.active));
+		key.title = colors[i].hex + (opts.vision === 'normal' ? '' : ' → ' + s.hex);
+		key.style.setProperty('--sample', s.hex);
+		keys.appendChild(key);
+	});
+	if (opts.showOriginal) {
+		row.appendChild(createHtmlEl(doc, 'strong', '', tLocale('原稿校样', 'Original proof', doc)));
+		keys.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+	}
+	row.appendChild(keys);
+	return row;
+}
+
+export function buildPerceptualSpace(doc: Document, colors: readonly PaletteColorSwatch[], opts: Pick<ProofOptions, 'active' | 'vision' | 'darkPlot' | 'showOriginal' | 'onSelect'>) {
+	const area = createHtmlEl(doc, 'section', 'zbf-a1-scope-box');
+	const plot = createHtmlEl(doc, 'div', 'zbf-a1-scope-plot');
+	const head = createHtmlEl(doc, 'div', 'zbf-a1-sec-head');
+	head.append(createHtmlEl(doc, 'span', '', tLocale('OKLab 色相与色度', 'OKLab hue & chroma', doc)),
+		createHtmlEl(doc, 'span', '', tLocale('感知明度 L（%）', 'Lightness L (%)', doc)));
+	plot.title = tLocale('角度表示色相，半径表示色度 C（虚线环为 0.1、0.2、0.3）。点击圆点选色。', 'Angle shows hue, radius shows chroma C (0.1, 0.2, 0.3 rings). Click a point to edit.', doc);
+	plot.append(head, buildOklabVectorscopeSvg(doc, colors, opts.showOriginal ? -1 : opts.active, opts.vision, opts.onSelect));
+	const { closest, weakest, contrast } = diagnoseProof(colors, opts.vision, opts.darkPlot);
+	const checks = createHtmlEl(doc, 'div', 'zbf-a1-checks');
+	checks.appendChild(createHtmlEl(doc, 'div', 'zbf-a1-sec-head', opts.showOriginal
+		? tLocale('原稿分析', 'Original analysis', doc) : tLocale('当前视图分析', 'Current view', doc)));
+	if (closest) {
+		const { a, b, distance } = closest;
+		const pair = button(doc, 'check', tLocale('最近色对 ', 'Closest ', doc) + number(a) + ' / ' + number(b)
+			+ '  ΔE ' + distance.toFixed(3), () => opts.onSelect(opts.active === a ? b : a));
+		pair.title = tLocale('当前视图的最小 OKLab 色差，点击交替检查这两色', 'Minimum OKLab distance in this view. Click to alternate between the two colors.', doc);
+		pair.setAttribute('data-warn', String(distance < .08));
+		checks.appendChild(pair);
+	}
+	const cr = button(doc, 'check', tLocale('最低对比 ', 'Lowest ', doc) + number(weakest) + '  ' + contrast.toFixed(1) + ':1',
+		() => opts.onSelect(weakest));
+	cr.title = tLocale('点击检查与当前图底对比最弱的颜色', 'Inspect the weakest contrast against the plot background', doc);
+	cr.setAttribute('data-warn', String(contrast < 3));
+	checks.appendChild(cr);
+	if (opts.showOriginal) checks.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+	area.append(plot, checks);
+	return area;
+}
+
+export function buildPublicationProofingPanel(doc: Document, effectiveSwatches: readonly PaletteColorSwatch[], opts: ProofOptions): HTMLElement {
+	const rightPanel = createHtmlEl(doc, 'section', 'zbf-a1-panel-card zbf-a1-proof');
+	const labHead = createHtmlEl(doc, 'div', 'zbf-a1-panel-head');
+	const title = createHtmlEl(doc, 'span', 'zbf-a1-panel-title', tLocale('图表校样', 'Figure proof', doc));
+	title.appendChild(createHtmlEl(doc, 'small', '', tLocale('模拟数据', 'Sample data', doc)));
+	const controls = createHtmlEl(doc, 'div', 'zbf-a1-top-controls');
+	const original = opts.showOriginal;
+	const bg = button(doc, 'btn zbf-a1-plot-bg-btn', opts.darkPlot ? tLocale('深色底', 'Dark', doc) : tLocale('白色底', 'White', doc), opts.onToggleDarkPlot);
+	bg.setAttribute('aria-pressed', String(opts.darkPlot));
+	const compare = button(doc, 'btn zbf-a1-compare', original ? tLocale('返回精修', 'Show edits', doc) : tLocale('查看原稿', 'Show original', doc), opts.onCompare);
+	compare.setAttribute('aria-pressed', String(original));
+	controls.append(compare, bg);
+	labHead.append(title, controls);
+	const labBody = createHtmlEl(doc, 'div', 'zbf-a1-panel-body zbf-a1-lab-body');
+	const palette = original ? opts.original : effectiveSwatches;
+	const keyRow = legend(doc, palette, opts);
+	labBody.appendChild(keyRow);
+	const specs: [ProofChart, string][] = [
+		['line', tLocale('错位光谱', 'Offset spectra', doc)], ['scatter', tLocale('聚类散点', 'Cluster scatter', doc)],
+	];
+	const charts = createHtmlEl(doc, 'div', 'zbf-a1-charts');
+	for (const [type, caption] of specs) {
+		const frame = createHtmlEl(doc, 'div', 'zbf-a1-chart-slot');
+		frame.setAttribute('data-dark-plot', String(opts.darkPlot));
+		frame.setAttribute('data-original', String(original));
+		const cap = createHtmlEl(doc, 'div', 'zbf-a1-chart-cap');
+		cap.append(createHtmlEl(doc, 'span', '', caption), createHtmlEl(doc, 'span', 'zbf-a1-chart-meta',
+			type === 'line' ? tLocale('拉曼位移 / cm⁻¹', 'Raman shift / cm⁻¹', doc) : 'PC1 × PC2'));
+		const box = createHtmlEl(doc, 'div', 'zbf-a1-svg-box');
+		mountResponsiveScientificChart(doc, box, palette, opts.vision, type, true);
+		frame.append(cap, box);
+		charts.appendChild(frame);
+	}
+	// Hover or keyboard focus isolates the same series on both plots without editing the palette.
+	keyRow.querySelectorAll('.zbf-a1-key').forEach((key, i) => {
+		const isolate = (enabled: boolean) => {
+			charts.querySelectorAll('[data-series]').forEach((g) => {
+				g.setAttribute('opacity', enabled && g.getAttribute('data-series') !== String(i) ? '.2' : '1');
+			});
+		};
+		key.addEventListener('pointerenter', () => isolate(true));
+		key.addEventListener('pointerleave', () => isolate(false));
+		key.addEventListener('focus', () => isolate(true));
+		key.addEventListener('blur', () => isolate(false));
+	});
+	labBody.append(charts);
+	rightPanel.append(buildPerceptualSpace(doc, palette, opts), labHead, labBody);
+	return rightPanel;
+}
+
+export function buildRecommendations(doc: Document, effectiveSwatches: readonly PaletteColorSwatch[],
+	opts: { vision: VisionSimulationMode; onLoadRecommendation: (colors: readonly PaletteColorSwatch[], label: string) => void }): HTMLElement {
+	const matched = matchJournalPalette(effectiveSwatches);
+	const proposed = applyRefinementAlgorithm(effectiveSwatches.map((swatch) => ({ swatch, locked: false })), 'cvd-safe');
+	const alternative = autoFixCvdPalette(effectiveSwatches);
+	const fixed = evaluatePaletteDiagnostics(proposed).cvdScore >= evaluatePaletteDiagnostics(alternative).cvdScore ? proposed : alternative;
+	const recs = [
+		{ name: matched.preset.name, tag: matched.similarity + '%', swatches: matched.preset.swatches },
+		{ name: tLocale('色觉优化', 'CVD variant', doc), tag: 'CVD ' + evaluatePaletteDiagnostics(fixed).cvdScore, swatches: fixed },
+		{ name: tLocale('黄金角序列', 'Golden angle', doc), tag: tLocale('6 色', '6C', doc), swatches: harmonizePalette(effectiveSwatches, 6) },
+	];
+	const recGrid = createHtmlEl(doc, 'div', 'zbf-a1-rec-grid');
+	for (const rec of recs) {
+		const card = button(doc, 'rec-card', '', () => opts.onLoadRecommendation(rec.swatches, rec.name));
+		card.title = tLocale('载入新色板，可撤销', 'Load replacement palette, undo available', doc);
+		const top = createHtmlEl(doc, 'div', 'zbf-a1-rec-top');
+		top.append(createHtmlEl(doc, 'span', '', rec.name), createHtmlEl(doc, 'span', 'zbf-a1-rec-tag', rec.tag));
+		const bar = createHtmlEl(doc, 'div', 'zbf-a1-rec-bar');
+		for (const sw of rec.swatches) {
+			const sample = createHtmlEl(doc, 'span', 'zbf-a1-rec-seg');
+			sample.style.setProperty('background-color', simulateColorVision(sw.r, sw.g, sw.b, opts.vision).hex, 'important');
+			bar.appendChild(sample);
+		}
+		card.append(top, bar);
+		recGrid.appendChild(card);
+	}
+	const section = createHtmlEl(doc, 'div', 'zbf-a1-rec-sec');
+	section.append(createHtmlEl(doc, 'div', 'zbf-a1-sec-head', tLocale('推荐配色', 'Suggestions', doc)), recGrid);
+	return section;
+}

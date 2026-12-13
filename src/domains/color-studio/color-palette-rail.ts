@@ -1,7 +1,7 @@
 import { tLocale } from '../../kernel/locale.ts';
-import type { SavedColorPalette } from '../../services/color-palette-store.ts';
-import { buildScientificCodeSnippet, type CodeSnippetLang } from './color-palette-charts.ts';
-import { formatSvgPalette, type PaletteColorSwatch } from './color-palette-extract.ts';
+import type { ColorPaletteStore, SavedColorPalette } from '../../services/color-palette-store.ts';
+import { buildScientificCodeSnippet, parseHexColor, type CodeSnippetLang } from './color-palette-charts.ts';
+import { createSwatchFromRgb, formatSvgPalette, type PaletteColorSwatch } from './color-palette-extract.ts';
 import { createStudioIcon } from './color-palette-icons.ts';
 import { simulateColorVision, type VisionSimulationMode } from './color-palette-science.ts';
 import { createHtmlEl } from './color-palette-view.ts';
@@ -90,7 +90,10 @@ export function renderPaletteRailList(
 		item.addEventListener('click', () => callbacks.onSelect(entry.id));
 
 		const top = createHtmlEl(doc, 'div', 'zbf-a1-pal-top');
-		top.appendChild(createHtmlEl(doc, 'span', 'zbf-a1-pal-name', entry.title));
+		const isGenericFull = /^(全文主色|Paper Summary)(\s*·\s*P\.\d+)?/i.test(entry.title);
+		const primaryLabel = isGenericFull && entry.paperTitle ? condensePaperTitle(entry.paperTitle, 26) : entry.title;
+		const secondaryLabel = isGenericFull && entry.paperTitle ? entry.title : (entry.paperTitle ? condensePaperTitle(entry.paperTitle, 34) : '');
+		top.appendChild(createHtmlEl(doc, 'span', 'zbf-a1-pal-name', primaryLabel));
 		if (entry.saved) {
 			const savedRef = entry.saved;
 			const ops = createHtmlEl(doc, 'div', 'zbf-a1-pal-ops');
@@ -114,7 +117,7 @@ export function renderPaletteRailList(
 			top.appendChild(createHtmlEl(doc, 'span', 'zbf-a1-pal-sub', `${entry.swatches.length}`));
 		}
 		item.appendChild(top);
-		if (entry.paperTitle) item.appendChild(createHtmlEl(doc, 'div', 'zbf-a1-pal-sub', condensePaperTitle(entry.paperTitle, 34)));
+		if (secondaryLabel) item.appendChild(createHtmlEl(doc, 'div', 'zbf-a1-pal-sub', secondaryLabel));
 
 		const miniBar = createHtmlEl(doc, 'div', 'zbf-a1-mini-bar');
 		for (const sw of entry.swatches) {
@@ -171,10 +174,46 @@ export function buildSaveAsMenu(
 	addItem('R / ggplot2', () => copyCode('r', 'R'), 'r');
 	addItem('MATLAB colororder', () => copyCode('mat', 'MATLAB'), 'mat');
 	addItem('LaTeX xcolor', () => copyCode('tex', 'LaTeX'), 'tex');
+	addItem('CSS Variables (:root)', () => copyCode('css', 'CSS'), 'css');
+	addItem('Origin / GIMP (.gpl)', () => copyCode('origin', 'GPL'), 'origin');
 
 	btn.addEventListener('click', (ev) => { ev.stopPropagation(); menu.hidden = !menu.hidden; });
 	const onDocClick = () => closeMenu();
 	doc.addEventListener?.('click', onDocClick);
 	wrap.append(btn, menu);
 	return { wrap, dispose: () => doc.removeEventListener?.('click', onDocClick) };
+}
+
+export function buildNewPaletteButton(
+	doc: Document,
+	win: Window,
+	store: ColorPaletteStore,
+	onCreated: (id: string, name: string) => void,
+	onError: (msg: string) => void,
+): HTMLButtonElement {
+	const btn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
+	btn.type = 'button';
+	btn.className = 'zbf-a1-btn zbf-a1-btn-ghost zbf-a1-new-pal-btn';
+	btn.title = tLocale('粘贴任意 HEX 色号快速新建色卡', 'Create palette from HEX codes', doc);
+	btn.append(createStudioIcon(doc, 'plus', 12), createHtmlEl(doc, 'span', '', tLocale('新建', 'New', doc)));
+	btn.addEventListener('click', () => {
+		const raw = win.prompt?.(
+			tLocale('输入或粘贴一组 HEX 色号（空格或逗号分隔，至少 2 个）：', 'Paste HEX color codes (#RRGGBB, at least 2):', doc),
+			'#1C489F, #2E8555, #D97724, #7C5295, #009E73',
+		);
+		if (!raw) return;
+		const matches = [...raw.matchAll(/#?[0-9a-f]{6}\b/gi)]
+			.map((m) => parseHexColor(m[0]))
+			.filter((x): x is { r: number; g: number; b: number } => Boolean(x))
+			.slice(0, 8);
+		if (matches.length < 2) { onError(tLocale('请提供至少 2 个有效 HEX', 'Need >=2 valid HEX codes', doc)); return; }
+		const r = Number((1 / matches.length).toFixed(3));
+		const swatches = matches.map((c) => createSwatchFromRgb(c.r, c.g, c.b, r, 100));
+		const name = tLocale(`自定义色卡 #${store.listSaved().length + 1}`, `Custom Palette #${store.listSaved().length + 1}`, doc);
+		void store.savePalette({
+			sourceKey: `custom:${Date.now().toString(36)}`, name, paperTitle: '', figureLabel: '',
+			pageNumber: 0, itemID: 0, attachmentID: 0, swatches,
+		}).then((rec) => { if (rec) onCreated(rec.id, name); });
+	});
+	return btn;
 }

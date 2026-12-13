@@ -5,18 +5,18 @@ item-details:not([pinnedPane]:not([pinnedPane=""])) .zotero-view-item:has(> :nth
 .zbf-word-cite-wrap {
 	--zbf-num-font: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
 	--zbf-wc-fg: var(--fill-primary, light-dark(#1a2230, #e8ecf2));
-	--zbf-wc-fg-sec: light-dark(#4e5b6c, #a2acb9);
+	--zbf-wc-fg-sec: var(--fill-secondary,light-dark(#58616c,#bcc1cb));
 	--zbf-wc-fg-muted: light-dark(#6c7888, #848f9e);
 	--zbf-wc-lbl: light-dark(#5a6677, #9ca7b8);
-	--zbf-wc-card: light-dark(#ffffff, #2c3038);
+	--zbf-wc-card: var(--material-background,light-dark(#fff,#28292c));
 	--zbf-wc-card-hi: light-dark(#ffffff, #343842);
-	--zbf-wc-subtle: light-dark(#f7f9fc, #272a31);
+	--zbf-wc-subtle: var(--material-sidepane,light-dark(#f5f6f8,#212225));
 	--zbf-wc-well: light-dark(#ebeef3, #1e2126);
 	--zbf-wc-well-soft: light-dark(rgba(20, 34, 56, 0.055), rgba(255, 255, 255, 0.07));
 	--zbf-wc-line: light-dark(rgba(20, 34, 56, 0.095), rgba(255, 255, 255, 0.1));
 	--zbf-wc-line-strong: light-dark(rgba(20, 34, 56, 0.16), rgba(255, 255, 255, 0.18));
-	--zbf-wc-blue: light-dark(#2563c4, #5b9cf5);
-	--zbf-wc-pill-bg: light-dark(#eef4fe, rgba(76, 138, 230, 0.18));
+	--zbf-wc-blue: var(--accent-blue,light-dark(#245eb7,#85baff));
+	--zbf-wc-pill-bg: color-mix(in srgb,var(--accent-blue,light-dark(#245eb7,#85baff)) 12%,transparent);
 	--zbf-wc-pill-fg: light-dark(#1d4fa3, #8cc0ff);
 	--zbf-wc-warn-bg: light-dark(#fff4de, rgba(245, 158, 11, 0.17));
 	--zbf-wc-warn-bd: light-dark(#e8be76, rgba(251, 191, 36, 0.35));
@@ -147,7 +147,7 @@ item-details:not([pinnedPane]:not([pinnedPane=""])) .zotero-view-item:has(> :nth
 /* 3. Selected Item Card (Zotero Coral Spine + Soft Ordinal Badge + In-Text Freq Pill) */
 .zbf-wc-cite-card {
 	position: relative; padding: 8px 9px 8px 12px;
-	background: linear-gradient(135deg, light-dark(#fff9fa, rgba(244, 63, 94, 0.11)) 0%, light-dark(#ffffff, #2c3038) 68%);
+	background: linear-gradient(135deg, light-dark(#fff9fa, rgba(244, 63, 94, 0.11)) 0%, var(--material-background,light-dark(#fff,#28292c)) 68%);
 	border-color: light-dark(#ebd0d4, rgba(244, 63, 94, 0.28));
 	overflow: hidden;
 }
@@ -261,4 +261,8 @@ item-details:not([pinnedPane]:not([pinnedPane=""])) .zotero-view-item:has(> :nth
 .zbf-wc-sec-btn:disabled { opacity: 0.45; cursor: default; }
 .zbf-wc-doc-switch:focus-visible, .zbf-word-cite-action:focus-visible, .zbf-word-refresh-action:focus-visible, .zbf-wc-link:focus-visible, .zbf-wc-col-inline:focus-visible, .zbf-wc-acc-head:focus-visible, .zbf-wc-rem-entry:focus-visible, .zbf-wc-sec-btn:focus-visible, .zbf-wc-rcp-btn:focus-visible, .zbf-wc-rem-row:focus-visible { outline: 2px solid var(--accent-blue, #3a76d2); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) { .zbf-word-refresh-action .zbf-wc-svg.is-spinning { animation: none; } }
+:is(.zbf-word-cite-wrap) :is(button,input,select,textarea,[tabindex]):focus-visible { outline: 2px solid var(--accent-blue,light-dark(#245eb7,#85baff)); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) {
+  :is(.zbf-word-cite-wrap), :is(.zbf-word-cite-wrap) * { transition-duration: 0s; animation-duration: 0s; }
+}
 `;

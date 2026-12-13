@@ -12,15 +12,15 @@ import { navigateToParsedAnnotationLink } from '../../../services/host/reader-ma
 const MATRIX_STYLE_ID = 'zbf-matrix-modal-style';
 
 export const MATRIX_CSS = `
-.zbf-matrix-backdrop { position: fixed; left: 0; top: 0; right: 0; bottom: 0; width: 100vw; height: 100vh; box-sizing: border-box; z-index: 2147483646; background: rgba(15,23,42,0.52); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 20px; }
-.zbf-matrix-dialog { width: min(1040px, 94vw); max-height: 86vh; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 12px; background: light-dark(#ffffff, #1e293b); color: light-dark(#111827, #e2e8f0); border: 1px solid light-dark(rgba(15,23,42,0.14), rgba(148,163,184,0.24)); box-shadow: 0 20px 50px rgba(0,0,0,0.32); font: 12.5px/1.45 system-ui, "Microsoft YaHei UI", sans-serif; }
+.zbf-matrix-backdrop { position: fixed; left: 0; top: 0; right: 0; bottom: 0; width: 100vw; height: 100vh; box-sizing: border-box; z-index: 2147483646; background: light-dark(#15192238,#0007); backdrop-filter: none; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.zbf-matrix-dialog { width: min(1040px, 94vw); max-height: 86vh; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 10px; background: var(--material-background,light-dark(#fff,#28292c)); color: var(--fill-primary,light-dark(#20242a,#ededf0)); border: 1px solid light-dark(rgba(15,23,42,0.14), rgba(148,163,184,0.24)); box-shadow: 0 6px 22px light-dark(#00000020,#00000060),0 1px 3px #0001; font: 12.5px/1.45 system-ui, "Microsoft YaHei UI", sans-serif; }
 .zbf-matrix-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none; }
 .zbf-matrix-title { font-size: 15px; font-weight: 600; }
 .zbf-matrix-close { appearance: none; -moz-appearance: none; margin: 0; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .zbf-matrix-close:hover { background: light-dark(rgba(15,23,42,0.08), rgba(255,255,255,0.1)); }
 .zbf-matrix-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: none; }
 .zbf-matrix-search-wrap { position: relative; flex: 1 1 230px; min-width: 180px; display: flex; align-items: center; }
-.zbf-matrix-input { appearance: none; -moz-appearance: none; margin: 0; width: 100%; height: 29px; padding: 0 26px 0 9px; border-radius: 6px; border: 1px solid light-dark(rgba(15,23,42,0.18), rgba(148,163,184,0.32)); background: light-dark(#f8fafc, #0f172a); color: inherit; font: inherit; box-sizing: border-box; }
+.zbf-matrix-input { appearance: none; -moz-appearance: none; margin: 0; width: 100%; height: 29px; padding: 0 26px 0 9px; border-radius: 6px; border: 1px solid var(--material-border,light-dark(#0000001c,#ffffff24)); background: var(--material-sidepane,light-dark(#f5f6f8,#212225)); color: inherit; font: inherit; box-sizing: border-box; }
 .zbf-matrix-input:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37,99,235,0.16); }
 .zbf-matrix-clear { appearance: none; -moz-appearance: none; margin: 0; position: absolute; right: 4px; width: 20px; height: 20px; border: 0; border-radius: 4px; background: transparent; color: inherit; opacity: 0.6; cursor: pointer; display: none; align-items: center; justify-content: center; }
 .zbf-matrix-clear:hover { opacity: 1; background: rgba(128,128,128,0.16); }
@@ -60,6 +60,10 @@ export const MATRIX_CSS = `
 .zbf-evidence-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 600; background: light-dark(rgba(15,23,42,0.06), rgba(148,163,184,0.16)); color: light-dark(#334155, #cbd5e1); }
 .zbf-evidence-pill { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 4px; font-family: inherit; font-size: 10.8px; font-weight: 500; line-height: 1.35; cursor: pointer; }
 .zbf-backlink-btn { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 4px; border: 1px solid light-dark(rgba(99,102,241,0.34), rgba(129,140,248,0.38)); background: light-dark(rgba(99,102,241,0.09), rgba(129,140,248,0.16)); color: light-dark(#4338ca, #c7d2fe); font-family: inherit; font-size: 10.8px; font-weight: 500; line-height: 1.35; cursor: pointer; }
+:is(.zbf-matrix-dialog) :is(button,input,select,textarea,[tabindex]):focus-visible { outline: 2px solid var(--accent-blue,light-dark(#245eb7,#85baff)); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) {
+  :is(.zbf-matrix-dialog), :is(.zbf-matrix-dialog) * { transition-duration: 0s; animation-duration: 0s; }
+}
 `;
 
 export function matrixEl(doc: Document, tag: string): HTMLElement {

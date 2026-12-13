@@ -31,9 +31,9 @@ export const MARGIN_COMMENTS_CSS = `
 }
 .zbf-margin-card {
   position: absolute; left: 0; right: 0; pointer-events: auto; box-sizing: border-box;
-  border-radius: 10px; padding: 9px 11px;
+  border-radius: 7px; padding: 9px 11px;
   border: 1px solid light-dark(rgba(15,23,42,0.09), rgba(148,163,184,0.2));
-  background: light-dark(rgba(255,255,255,0.97), rgba(24,31,44,0.96));
+  background: var(--material-background,light-dark(#fff,#28292c));
   color: light-dark(#18202c, #e5ecf6);
   box-shadow: 0 1px 2px light-dark(rgba(15,23,42,0.04), rgba(0,0,0,0.24)), 0 6px 18px light-dark(rgba(15,23,42,0.07), rgba(0,0,0,0.34));
   font-family: system-ui, -apple-system, "Microsoft YaHei UI", sans-serif;
@@ -153,7 +153,7 @@ export const MARGIN_COMMENTS_CSS = `
 .zbf-mc-bl-item:hover { background: rgba(59,99,246,0.12); color: light-dark(#2563eb, #93c5fd); }
 .zbf-link-peek {
   position: fixed; z-index: 2147483640; width: 300px; max-width: 82vw; padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: 7px;
   border: 1px solid light-dark(rgba(15,23,42,0.14), rgba(148,163,184,0.28));
   background: light-dark(#ffffff, #18202e); color: light-dark(#18202c, #e5ecf6);
   box-shadow: 0 14px 36px rgba(0,0,0,0.24);

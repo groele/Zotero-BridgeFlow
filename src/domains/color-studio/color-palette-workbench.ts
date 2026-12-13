@@ -1,35 +1,33 @@
 import { tLocale } from '../../kernel/locale.ts';
 import { applyRefinementAlgorithm, type ColorRefineAlgorithm } from './color-palette-algorithms.ts';
 import {
-	getEffectiveOrdered,
-	mountResponsiveScientificChart,
+	getEffectiveOrdered, releaseCharts,
 	parseHexColor,
-	type ChartLabMode,
 	type EditablePaletteSwatch,
 } from './color-palette-charts.ts';
 export { applyGlobalTune, getEffectiveOrdered, parseHexColor, type EditablePaletteSwatch } from './color-palette-charts.ts';
 import {
 	createSwatchFromRgb,
 	formatColorCode,
-	isDarkSwatch,
+	relativeLuminance,
 	type ColorCodeFormat,
 	type PaletteColorSwatch,
 	type PaletteSortMode,
 } from './color-palette-extract.ts';
 import { createStudioIcon } from './color-palette-icons.ts';
 import { buildSelectedColorInspector, type InspectorModeTab } from './color-palette-inspector.ts';
-import {
-	autoFixCvdPalette,
-	evaluatePaletteDiagnostics,
-	harmonizePalette,
-	matchJournalPalette,
-} from './color-palette-recommend.ts';
-import { simulateColorVision, type VisionSimulationMode } from './color-palette-science.ts';
+import { evaluatePaletteDiagnostics, harmonizePalette } from './color-palette-recommend.ts';
+import { rgbToOklab, simulateColorVision, type VisionSimulationMode } from './color-palette-science.ts';
+import { buildOklabInterpolatedRamp, purgeLowContrastBgSwatches } from './color-palette-vectorscope.ts';
+import { buildPerceptualSpace, buildPublicationProofingPanel } from './color-palette-proof.ts';
 import { createHtmlEl } from './color-palette-view.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 
 export interface A1StageInput {
+	readonly original: readonly PaletteColorSwatch[];
+	readonly canUndo: boolean;
+	readonly canRedo: boolean;
 	readonly working: EditablePaletteSwatch[];
 	readonly lShift: number;
 	readonly sShift: number;
@@ -39,13 +37,17 @@ export interface A1StageInput {
 	readonly format: ColorCodeFormat;
 	readonly sortMode: PaletteSortMode;
 	readonly vision: VisionSimulationMode;
-	readonly chartMode: ChartLabMode;
+	readonly showOriginal: boolean;
+	readonly equalWidth: boolean;
+	readonly darkPlot: boolean;
 	readonly selectedSwatchIdx: number;
 	readonly onSelectSwatch: (idx: number) => void;
 	readonly onSwitchInspectorTab: (tab: InspectorModeTab) => void;
+	readonly onToggleEqualWidth: () => void;
+	readonly onToggleDarkPlot: () => void;
 	readonly onCopy: (text: string, feedback: string) => void;
-	readonly onMutateWorking: (recordUndo?: boolean) => void;
-	readonly onChangeChartMode: (mode: ChartLabMode) => void;
+	readonly onMutateWorking: (bake?: boolean, select?: number) => void;
+	readonly onCompare: () => void;
 	readonly onLoadRecommendation: (swatches: readonly PaletteColorSwatch[], label: string) => void;
 	readonly onSelectAlgorithm: (algo: ColorRefineAlgorithm) => void;
 	readonly onBakeAlgorithm: () => void;
@@ -64,6 +66,9 @@ function makeMetricItem(doc: Document, dotColor: string, label: string, value: s
 }
 
 export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageInput | null): void {
+	const focused = Array.from(stage.querySelectorAll('.zbf-a1-grad-range')).findIndex((n) => n === doc.activeElement);
+	const scroll = stage.querySelector('.zbf-a1-pillars')?.scrollLeft ?? 0;
+	releaseCharts(stage);
 	stage.textContent = '';
 	if (!input || !input.working.length) {
 		const empty = createHtmlEl(doc, 'div', 'zbf-a1-empty');
@@ -80,17 +85,18 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 
 	// 1. Unified Seamless Spectrum Card (Flush Swatches + Integrated Telemetry Footer)
 	const spectrumCard = createHtmlEl(doc, 'section', 'zbf-a1-spectrum-card');
+	const bake = () => ordered.forEach((x) => { input.working[x.index].swatch = x.effective; });
 	const pillarsWrap = createHtmlEl(doc, 'div', 'zbf-a1-pillars');
 
 	ordered.forEach((entry, pos) => {
 		const eff = entry.effective;
 		const sim = simulateColorVision(eff.r, eff.g, eff.b, input.vision);
-		const dark = isDarkSwatch(eff.luminance);
+		const dark = relativeLuminance(sim.r, sim.g, sim.b) < .18;
 		const pillar = createHtmlEl(doc, 'div', 'zbf-a1-pillar');
 		pillar.setAttribute('data-active', String(entry.index === input.selectedSwatchIdx));
 		pillar.setAttribute('data-locked', String(entry.locked));
 		pillar.setAttribute('data-dark', String(dark));
-		pillar.style.flex = String(Math.max(14, Math.round(eff.ratio * 100) || 20));
+		pillar.style.flex = input.equalWidth ? '1 1 0' : String(Math.max(1, Math.round(eff.ratio * 100)));
 		pillar.style.setProperty('background-color', sim.hex, 'important');
 		pillar.style.setProperty('color', dark ? '#ffffff' : '#1d1d1f', 'important');
 		pillar.addEventListener('click', () => input.onSelectSwatch(entry.index));
@@ -106,7 +112,7 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 		lockBtn.addEventListener('click', (ev) => {
 			ev.stopPropagation();
 			input.working[entry.index].locked = !input.working[entry.index].locked;
-			input.onMutateWorking(true);
+			input.onMutateWorking();
 		});
 
 		const rightTools = createHtmlEl(doc, 'div', 'zbf-a1-pillar-right');
@@ -122,18 +128,19 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 					const tmp = input.working[i - 1];
 					input.working[i - 1] = input.working[i];
 					input.working[i] = tmp;
-					input.onMutateWorking(true);
+					input.onMutateWorking(false, i - 1);
 				}
 			});
 			rightTools.appendChild(leftBtn);
 		}
 		const picker = doc.createElementNS(HTML_NS, 'input') as HTMLInputElement;
 		picker.type = 'color'; picker.className = 'zbf-a1-color-input'; picker.value = eff.hex;
-		picker.addEventListener('input', () => {
+		picker.tabIndex = -1; picker.addEventListener('click', (ev) => ev.stopPropagation());
+		picker.addEventListener('change', () => {
 			const rgb = parseHexColor(picker.value);
 			if (!rgb) return;
-			input.working[entry.index].swatch = createSwatchFromRgb(rgb.r, rgb.g, rgb.b, eff.ratio, eff.pixelCount);
-			input.onMutateWorking(false);
+			bake(); input.working[entry.index].swatch = createSwatchFromRgb(rgb.r, rgb.g, rgb.b, eff.ratio, eff.pixelCount);
+			input.onMutateWorking(true);
 		});
 		const editBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 		editBtn.type = 'button'; editBtn.className = 'zbf-a1-chip-btn';
@@ -150,7 +157,7 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 			delBtn.addEventListener('click', (ev) => {
 				ev.stopPropagation();
 				input.working.splice(entry.index, 1);
-				input.onMutateWorking(true);
+				input.onMutateWorking(false, input.selectedSwatchIdx - Number(entry.index < input.selectedSwatchIdx));
 			});
 			rightTools.appendChild(delBtn);
 		}
@@ -158,7 +165,7 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 		topRow.append(idxLabel, tools);
 
 		// Bottom code + monochrome copy icon button
-		const codeLabel = formatColorCode(eff, input.format);
+		const codeLabel = formatColorCode(eff, input.format); pillar.title = codeLabel;
 		const bottom = createHtmlEl(doc, 'div', 'zbf-a1-pillar-bottom');
 		const codeRow = createHtmlEl(doc, 'div', 'zbf-a1-pillar-code-row');
 		const copyBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
@@ -178,7 +185,7 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 		codeRow.append(createHtmlEl(doc, 'span', 'zbf-a1-pillar-code', codeLabel), copyBtn);
 
 		const sub = createHtmlEl(doc, 'div', 'zbf-a1-pillar-sub');
-		sub.append(createHtmlEl(doc, 'span', '', `${Math.round(eff.ratio * 100)}%`), createHtmlEl(doc, 'span', '', `L${Math.round(eff.luminance * 100)}`));
+		sub.append(createHtmlEl(doc, 'span', '', `${Math.round(eff.ratio * 100)}%`), createHtmlEl(doc, 'span', '', `L${Math.round(rgbToOklab(eff.r, eff.g, eff.b).L * 100)}`));
 		bottom.append(codeRow, sub);
 		pillar.append(topRow, picker, bottom);
 		pillarsWrap.appendChild(pillar);
@@ -192,8 +199,8 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 		addBtn.addEventListener('click', () => {
 			const extended = harmonizePalette(effectiveSwatches, Math.min(8, input.working.length + 1));
 			const next = extended[extended.length - 1] ?? createSwatchFromRgb(0, 158, 115, 0.12);
-			input.working.push({ swatch: next, locked: false });
-			input.onMutateWorking(true);
+			bake(); input.working.push({ swatch: next, locked: false });
+			input.onMutateWorking(true, input.working.length - 1);
 		});
 		pillarsWrap.appendChild(addBtn);
 	}
@@ -203,15 +210,52 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 	const health = createHtmlEl(doc, 'div', 'zbf-a1-health');
 	const metrics = createHtmlEl(doc, 'div', 'zbf-a1-metrics');
 	metrics.append(
-		makeMetricItem(doc, diag.cvdScore >= 75 ? '#0d7a52' : diag.cvdScore >= 50 ? '#d97706' : '#c81e1e', tLocale('色盲区分', 'CVD'), `${diag.cvdScore}/100`),
-		makeMetricItem(doc, diag.grayScore >= 65 ? '#0066cc' : '#d97706', tLocale('灰度阶差', 'Gray'), `${diag.grayScore}/100`),
-		makeMetricItem(doc, diag.minWhiteContrast >= 3 ? '#0d7a52' : '#d97706', tLocale('白底对比', 'Contrast'), `${diag.minWhiteContrast.toFixed(1)}:1`),
+		makeMetricItem(doc, diag.cvdScore >= 75 ? '#0d7a52' : diag.cvdScore >= 50 ? '#d97706' : '#c81e1e', tLocale('色觉区分', 'CVD', doc), `${diag.cvdScore}/100`),
+		makeMetricItem(doc, diag.grayScore >= 65 ? '#0066cc' : '#d97706', tLocale('灰度区分', 'Gray', doc), `${diag.grayScore}/100`),
+		makeMetricItem(doc, diag.minWhiteContrast >= 3 ? '#0d7a52' : '#d97706', tLocale('白底对比', 'White', doc), `${diag.minWhiteContrast.toFixed(1)}:1`),
 	);
+	const healthActs = createHtmlEl(doc, 'div', 'zbf-a1-top-controls');
+	for (const icon of ['undo', 'redo'] as const) {
+		const b = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
+		b.className = 'zbf-a1-icon-btn zbf-a1-' + icon;
+		b.title = icon === 'undo' ? tLocale('撤销', 'Undo', doc) : tLocale('重做', 'Redo', doc);
+		b.disabled = !(icon === 'undo' ? input.canUndo : input.canRedo);
+		b.appendChild(createStudioIcon(doc, icon, 16));
+		b.addEventListener('click', icon === 'undo' ? input.onUndo : input.onRedo);
+		healthActs.appendChild(b);
+	}
+	const widthBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
+	widthBtn.type = 'button'; widthBtn.className = 'zbf-a1-btn';
+	widthBtn.textContent = input.equalWidth ? tLocale('等宽', 'Equal W', doc) : tLocale('按占比', 'Ratio W', doc);
+	widthBtn.title = tLocale('切换色柱等宽或面积按占比度', 'Toggle equal vs ratio width', doc);
+	widthBtn.addEventListener('click', input.onToggleEqualWidth);
+
+	const revBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
+	revBtn.type = 'button'; revBtn.className = 'zbf-a1-btn';
+	revBtn.textContent = tLocale('反转', '⇄ Reverse', doc);
+	revBtn.addEventListener('click', () => { input.working.reverse(); input.onMutateWorking(false, input.working.length - 1 - input.selectedSwatchIdx); });
+	healthActs.append(widthBtn);
+	if (input.sortMode !== 'darkness') healthActs.appendChild(revBtn);
+
+	const cleaned = purgeLowContrastBgSwatches(input.working.map((x, i) => ({
+		swatch: ordered.find((entry) => entry.index === i)!.effective, locked: x.locked,
+	})));
+	if (cleaned.length < input.working.length) {
+		const purgeBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
+		purgeBtn.type = 'button'; purgeBtn.className = 'zbf-a1-btn zbf-a1-purge-btn';
+		purgeBtn.textContent = tLocale('剔除浅底杂色', 'Purge Light Bg', doc);
+		purgeBtn.addEventListener('click', () => {
+			input.working.splice(0, input.working.length, ...cleaned);
+			input.onMutateWorking(true, cleaned.findIndex((x) => x.swatch === activeEntry.effective));
+		});
+		healthActs.appendChild(purgeBtn);
+	}
+
 	const fixBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 	fixBtn.type = 'button'; fixBtn.className = 'zbf-a1-btn';
-	fixBtn.append(createStudioIcon(doc, 'spark', 12), createHtmlEl(doc, 'span', '', tLocale('一键色盲与对比优化', 'Auto-Optimize CVD & Contrast', doc)));
+	fixBtn.append(createStudioIcon(doc, 'spark', 12), createHtmlEl(doc, 'span', '', tLocale('优化配色', 'Auto-Optimize', doc)));
 	fixBtn.addEventListener('click', () => {
-		const smartFixed = applyRefinementAlgorithm(
+		bake(); const smartFixed = applyRefinementAlgorithm(
 			ordered.map((x) => ({ swatch: x.effective, locked: x.locked })),
 			'cvd-safe',
 		);
@@ -220,7 +264,8 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 		});
 		input.onMutateWorking(true);
 	});
-	health.append(metrics, fixBtn);
+	healthActs.appendChild(fixBtn);
+	health.append(metrics, healthActs);
 	spectrumCard.append(pillarsWrap, health);
 	stage.appendChild(spectrumCard);
 
@@ -243,103 +288,69 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 		lShift: input.lShift,
 		sShift: input.sShift,
 		hShift: input.hShift,
-		onUpdateSingle: (nextSwatch) => {
+		onUpdateSingle: (nextSwatch, preview) => {
+			if (preview) {
+				const colors = [...effectiveSwatches];
+				colors[ordered.indexOf(activeEntry)] = nextSwatch;
+				paintPreview(colors);
+				return;
+			}
+			bake();
 			input.working[activeEntry.index].swatch = nextSwatch;
-			input.onMutateWorking(false);
+			input.onMutateWorking(true);
 		},
 		onToggleLock: () => {
 			input.working[activeEntry.index].locked = !input.working[activeEntry.index].locked;
-			input.onMutateWorking(true);
+			input.onMutateWorking();
 		},
 		onCopy: input.onCopy,
 		onSelectAlgorithm: input.onSelectAlgorithm,
 		onBakeAlgorithm: input.onBakeAlgorithm,
-		onGlobalTune: input.onGlobalTune,
+		onLoadRecommendation: input.onLoadRecommendation,
+		onBuildRamp: (steps) => {
+			const ramp = buildOklabInterpolatedRamp(effectiveSwatches, steps);
+			if (ramp.length) input.onLoadRecommendation(ramp, tLocale(`${steps} 阶连续色阶`, `${steps}-Step Ramp`, doc));
+		},
+		onGlobalTune: (axis, value, preview) => {
+			if (!preview) return input.onGlobalTune(axis, value);
+			const next = getEffectiveOrdered(input.working, axis === 'l' ? value : input.lShift,
+				axis === 's' ? value : input.sShift, input.sortMode, axis === 'h' ? value : input.hShift, input.algorithm);
+			paintPreview(next.map((x) => x.effective));
+		},
 		onUndo: input.onUndo,
 		onRedo: input.onRedo,
 		onResetGlobal: input.onResetGlobal,
 	});
 
-	// Right Card: Publication Figure Proofing + Smart Transfers
-	const rightPanel = createHtmlEl(doc, 'section', 'zbf-a1-panel-card');
-	const labHead = createHtmlEl(doc, 'div', 'zbf-a1-panel-head');
-	labHead.appendChild(createHtmlEl(doc, 'span', 'zbf-a1-panel-title', tLocale('科研出版图表实时校样', 'Publication Figure Proofing', doc)));
-	const modeSeg = createHtmlEl(doc, 'div', 'zbf-a1-seg');
-	const modeSpecs: ReadonlyArray<{ id: ChartLabMode; label: string }> = [
-		{ id: 'all-four', label: tLocale('四图全览 (2×2)', 'All 4 Panels', doc) },
-		{ id: 'line-bar', label: tLocale('动力学 + 柱图', 'Curves + Bars', doc) },
-		{ id: 'scatter-heat', label: tLocale('聚类 + 热力场', 'Clusters + Heatmap', doc) },
-	];
-	for (const ms of modeSpecs) {
-		const mb = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
-		mb.type = 'button'; mb.className = 'zbf-a1-seg-btn';
-		mb.setAttribute('data-chart-mode', ms.id);
-		mb.setAttribute('aria-pressed', String(input.chartMode === ms.id));
-		mb.textContent = ms.label;
-		mb.addEventListener('click', () => input.onChangeChartMode(ms.id));
-		modeSeg.appendChild(mb);
-	}
-	labHead.appendChild(modeSeg);
-
-	const labBody = createHtmlEl(doc, 'div', 'zbf-a1-panel-body zbf-a1-lab-body');
-	const charts = createHtmlEl(doc, 'div', input.chartMode === 'all-four' ? 'zbf-a1-charts zbf-a1-charts-4' : 'zbf-a1-charts');
-	const isTallTwoPanel = input.chartMode !== 'all-four';
-	const mkChartSlot = (capText: string, metaText: string, type: 'line' | 'bar' | 'scatter' | 'heatmap') => {
-		const slot = createHtmlEl(doc, 'div', 'zbf-a1-chart-slot');
-		const cap = createHtmlEl(doc, 'div', 'zbf-a1-chart-cap');
-		cap.append(createHtmlEl(doc, 'span', '', capText), createHtmlEl(doc, 'span', 'zbf-a1-chart-meta', metaText));
-		const svgBox = createHtmlEl(doc, 'div', 'zbf-a1-svg-box');
-		mountResponsiveScientificChart(doc, svgBox, effectiveSwatches, input.vision, type, isTallTwoPanel);
-		slot.append(cap, svgBox);
-		return slot;
-	};
-	if (input.chartMode === 'all-four' || input.chartMode === 'line-bar') {
-		charts.append(
-			mkChartSlot(tLocale('(a) 多曲线衰减动力学（含置信带与采样点）', '(a) Multi-Curve Decay Kinetics', doc), 't = 0–20 ps', 'line'),
-			mkChartSlot(tLocale('(b) 多温区簇状误差棒对比图', '(b) Clustered Bars (±SD)', doc), '4 Groups', 'bar'),
-		);
-	}
-	if (input.chartMode === 'all-four' || input.chartMode === 'scatter-heat') {
-		charts.append(
-			mkChartSlot(tLocale('(c) PCA 聚类散点与 95% 置信椭圆', '(c) PCA Clusters (95% CI)', doc), 'PC1 × PC2', 'scatter'),
-			mkChartSlot(tLocale('(d) 二维连续标量场热力图与色标尺', '(d) 2D Field & Colorbar', doc), '26×11 + Scale', 'heatmap'),
-		);
-	}
-
-	// Integrated Curated Transfers Strip
-	const matched = matchJournalPalette(effectiveSwatches);
-	const cvdOptimized = applyRefinementAlgorithm(effectiveSwatches.map((swatch) => ({ swatch, locked: false })), 'cvd-safe');
-	const fixedCvd = evaluatePaletteDiagnostics(cvdOptimized).cvdScore >= evaluatePaletteDiagnostics(autoFixCvdPalette(effectiveSwatches)).cvdScore
-		? cvdOptimized
-		: autoFixCvdPalette(effectiveSwatches);
-	const fixedScore = evaluatePaletteDiagnostics(fixedCvd).cvdScore;
-	const harmonized = harmonizePalette(effectiveSwatches, 6);
-	const recs = [
-		{ name: tLocale(`匹配 ${matched.preset.name}`, `Match ${matched.preset.name}`, doc), tag: `${matched.similarity}%`, swatches: matched.preset.swatches },
-		{ name: tLocale('色盲与对比合规重构', 'CVD & Contrast Safe', doc), tag: `CVD ${fixedScore}`, swatches: fixedCvd },
-		{ name: tLocale('黄金角 6 色序列扩展', 'Golden-Angle 6-Color', doc), tag: tLocale('6 色', '6C', doc), swatches: harmonized },
-	];
-	const recSec = createHtmlEl(doc, 'div', 'zbf-a1-rec-sec');
-	recSec.appendChild(createHtmlEl(doc, 'div', 'zbf-a1-sec-head', tLocale('智能参考方案（点击载入画布）', 'Smart Scientific Presets', doc)));
-	const recGrid = createHtmlEl(doc, 'div', 'zbf-a1-rec-grid');
-	for (const rec of recs) {
-		const card = createHtmlEl(doc, 'div', 'zbf-a1-rec-card');
-		card.addEventListener('click', () => input.onLoadRecommendation(rec.swatches, rec.name));
-		const top = createHtmlEl(doc, 'div', 'zbf-a1-rec-top');
-		top.append(createHtmlEl(doc, 'span', '', rec.name), createHtmlEl(doc, 'span', 'zbf-a1-rec-tag', rec.tag));
-		const bar = createHtmlEl(doc, 'div', 'zbf-a1-rec-bar');
-		for (const sw of rec.swatches) {
-			const seg = createHtmlEl(doc, 'span', 'zbf-a1-rec-seg');
-			seg.style.setProperty('background-color', simulateColorVision(sw.r, sw.g, sw.b, input.vision).hex, 'important');
-			bar.appendChild(seg);
-		}
-		card.append(top, bar);
-		recGrid.appendChild(card);
-	}
-	recSec.appendChild(recGrid);
-	labBody.append(charts, recSec);
-	rightPanel.append(labHead, labBody);
+	const rightPanel = buildPublicationProofingPanel(doc, effectiveSwatches, {
+		original: input.original, active: ordered.indexOf(activeEntry),
+		onSelect: (pos) => input.onSelectSwatch(ordered[pos].index),
+		vision: input.vision,
+		showOriginal: input.showOriginal,
+		darkPlot: input.darkPlot,
+		onToggleDarkPlot: input.onToggleDarkPlot,
+		onCompare: input.onCompare,
+	});
 
 	grid.append(leftPanel, rightPanel);
 	stage.appendChild(grid);
+	pillarsWrap.scrollLeft = scroll;
+	if (focused >= 0) stage.querySelectorAll<HTMLInputElement>('.zbf-a1-grad-range')[focused]?.focus({ preventScroll: true });
+	function paintPreview(colors: PaletteColorSwatch[]) {
+		if (!input!.showOriginal) rightPanel.querySelector('.zbf-a1-scope-box')?.replaceWith(
+			buildPerceptualSpace(doc, colors, { ...input!, active: ordered.indexOf(activeEntry),
+				onSelect: (pos) => input!.onSelectSwatch(ordered[pos].index) }));
+		const keys = rightPanel.querySelectorAll<HTMLElement>('.zbf-a1-key');
+		const slots = rightPanel.querySelectorAll<HTMLElement>('[data-original="false"]');
+		const pillars = pillarsWrap.querySelectorAll<HTMLElement>('.zbf-a1-pillar');
+		colors.forEach((sw, i) => {
+			const sim = simulateColorVision(sw.r, sw.g, sw.b, input!.vision);
+			if (!input!.showOriginal) keys[i]?.style.setProperty('--sample', sim.hex);
+			if (i === ordered.indexOf(activeEntry)) leftPanel.querySelector<HTMLElement>('.zbf-a1-insp-swatch')?.style.setProperty('background-color', sim.hex, 'important');
+			slots.forEach((slot) => slot.style.setProperty('--zbf-series-' + i, sim.hex));
+			pillars[i].style.setProperty('background-color', sim.hex, 'important');
+			pillars[i].style.setProperty('color', relativeLuminance(sim.r, sim.g, sim.b) < .18 ? '#fff' : '#16191c', 'important');
+			pillars[i].querySelector('.zbf-a1-pillar-code')!.textContent = formatColorCode(sw, input!.format);
+		});
+	}
 }

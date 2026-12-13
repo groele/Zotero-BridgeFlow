@@ -88,7 +88,7 @@ export function simulateColorVision(
 }
 
 export function assessPaletteAccessibility(swatches: readonly PaletteColorSwatch[]): PaletteAccessibilityReport {
-	const top = swatches.slice(0, 6);
+	const top = swatches.slice(0, 8);
 	if (top.length < 2) return { level: 'good', minDeutanDist: 1, minGrayDist: 1 };
 	let minDeutanDist = 1;
 	let minGrayDist = 1;

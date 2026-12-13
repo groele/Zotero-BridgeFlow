@@ -117,7 +117,7 @@ export class ColorStudioDomainModule implements DomainModule {
 					...(this.kernel.prefs.get('visualNotes.colorPalette.enable') ? [{
 						id: 'cmd:open-palette-library',
 						title: tLocale('> 打开科研配色工作台与收藏库', '> Open Research Palette Studio & Library', doc),
-						subtitle: tLocale('交互式精调色柱、四图科研校样、顶刊标准色板与多语言代码导出', 'Interactive swatch editor, 4-chart lab, journal presets, and code export', doc),
+						subtitle: tLocale('交互式精调色柱、光谱与聚类散点校样、顶刊标准色板与多语言代码导出', 'Interactive swatch editor, spectra and scatter previews, journal presets, and code export', doc),
 						badge: tLocale('色库', 'Studio', doc),
 						keywords: 'palette library studio saved colors 配色库 工作台 收藏 顶刊',
 						action: () => { this.openPaletteLibrary(win); },

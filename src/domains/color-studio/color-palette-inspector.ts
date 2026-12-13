@@ -10,6 +10,7 @@ import {
 } from './color-palette-extract.ts';
 import { createStudioIcon } from './color-palette-icons.ts';
 import { oklabDistance, rgbToOklab, simulateColorVision, type VisionSimulationMode } from './color-palette-science.ts';
+import { buildRecommendations } from './color-palette-proof.ts';
 import { createHtmlEl } from './color-palette-view.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
@@ -31,12 +32,14 @@ export interface StudioInspectorInput {
 	readonly lShift: number;
 	readonly sShift: number;
 	readonly hShift: number;
-	readonly onUpdateSingle: (next: PaletteColorSwatch) => void;
+	readonly onUpdateSingle: (next: PaletteColorSwatch, preview?: boolean) => void;
 	readonly onToggleLock: () => void;
 	readonly onCopy: (text: string, feedback: string) => void;
 	readonly onSelectAlgorithm: (algo: ColorRefineAlgorithm) => void;
 	readonly onBakeAlgorithm: () => void;
-	readonly onGlobalTune: (axis: 'l' | 's' | 'h', value: number) => void;
+	readonly onLoadRecommendation: (colors: readonly PaletteColorSwatch[], name: string) => void;
+	readonly onBuildRamp: (steps: number) => void;
+	readonly onGlobalTune: (axis: 'l' | 's' | 'h', value: number, preview?: boolean) => void;
 	readonly onUndo: () => void;
 	readonly onRedo: () => void;
 	readonly onResetGlobal: () => void;
@@ -48,7 +51,7 @@ function contrastRatio(lumA: number, lumB: number): number {
 
 function buildFromLch(L: number, C: number, hueDeg: number, base: PaletteColorSwatch): PaletteColorSwatch {
 	const rad = (hueDeg * Math.PI) / 180;
-	const rgb = oklabToRgb(Math.max(0.18, Math.min(0.92, L)), Math.cos(rad) * C, Math.sin(rad) * C);
+	const rgb = oklabToRgb(Math.max(0, Math.min(1, L)), Math.cos(rad) * C, Math.sin(rad) * C);
 	return createSwatchFromRgb(rgb.r, rgb.g, rgb.b, base.ratio, base.pixelCount);
 }
 
@@ -74,21 +77,25 @@ function makeGradSlider(
 	val: number,
 	unit: string,
 	gradient: string | null,
-	onInput: (v: number) => void,
+	onInput: (v: number, preview: boolean) => void,
 ): HTMLElement {
 	const line = createHtmlEl(doc, 'div', 'zbf-a1-grad-line');
 	const top = createHtmlEl(doc, 'div', 'zbf-a1-slider-top');
-	const valEl = createHtmlEl(doc, 'span', 'zbf-a1-insp-val', `${Math.round(val)}${unit}`);
+	const digits = max < 1 ? 3 : 0;
+	const display = (value: number) => value.toFixed(digits) + unit;
+	const valEl = createHtmlEl(doc, 'span', 'zbf-a1-insp-val', display(val));
 	top.append(createHtmlEl(doc, 'span', '', label), valEl);
 	const trackWrap = createHtmlEl(doc, 'div', gradient ? 'zbf-a1-grad-track' : 'zbf-a1-grad-track zbf-a1-neutral-track');
 	if (gradient) trackWrap.style.setProperty('background', gradient, 'important');
 	const slider = doc.createElementNS(HTML_NS, 'input') as HTMLInputElement;
 	slider.type = 'range'; slider.className = 'zbf-a1-grad-range';
-	slider.min = String(min); slider.max = String(max); slider.value = String(Math.round(val));
+	slider.min = String(min); slider.max = String(max); slider.step = digits ? '0.001' : '1'; slider.value = val.toFixed(digits);
+	slider.setAttribute('aria-label', label);
+	slider.addEventListener('change', () => onInput(Number(slider.value), false));
 	slider.addEventListener('input', () => {
 		const num = Number(slider.value);
-		valEl.textContent = `${Math.round(num)}${unit}`;
-		onInput(num);
+		valEl.textContent = display(num);
+		onInput(num, true);
 	});
 	trackWrap.appendChild(slider);
 	line.append(top, trackWrap);
@@ -109,7 +116,7 @@ export function buildSelectedColorInspector(doc: Document, input: StudioInspecto
 	};
 	tabSeg.append(
 		mkTab('single', tLocale(`单色精修 #${input.index + 1}`, `Swatch #${input.index + 1}`, doc)),
-		mkTab('global', tLocale('全局算法与调色', 'Global & Algorithm', doc)),
+		mkTab('global', tLocale('全局调色', 'Global & Algorithm', doc)),
 	);
 	head.appendChild(tabSeg);
 
@@ -154,49 +161,49 @@ export function buildSelectedColorInspector(doc: Document, input: StudioInspecto
 			if (parsed) input.onUpdateSingle(createSwatchFromRgb(parsed.r, parsed.g, parsed.b, swatch.ratio, swatch.pixelCount));
 			else hexInput.value = swatch.hex;
 		});
-		hexRow.append(hexInput, createHtmlEl(doc, 'span', 'zbf-a1-insp-meta', `OKLab(${Math.round(lab.L * 100)}, ${lab.a.toFixed(2)}, ${lab.b.toFixed(2)})`));
+		hexRow.append(hexInput, createHtmlEl(doc, 'span', 'zbf-a1-insp-meta', `OKLab(${lab.L.toFixed(2)}, ${lab.a.toFixed(2)}, ${lab.b.toFixed(2)})`));
 		fields.append(hexRow, createHtmlEl(doc, 'div', 'zbf-a1-insp-meta', `${swatch.rgb} · ${swatch.hsl}`));
 		topRow.append(chip, fields);
 
 		const crRow = createHtmlEl(doc, 'div', 'zbf-a1-insp-cr-row');
 		const crBadges = createHtmlEl(doc, 'div', 'zbf-a1-cr-badges');
 		crBadges.append(
-			createHtmlEl(doc, 'span', `zbf-a1-cr-pill ${crWhite >= 3 ? 'is-good' : 'is-warn'}`, `${tLocale('白底', 'W')} ${crWhite.toFixed(1)}:1`),
-			createHtmlEl(doc, 'span', 'zbf-a1-cr-pill', `${tLocale('黑底', 'B')} ${crBlack.toFixed(1)}:1`),
+			createHtmlEl(doc, 'span', `zbf-a1-cr-pill ${crWhite >= 3 ? 'is-good' : 'is-warn'}`, `${tLocale('白底', 'White', doc)} ${crWhite.toFixed(1)}:1`),
+			createHtmlEl(doc, 'span', 'zbf-a1-cr-pill', `${tLocale('黑底', 'Black', doc)} ${crBlack.toFixed(1)}:1`),
 		);
 		const fixCrBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 		fixCrBtn.type = 'button'; fixCrBtn.className = 'zbf-a1-link-act';
-		fixCrBtn.textContent = tLocale('白底合规 ≥3.5', 'Enforce ≥3.5:1', doc);
+		fixCrBtn.textContent = tLocale('白底增强 ≥3.5', 'Enforce ≥3.5:1', doc);
 		fixCrBtn.addEventListener('click', () => input.onUpdateSingle(ensureWhiteContrast(swatch, 3.5)));
 		crRow.append(crBadges, fixCrBtn);
 
 		// 3 Gradient Sliders
 		let curL = lab.L, curC = chroma, curH = hueDeg;
-		const darkEnd = buildFromLch(0.20, curC, curH, swatch).hex;
-		const midL = buildFromLch(0.58, curC, curH, swatch).hex;
-		const lightEnd = buildFromLch(0.90, curC * 0.65, curH, swatch).hex;
-		const grayEnd = buildFromLch(curL, 0.0, curH, swatch).hex;
-		const vividEnd = buildFromLch(curL, 0.24, curH, swatch).hex;
+		const gradient = (at: (t: number) => string) =>
+			`linear-gradient(90deg, ${Array.from({ length: 25 }, (_, i) => at(i / 24)).join(', ')})`;
+		const lTrack = gradient((t) => buildFromLch(t, curC, curH, swatch).hex);
+		const cTrack = gradient((t) => buildFromLch(curL, t * .33, curH, swatch).hex);
+		const hTrack = gradient((t) => buildFromLch(.71, .14, t * 360, swatch).hex);
 		const sliders = createHtmlEl(doc, 'div', 'zbf-a1-sliders');
 		sliders.append(
-			makeGradSlider(doc, tLocale('感知明度 L', 'Lightness L', doc), 18, 92, curL * 100, '%', `linear-gradient(90deg, ${darkEnd}, ${midL}, ${lightEnd})`, (v) => {
-				curL = v / 100; input.onUpdateSingle(buildFromLch(curL, curC, curH, swatch));
+			makeGradSlider(doc, tLocale('感知明度 L', 'Lightness L', doc), 0, 100, curL * 100, '%', lTrack, (v, preview) => {
+				curL = v / 100; input.onUpdateSingle(buildFromLch(curL, curC, curH, swatch), preview);
 			}),
-			makeGradSlider(doc, tLocale('感知色度 C', 'Chroma C', doc), 0, 100, Math.min(100, (curC / 0.28) * 100), '%', `linear-gradient(90deg, ${grayEnd}, ${vividEnd})`, (v) => {
-				curC = (v / 100) * 0.28; input.onUpdateSingle(buildFromLch(curL, curC, curH, swatch));
+			makeGradSlider(doc, tLocale('感知色度 C', 'Chroma C', doc), 0, .33, curC, '', cTrack, (v, preview) => {
+				curC = v; input.onUpdateSingle(buildFromLch(curL, curC, curH, swatch), preview);
 			}),
-			makeGradSlider(doc, tLocale('感知色相 H', 'Hue H', doc), 0, 360, curH, '°', 'linear-gradient(90deg, #dc4c4c, #d99b26, #3ca65c, #289eb8, #4f64d8, #c44ca8, #dc4c4c)', (v) => {
-				curH = v; input.onUpdateSingle(buildFromLch(curL, curC, curH, swatch));
+			makeGradSlider(doc, tLocale('感知色相 H', 'Hue H', doc), 0, 360, curH, '°', hTrack, (v, preview) => {
+				curH = v; input.onUpdateSingle(buildFromLch(curL, curC, curH, swatch), preview);
 			}),
 		);
 
 		// 5 Equal Horizon Variants
 		const varSec = createHtmlEl(doc, 'div', 'zbf-a1-sliders');
-		varSec.appendChild(createHtmlEl(doc, 'div', 'zbf-a1-sec-head', tLocale('单色科学派生（点击替换）', 'Scientific Variants', doc)));
+		varSec.appendChild(createHtmlEl(doc, 'div', 'zbf-a1-sec-head', tLocale('单色变体', 'Scientific Variants', doc)));
 		const variants: ReadonlyArray<{ label: string; next: PaletteColorSwatch }> = [
 			{ label: tLocale('深阶', 'Dark', doc), next: buildFromLch(curL - 0.12, curC, curH, swatch) },
 			{ label: tLocale('浅阶', 'Light', doc), next: buildFromLch(curL + 0.12, curC, curH, swatch) },
-			{ label: tLocale('合规', 'AA+', doc), next: ensureWhiteContrast(swatch, 3.8) },
+			{ label: tLocale('增强', 'Boost', doc), next: ensureWhiteContrast(swatch, 3.8) },
 			{ label: tLocale('柔化', 'Mute', doc), next: buildFromLch(curL, curC * 0.72, curH, swatch) },
 			{ label: tLocale('互补', 'Comp', doc), next: buildFromLch(curL, curC, (curH + 180) % 360, swatch) },
 		];
@@ -214,11 +221,12 @@ export function buildSelectedColorInspector(doc: Document, input: StudioInspecto
 
 		// Perceptual Pairwise OKLab ΔE Matrix against sibling swatches
 		const deSec = createHtmlEl(doc, 'div', 'zbf-a1-sliders');
-		deSec.appendChild(createHtmlEl(doc, 'div', 'zbf-a1-sec-head', tLocale('与其他色柱感知色差 (OKLab ΔE ≥ 0.08 为佳)', 'Pairwise Perceptual ΔE (≥ 0.08 ideal)', doc)));
+		deSec.appendChild(createHtmlEl(doc, 'div', 'zbf-a1-sec-head', tLocale('当前视图色差  ·  OKLab ΔE', 'Current view  ·  OKLab ΔE', doc)));
 		const deGrid = createHtmlEl(doc, 'div', 'zbf-a1-de-grid');
 		input.allSwatches.forEach((other, pos) => {
 			if (pos === input.index) return;
-			const dist = oklabDistance(swatch, other);
+			const dist = oklabDistance(simulateColorVision(swatch.r, swatch.g, swatch.b, vision),
+				simulateColorVision(other.r, other.g, other.b, vision));
 			const pill = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 			pill.type = 'button';
 			pill.className = `zbf-a1-de-pill ${dist < 0.08 ? 'is-warn' : ''}`;
@@ -228,33 +236,27 @@ export function buildSelectedColorInspector(doc: Document, input: StudioInspecto
 			pill.append(
 				dot,
 				createHtmlEl(doc, 'span', 'zbf-a1-de-idx', `#${String(pos + 1).padStart(2, '0')}`),
-				createHtmlEl(doc, 'span', 'zbf-a1-de-val', dist.toFixed(2)),
+				createHtmlEl(doc, 'span', 'zbf-a1-de-val', dist.toFixed(3)),
 			);
 			pill.addEventListener('click', () => input.onSelectSibling(pos));
 			deGrid.appendChild(pill);
 		});
 		deSec.appendChild(deGrid);
+
 		body.append(topRow, crRow, sliders, varSec, deSec);
 	} else {
 		// Global Algorithm & Tuning Tab
 		const headTools = createHtmlEl(doc, 'div', 'zbf-a1-tuner-acts');
-		const mkIconAct = (icon: 'undo' | 'redo', title: string, fn: () => void) => {
-			const b = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
-			b.type = 'button'; b.className = 'zbf-a1-icon-btn'; b.title = title;
-			b.appendChild(createStudioIcon(doc, icon, 13));
-			b.addEventListener('click', fn);
-			return b;
-		};
 		const resetBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 		resetBtn.type = 'button'; resetBtn.className = 'zbf-a1-link-act';
 		resetBtn.textContent = tLocale('重置', 'Reset', doc);
 		resetBtn.addEventListener('click', input.onResetGlobal);
-		headTools.append(mkIconAct('undo', tLocale('撤销', 'Undo', doc), input.onUndo), mkIconAct('redo', tLocale('重做', 'Redo', doc), input.onRedo), resetBtn);
+		headTools.append(resetBtn);
 		head.appendChild(headTools);
 
 		const algoHead = createHtmlEl(doc, 'div', 'zbf-a1-sec-head');
 		algoHead.appendChild(createHtmlEl(doc, 'span', '', tLocale('科研色彩优化算法（锁定色不受影响）', 'Color Optimization Algorithm', doc)));
-		if (input.algorithm !== 'raw') {
+		if (input.algorithm !== 'raw' || input.lShift || input.sShift || input.hShift) {
 			const bakeBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 			bakeBtn.type = 'button'; bakeBtn.className = 'zbf-a1-link-act';
 			bakeBtn.textContent = tLocale('固化到色卡', 'Apply', doc);
@@ -275,13 +277,27 @@ export function buildSelectedColorInspector(doc: Document, input: StudioInspecto
 
 		const sliders = createHtmlEl(doc, 'div', 'zbf-a1-sliders');
 		sliders.append(
-			makeGradSlider(doc, tLocale('整体明度偏移', 'Global Lightness', doc), -25, 25, input.lShift, '%', null, (v) => input.onGlobalTune('l', v)),
-			makeGradSlider(doc, tLocale('整体色度增强', 'Global Chroma', doc), -35, 45, input.sShift, '%', null, (v) => input.onGlobalTune('s', v)),
-			makeGradSlider(doc, tLocale('整体色相旋转', 'Global Hue', doc), -180, 180, input.hShift, '°', 'linear-gradient(90deg, #4f64d8, #c44ca8, #dc4c4c, #d99b26, #3ca65c, #289eb8, #4f64d8)', (v) => input.onGlobalTune('h', v)),
+			makeGradSlider(doc, tLocale('整体明度偏移', 'Global Lightness', doc), -25, 25, input.lShift, '%', null, (v, preview) => input.onGlobalTune('l', v, preview)),
+			makeGradSlider(doc, tLocale('整体色度增强', 'Global Chroma', doc), -35, 45, input.sShift, '%', null, (v, preview) => input.onGlobalTune('s', v, preview)),
+			makeGradSlider(doc, tLocale('整体色相旋转', 'Global Hue', doc), -180, 180, input.hShift, '°', 'linear-gradient(90deg, #4f64d8, #c44ca8, #dc4c4c, #d99b26, #3ca65c, #289eb8, #4f64d8)', (v, preview) => input.onGlobalTune('h', v, preview)),
 		);
-		body.append(algoHead, algoGrid, algoDesc, sliders);
+
+		const rampSec = createHtmlEl(doc, 'div', 'zbf-a1-sliders');
+		rampSec.appendChild(createHtmlEl(doc, 'div', 'zbf-a1-sec-head', tLocale('首尾双色 OKLab 连续渐变生成', 'End-to-End OKLab Gradient Ramp', doc)));
+		const rampRow = createHtmlEl(doc, 'div', 'zbf-a1-ramp-row');
+		for (const n of [4, 6, 8]) {
+			const rb = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
+			rb.type = 'button'; rb.className = 'zbf-a1-btn';
+			rb.style.flex = '1';
+			rb.textContent = tLocale(`生成 ${n} 阶色阶`, `${n}-Step Ramp`, doc);
+			rb.addEventListener('click', () => input.onBuildRamp(n));
+			rampRow.appendChild(rb);
+		}
+		rampSec.appendChild(rampRow);
+		body.append(algoHead, algoGrid, algoDesc, sliders, rampSec);
 	}
 
+	body.appendChild(buildRecommendations(doc, input.allSwatches, input));
 	card.append(head, body);
 	return card;
 }

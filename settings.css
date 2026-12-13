@@ -1,11 +1,11 @@
 /* Zotero BridgeFlow - Clean v0.2 Underline Tabbed Preferences UI with 40px Golden Baseline */
 #zotero-prefpane-zotero-bridgeflow.zbf-settings {
   --zbf-p-text: var(--fill-primary, light-dark(#1f2328, #eeeeee));
-  --zbf-p-muted: light-dark(#57606a, #b5bcc4);
-  --zbf-p-accent: light-dark(#245ac7, #7aa7ff);
-  --zbf-p-banner-bg: light-dark(#eff6ff, color-mix(in srgb, #2563eb 15%, transparent));
-  --zbf-p-banner-border: light-dark(#bfdbfe, color-mix(in srgb, #60a5fa 32%, transparent));
-  --zbf-p-border: color-mix(in srgb, currentColor 17%, transparent);
+  --zbf-p-muted: var(--fill-secondary,light-dark(#58616c,#bcc1cb));
+  --zbf-p-accent: var(--accent-blue,light-dark(#245eb7,#85baff));
+  --zbf-p-banner-bg: color-mix(in srgb,var(--zbf-p-accent) 7%,transparent);
+  --zbf-p-banner-border: color-mix(in srgb,var(--zbf-p-accent) 20%,transparent);
+  --zbf-p-border: color-mix(in srgb, currentColor 13%, transparent);
   --zbf-p-divider: color-mix(in srgb, currentColor 11%, transparent);
   --zbf-p-card-bg: color-mix(in srgb, currentColor 2.2%, transparent);
   box-sizing: border-box;
@@ -85,7 +85,7 @@
 
 /* Compact Info Banner (Overview Only) */
 #zotero-prefpane-zotero-bridgeflow .zbf-banner {
-  padding: 11px 14px; border-radius: 9px;
+  padding: 12px 16px; border-radius: 9px;
   border: 1px solid var(--zbf-p-banner-border);
   background: var(--zbf-p-banner-bg);
 }
@@ -113,7 +113,7 @@
   background: var(--zbf-p-card-bg);
   transition: border-color 0.14s ease;
 }
-#zotero-prefpane-zotero-bridgeflow .zbf-card:hover {
+#zotero-prefpane-zotero-bridgeflow .zbf-card:focus-within {
   border-color: color-mix(in srgb, var(--zbf-p-accent) 26%, var(--zbf-p-border));
 }
 #zotero-prefpane-zotero-bridgeflow .zbf-card-title {
@@ -342,3 +342,5 @@
   line-height: 1.5;
   color: var(--zbf-p-muted);
 }
+
+#zotero-prefpane-zotero-bridgeflow :is(button,input,select,textarea):focus-visible { outline: 2px solid var(--zbf-p-accent); outline-offset: 1px; }

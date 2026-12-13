@@ -3,7 +3,7 @@ import type { UnifiedClipboardService } from '../../services/clipboard-service.t
 import type { ColorPaletteStore, SavedColorPalette } from '../../services/color-palette-store.ts';
 import { getSharedColorPaletteStore } from '../../services/color-palette-store.ts';
 import type { ColorRefineAlgorithm } from './color-palette-algorithms.ts';
-import type { ChartLabMode } from './color-palette-charts.ts';
+import { releaseCharts } from './color-palette-charts.ts';
 import type { ColorCodeFormat, PaletteSortMode } from './color-palette-extract.ts';
 import { createStudioIcon } from './color-palette-icons.ts';
 import { copyPaletteCardAsImage } from './color-palette-image.ts';
@@ -12,19 +12,16 @@ import { ensurePaletteLibraryStyles } from './color-palette-library-styles.ts';
 import { ensureColorPaletteStyles } from './color-palette-panel.ts';
 import { JOURNAL_PALETTE_PRESETS } from './color-palette-recommend.ts';
 import {
-	buildSaveAsMenu, condensePaperTitle, formatCondensedCardTitle,
+	buildNewPaletteButton, buildSaveAsMenu, condensePaperTitle, formatCondensedCardTitle,
 	openPaletteSourceInZotero, renderPaletteRailList,
 	type PaletteListEntry, type PaletteSourceTarget, type PaletteTabHost,
 } from './color-palette-rail.ts';
 import type { VisionSimulationMode } from './color-palette-science.ts';
 import { createHtmlEl } from './color-palette-view.ts';
 import { getEffectiveOrdered, renderA1Stage, type EditablePaletteSwatch } from './color-palette-workbench.ts';
-
 export { condensePaperTitle, formatCondensedCardTitle, openPaletteSourceInZotero, type PaletteSourceTarget };
-
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 export const PALETTE_LIBRARY_PAGE_ID = 'zbf-palette-lib-page';
-
 export interface OpenPaletteLibraryOptions {
 	readonly win: Window;
 	readonly store?: ColorPaletteStore;
@@ -32,9 +29,7 @@ export interface OpenPaletteLibraryOptions {
 	readonly onOpenSource?: (target: PaletteSourceTarget) => void;
 	readonly onFallbackOpenItem?: (itemID: number) => void;
 }
-
 const activeTabs = new WeakMap<Window, { tabId: string; close: () => void }>();
-
 export function closePaletteLibraryModal(win: Window | null | undefined): void {
 	if (!win) return;
 	const entry = activeTabs.get(win);
@@ -42,38 +37,37 @@ export function closePaletteLibraryModal(win: Window | null | undefined): void {
 	activeTabs.delete(win);
 	try { entry.close(); } catch { /* ignore */ }
 }
-
 export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 	const { win } = opts;
 	const doc = win?.document;
 	if (!doc) return;
-
 	const tabs = (win as Window & { Zotero_Tabs?: PaletteTabHost }).Zotero_Tabs;
 	const existing = activeTabs.get(win);
 	if (existing && existing.tabId && tabs?.select) {
 		try { tabs.select(existing.tabId); return; } catch { /* reopen */ }
 	}
 	closePaletteLibraryModal(win);
-
 	const store = opts.store ?? getSharedColorPaletteStore();
 	ensureColorPaletteStyles(doc);
 	ensurePaletteLibraryStyles(doc);
-
 	let viewTab: 'saved' | 'journals' = 'saved';
 	let inspectorTab: InspectorModeTab = 'single';
 	let selectedID = '', loadedID = '', query = '';
-	let working: EditablePaletteSwatch[] = [], undoStack: EditablePaletteSwatch[][] = [], redoStack: EditablePaletteSwatch[][] = [];
+	let working: EditablePaletteSwatch[] = [];
 	let format: ColorCodeFormat = 'hex', sortMode: PaletteSortMode = 'ratio', vision: VisionSimulationMode = 'normal';
-	let chartMode: ChartLabMode = 'all-four', algorithm: ColorRefineAlgorithm = 'raw';
+	let showOriginal = false, algorithm: ColorRefineAlgorithm = 'raw';
 	let lShift = 0, sShift = 0, hShift = 0, selectedSwatchIdx = 0;
-
+	let equalWidth = true, darkPlot = false;
 	const cloneWorking = (src: readonly EditablePaletteSwatch[]) => src.map((x) => ({ swatch: x.swatch, locked: x.locked }));
+	const snapshot = () => ({ working: cloneWorking(working), algorithm, lShift, sShift, hShift, selectedSwatchIdx });
+	type Snapshot = ReturnType<typeof snapshot>;
+	let undoStack: Snapshot[] = [], redoStack: Snapshot[] = [];
+	const restore = (state: Snapshot) => { showOriginal = false; ({ working, algorithm, lShift, sShift, hShift, selectedSwatchIdx } = state); };
 	const pushUndo = () => {
-		undoStack.push(cloneWorking(working));
+		showOriginal = false; undoStack.push(snapshot());
 		if (undoStack.length > 20) undoStack.shift();
 		redoStack = [];
 	};
-
 	const copyText = (text: string): boolean => {
 		const clean = String(text || '').trim();
 		if (!clean) return false;
@@ -84,18 +78,15 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 		if (typeof navClip?.writeText === 'function') { void navClip.writeText(clean).catch(() => {}); return true; }
 		return false;
 	};
-
 	const renderInto = (hostEl: HTMLElement): (() => void) => {
 		const page = createHtmlEl(doc, 'div', 'zbf-a1-page');
 		page.id = PALETTE_LIBRARY_PAGE_ID;
 		let currentEntry: PaletteListEntry | null = null;
-
 		const statusEl = createHtmlEl(doc, 'span', 'zbf-a1-status', '');
 		const setStatus = (msg: string) => {
 			statusEl.textContent = msg;
 			setTimeout(() => { if (statusEl.isConnected && statusEl.textContent === msg) statusEl.textContent = ''; }, 2200);
 		};
-
 		const buildSeg = <T extends string>(specs: ReadonlyArray<{ value: T; label: string }>, getVal: () => T, setVal: (v: T) => void, full = false) => {
 			const seg = createHtmlEl(doc, 'div', full ? 'zbf-a1-seg zbf-a1-seg-full' : 'zbf-a1-seg');
 			for (const s of specs) {
@@ -112,15 +103,17 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 			}
 			return seg;
 		};
-
 		// 1. Dedicated Left Library Rail
 		const rail = createHtmlEl(doc, 'aside', 'zbf-a1-rail');
 		const railHead = createHtmlEl(doc, 'div', 'zbf-a1-rail-head');
 		const railTitleWrap = createHtmlEl(doc, 'div', 'zbf-a1-rail-title-wrap');
 		const badgeEl = createHtmlEl(doc, 'span', 'zbf-a1-rail-badge', '0');
 		railTitleWrap.append(createHtmlEl(doc, 'h2', 'zbf-a1-rail-title', tLocale('科研配色库', 'Palette Studio', doc)), badgeEl);
-		railHead.appendChild(railTitleWrap);
-
+		const newPalBtn = buildNewPaletteButton(doc, win, store, (id, name) => {
+			viewTab = 'saved'; search.value = query = ''; selectedID = id; loadedID = ''; render();
+			setStatus(tLocale(`已创建：${name}`, `Created: ${name}`, doc));
+		}, setStatus);
+		railHead.append(railTitleWrap, newPalBtn);
 		const railTop = createHtmlEl(doc, 'div', 'zbf-a1-rail-top');
 		const search = doc.createElementNS(HTML_NS, 'input') as HTMLInputElement;
 		search.type = 'search'; search.className = 'zbf-a1-search';
@@ -133,11 +126,9 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 			true,
 		);
 		railTop.append(search, tabSeg);
-
 		const railScroll = createHtmlEl(doc, 'div', 'zbf-a1-rail-scroll');
 		const palListEl = createHtmlEl(doc, 'div', 'zbf-a1-pal-list');
 		railScroll.appendChild(palListEl);
-
 		const railFoot = createHtmlEl(doc, 'div', 'zbf-a1-rail-foot');
 		const mkGhostBtn = (label: string, onClick: () => void) => {
 			const b = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
@@ -157,13 +148,11 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 		);
 		railFoot.appendChild(footLeft);
 		rail.append(railHead, railTop, railScroll, railFoot);
-
 		// 2. Main Workspace (Top Command Bar + Studio Canvas)
 		const mainWrap = createHtmlEl(doc, 'div', 'zbf-a1-main');
 		const topbar = createHtmlEl(doc, 'header', 'zbf-a1-topbar');
 		const idGroup = createHtmlEl(doc, 'div', 'zbf-a1-id-group');
 		const topControls = createHtmlEl(doc, 'div', 'zbf-a1-top-controls');
-
 		const copyCurrentImage = () => {
 			if (!currentEntry || !working.length) return;
 			const swatches = getEffectiveOrdered(working, lShift, sShift, sortMode, hShift, algorithm).map((x) => x.effective);
@@ -173,12 +162,10 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 				else setStatus(tLocale('当前环境不支持导出图片', 'Image export unavailable', doc));
 			});
 		};
-
 		const imgBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 		imgBtn.type = 'button'; imgBtn.className = 'zbf-a1-btn zbf-a1-copy-img-btn';
 		imgBtn.append(createStudioIcon(doc, 'image', 13), createHtmlEl(doc, 'span', '', tLocale('复制图片', 'Copy Image', doc)));
 		imgBtn.addEventListener('click', copyCurrentImage);
-
 		const saveMenuCtl = buildSaveAsMenu(doc, {
 			getSwatches: () => (working.length ? getEffectiveOrdered(working, lShift, sShift, sortMode, hShift, algorithm).map((x) => x.effective) : []),
 			onSaveRefined: () => {
@@ -194,34 +181,36 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 			onCopyImage: copyCurrentImage,
 			onCopy: (text, feedback) => { if (copyText(text)) setStatus(feedback); },
 		});
-
 		topControls.append(
-			statusEl,
 			buildSeg<VisionSimulationMode>([
 				{ value: 'normal', label: tLocale('原色', 'Normal', doc) },
-				{ value: 'deuteranopia', label: tLocale('色盲', 'CVD', doc) },
-				{ value: 'grayscale', label: tLocale('黑白', 'Gray', doc) },
+				{ value: 'deuteranopia', label: tLocale('绿色盲', 'Deutan', doc) },
+				{ value: 'protanopia', label: tLocale('红色盲', 'Protan', doc) },
+				{ value: 'grayscale', label: tLocale('灰度', 'Gray', doc) },
 			], () => vision, (v) => { vision = v; }),
 			buildSeg<ColorCodeFormat>([{ value: 'hex', label: 'HEX' }, { value: 'rgb', label: 'RGB' }, { value: 'hsl', label: 'HSL' }], () => format, (v) => { format = v; }),
-			buildSeg<PaletteSortMode>([{ value: 'ratio', label: tLocale('比例', 'Ratio', doc) }, { value: 'darkness', label: tLocale('明暗', 'Dark', doc) }], () => sortMode, (v) => { sortMode = v; }),
+			buildSeg<PaletteSortMode>([{ value: 'ratio', label: tLocale('手动', 'Manual', doc) }, { value: 'darkness', label: tLocale('明暗', 'Dark', doc) }], () => sortMode, (v) => { sortMode = v; }),
 			imgBtn,
 			saveMenuCtl.wrap,
 		);
-		topbar.append(idGroup, topControls);
-
+		const toggle = mkGhostBtn(tLocale('色库', 'Library', doc), () => {
+			const hide = rail.getAttribute('data-closed') !== 'true';
+			rail.setAttribute('data-closed', String(hide)); toggle.setAttribute('aria-expanded', String(!hide));
+		});
+		toggle.className = 'zbf-a1-btn zbf-a1-library-toggle';
+		toggle.setAttribute('aria-expanded', 'true');
+		topbar.append(toggle, idGroup, topControls);
 		const stageEl = createHtmlEl(doc, 'main', 'zbf-a1-stage');
-		mainWrap.append(topbar, stageEl);
+		statusEl.setAttribute('role', 'status'); mainWrap.append(topbar, stageEl, statusEl);
 		page.append(rail, mainWrap);
 		hostEl.textContent = '';
 		hostEl.appendChild(page);
-
 		const jumpSource = (pal: SavedColorPalette) => {
 			if (!pal.attachmentID && !pal.itemID) return;
 			const target = { itemID: pal.itemID, attachmentID: pal.attachmentID, pageNumber: pal.pageNumber };
 			if (opts.onOpenSource) opts.onOpenSource(target);
 			else openPaletteSourceInZotero(win, target, opts.onFallbackOpenItem);
 		};
-
 		const renderStageOnly = () => {
 			idGroup.textContent = '';
 			if (currentEntry) {
@@ -240,15 +229,22 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 					idGroup.appendChild(paperBtn);
 				}
 			}
-
+			const draft = cloneWorking(working);
 			renderA1Stage(doc, stageEl, currentEntry ? {
-				working, lShift, sShift, hShift, algorithm, inspectorTab, format, sortMode, vision, chartMode,
+				working: draft, original: currentEntry.swatches, canUndo: !!undoStack.length, canRedo: !!redoStack.length, lShift, sShift, hShift, algorithm, inspectorTab, format, sortMode, vision, showOriginal, equalWidth, darkPlot,
 				selectedSwatchIdx: Math.max(0, Math.min(working.length - 1, selectedSwatchIdx)),
-				onSelectSwatch: (idx) => { selectedSwatchIdx = idx; renderStageOnly(); },
+				onSelectSwatch: (idx) => { selectedSwatchIdx = idx; inspectorTab = 'single'; renderStageOnly(); },
 				onSwitchInspectorTab: (tab) => { inspectorTab = tab; renderStageOnly(); },
+				onToggleEqualWidth: () => { equalWidth = !equalWidth; renderStageOnly(); },
+				onToggleDarkPlot: () => { darkPlot = !darkPlot; renderStageOnly(); },
 				onCopy: (text, feedback) => { if (copyText(text)) setStatus(feedback); },
-				onMutateWorking: (recordUndo) => { if (recordUndo) pushUndo(); renderStageOnly(); },
-				onChangeChartMode: (mode) => { chartMode = mode; renderStageOnly(); },
+				onMutateWorking: (bake, select) => {
+					pushUndo(); working = draft;
+					selectedSwatchIdx = Math.max(0, Math.min(select ?? selectedSwatchIdx, working.length - 1));
+					if (bake) { algorithm = 'raw'; lShift = sShift = hShift = 0; }
+					renderStageOnly();
+				},
+				onCompare: () => { showOriginal = !showOriginal; renderStageOnly(); },
 				onLoadRecommendation: (swatches, label) => {
 					pushUndo();
 					working = swatches.map((swatch) => ({ swatch, locked: false }));
@@ -256,7 +252,7 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 					setStatus(tLocale(`已载入：${label}`, `Loaded: ${label}`, doc));
 					renderStageOnly();
 				},
-				onSelectAlgorithm: (algo) => { algorithm = algo; renderStageOnly(); },
+				onSelectAlgorithm: (algo) => { if (algorithm === algo) return; pushUndo(); algorithm = algo; renderStageOnly(); },
 				onBakeAlgorithm: () => {
 					pushUndo();
 					const baked = getEffectiveOrdered(working, lShift, sShift, 'ratio', hShift, algorithm);
@@ -266,26 +262,26 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 					renderStageOnly();
 				},
 				onGlobalTune: (axis, v) => {
-					if (axis === 'l') lShift = v; else if (axis === 's') sShift = v; else hShift = v;
+					pushUndo(); if (axis === 'l') lShift = v; else if (axis === 's') sShift = v; else hShift = v;
 					renderStageOnly();
 				},
-				onUndo: () => { const prev = undoStack.pop(); if (prev) { redoStack.push(cloneWorking(working)); working = prev; renderStageOnly(); } },
-				onRedo: () => { const next = redoStack.pop(); if (next) { undoStack.push(cloneWorking(working)); working = next; renderStageOnly(); } },
+				onUndo: () => { const prev = undoStack.pop(); if (prev) { redoStack.push(snapshot()); restore(prev); renderStageOnly(); } },
+				onRedo: () => { const next = redoStack.pop(); if (next) { undoStack.push(snapshot()); restore(next); renderStageOnly(); } },
 				onResetGlobal: () => {
-					loadedID = ''; algorithm = 'raw'; lShift = 0; sShift = 0; hShift = 0; undoStack = []; redoStack = [];
+					pushUndo(); working = (currentEntry?.swatches ?? []).map((swatch) => ({ swatch, locked: false }));
+					algorithm = 'raw'; lShift = sShift = hShift = selectedSwatchIdx = 0;
 					render(); setStatus(tLocale('已恢复初始状态', 'Reset palette', doc));
 				},
 			} : null);
 		};
-
 		const render = () => {
 			const allSaved = store.listSaved();
 			badgeEl.textContent = String(allSaved.length);
+			tabSeg.querySelectorAll('.zbf-a1-seg-btn').forEach((n) => n.setAttribute('aria-pressed', String(n.getAttribute('data-value') === viewTab)));
 			const savedTabBtn = tabSeg.querySelector('[data-value="saved"]');
 			const journalTabBtn = tabSeg.querySelector('[data-value="journals"]');
 			if (savedTabBtn) savedTabBtn.textContent = tLocale(`收藏 (${allSaved.length})`, `Saved (${allSaved.length})`, doc);
 			if (journalTabBtn) journalTabBtn.textContent = tLocale(`顶刊 (${JOURNAL_PALETTE_PRESETS.length})`, `Journals (${JOURNAL_PALETTE_PRESETS.length})`, doc);
-
 			const q = query.normalize('NFKC').toLowerCase().trim();
 			const entries: PaletteListEntry[] = viewTab === 'journals'
 				? JOURNAL_PALETTE_PRESETS
@@ -294,31 +290,29 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 				: allSaved
 					.filter((p) => !q || `${p.name} ${p.paperTitle} ${p.figureLabel} ${p.swatches.map((s) => `${s.hex} ${s.rgb}`).join(' ')}`.toLowerCase().includes(q))
 					.map((p) => ({ id: p.id, title: formatCondensedCardTitle(p), paperTitle: p.paperTitle, swatches: p.swatches, saved: p }));
-
-			if (!entries.some((e) => e.id === selectedID)) selectedID = entries[0]?.id ?? '';
-			currentEntry = entries.find((e) => e.id === selectedID) ?? null;
+			const retain = q && currentEntry?.id === selectedID && (viewTab === 'journals' || allSaved.some((p) => p.id === selectedID));
+			currentEntry = entries.find((e) => e.id === selectedID) ?? (retain ? currentEntry : entries[0] ?? null);
+			selectedID = currentEntry?.id ?? '';
 			if (currentEntry && loadedID !== currentEntry.id) {
+				stageEl.scrollTop = 0; showOriginal = false;
 				loadedID = currentEntry.id;
 				working = currentEntry.swatches.map((swatch) => ({ swatch, locked: false }));
 				undoStack = []; redoStack = []; algorithm = 'raw'; lShift = 0; sShift = 0; hShift = 0; selectedSwatchIdx = 0;
 			} else if (!currentEntry) {
 				loadedID = ''; working = [];
 			}
-
 			renderPaletteRailList(doc, win, palListEl, entries, selectedID, vision, {
-				onSelect: (id) => { selectedID = id; loadedID = ''; render(); },
+				onSelect: (id) => { selectedID = id; render(); },
 				onRename: (id, nextName) => { void store.renamePalette(id, nextName); },
 				onDelete: (id) => { void store.removePalette(id); },
 			});
 			renderStageOnly();
 		};
-
 		const unsub = store.onChange(() => { if (page.isConnected) render(); });
 		void store.ensureLoaded().then(() => { if (page.isConnected) render(); });
 		render();
-		return () => { saveMenuCtl.dispose(); unsub(); page.remove(); };
+		return () => { releaseCharts(page); saveMenuCtl.dispose(); unsub(); page.remove(); };
 	};
-
 	if (tabs?.add && tabs?.close) {
 		let done = false, tabId = ''; let disposeView: (() => void) | null = null;
 		const close = () => {

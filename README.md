@@ -6,9 +6,9 @@
 
 **面向 Zotero 10 ~ 12 的一体化科研读写工作台**
 
-> 当前版本：**2.6.0** · 兼容范围：**Zotero `10.0` ~ `12.*`** · 开源协议：**AGPL-3.0-or-later**
+> 当前版本：**2.7.1** · 兼容范围：**Zotero `10.0` ~ `12.*`** · 开源协议：**AGPL-3.0-or-later**
 
-[下载最新版本](https://github.com/groele/Zotero-BridgeFlow/releases/latest) · [更新日志](CHANGELOG.md) · [安装包校验](#安装包完整性校验-v200)
+[下载最新版本](https://github.com/groele/Zotero-BridgeFlow/releases/latest) · [更新日志](CHANGELOG.md) · [安装包校验](#安装包完整性校验-v271)
 
 </div>
 
@@ -16,9 +16,13 @@
 
 ---
 
+### 配色工作台
+
+精修区底部提供三组推荐配色。右侧的 OKLab 感知空间位于图表校样上方。点击色块或图例精修单色。错位光谱与聚类散点图使用模拟数据，点击“查看原稿”可在原位对照。视觉模拟影响预览与当前视图诊断，复制色号和导出代码使用精修后的实际颜色。OKLab 圆盘中，角度表示色相，半径表示色度，右侧各点表示明度。点击最近色对可交替检查两色。区分度评分为启发式指标，不能证明符合出版或无障碍标准。
+
 ## 快速安装与上手
 
-1. 前往 [GitHub Releases](https://github.com/groele/Zotero-BridgeFlow/releases/latest) 下载 `Zotero-BridgeFlow-2.6.0.xpi`。
+1. 前往 [GitHub Releases](https://github.com/groele/Zotero-BridgeFlow/releases/latest) 下载 `Zotero-BridgeFlow-2.7.1.xpi`。
 2. 打开 Zotero，进入 **工具 (Tools) → 插件 (Plugins)**，点击右上角齿轮图标选择 **Install Plugin From File…** 并选取 `.xpi` 文件。
 3. 安装后即可直接使用：
    - **`Ctrl+P` / `Cmd+P`**：呼出 Spotlight 全局快速查找与命令面板；
@@ -148,11 +152,11 @@ npm run build   # 编译产物 + 架构守卫 + 确定性打包 dist/Zotero-Brid
 
 ---
 
-## 安装包完整性校验 (`v2.6.0`)
+## 安装包完整性校验 (`v2.7.1`)
 
-- 文件名：`Zotero-BridgeFlow-2.6.0.xpi`（`496,553` 字节，19 个运行时文件，确定性构建）
-- SHA-256：`D1C01B918C23E8A94BB3F59B8CF3368EA0D74AEE9D734DF6336B5955C9B5EEEC`
-- SHA-512：`CBC68ADD3990248174C302A170FD256E74191881C61721A6E26724D088DC04A28504DF32829C12EC35D9E390ABC56DB71B6600E492180C864D60ECF97CFFCB2C`
+- 文件名：`Zotero-BridgeFlow-2.7.1.xpi`（`503,834` 字节，19 个运行时文件，确定性构建）
+- SHA-256：`B71DB326043225CA29B6AEC5C78E3BF331FB03BC08F16AD5AFA6A0AA24FDF59E`
+- SHA-512：`37C5153D5E6AD5D7FE1EDF9E964A2E57302F5C711C59F73F142551D6A88D60C6CADDE2D771A198D5F5FCFCCCCF1C91185466B6572BC0BDC9140784EBD5AF9536`
 
 ---
 

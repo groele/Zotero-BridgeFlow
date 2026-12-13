@@ -28,9 +28,9 @@ export const MINIMAP_CSS = `
 .zbf-minimap-tooltip {
   position: fixed; z-index: 2147483635; max-width: 240px; padding: 6px 9px; border-radius: 8px;
   border: 1px solid light-dark(rgba(15,23,42,0.12), rgba(148,163,184,0.26));
-  background: light-dark(rgba(255,255,255,0.97), rgba(24,31,44,0.97));
-  color: light-dark(#18202c, #e5ecf6);
-  box-shadow: 0 8px 24px light-dark(rgba(15,23,42,0.14), rgba(0,0,0,0.44));
+  background: var(--material-background,light-dark(#fff,#28292c));
+  color: var(--fill-primary,light-dark(#20242a,#ededf0));
+  box-shadow: 0 6px 22px light-dark(#00000020,#00000060),0 1px 3px #0001;
   font-family: system-ui, -apple-system, "Microsoft YaHei UI", sans-serif;
   font-size: 11.5px; line-height: 1.42; pointer-events: none; box-sizing: border-box;
 }

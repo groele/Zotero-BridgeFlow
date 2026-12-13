@@ -2,7 +2,7 @@ const HTML_NS = 'http://www.w3.org/1999/xhtml';
 export const PIN_STYLE_ID = 'zbf-figure-pin-style';
 
 const FIGURE_PIN_CSS = [
-	'.zbf-fig-pin{position:fixed;z-index:2147483638;width:340px;min-width:220px;min-height:110px;max-width:82vw;max-height:82vh;resize:both;overflow:hidden;display:flex;flex-direction:column;border-radius:10px;border:1px solid light-dark(rgba(15,23,42,0.16),rgba(148,163,184,0.28));background:light-dark(rgba(255,255,255,0.98),rgba(22,29,42,0.98));color:light-dark(#18202c,#e5ecf6);box-shadow:0 14px 36px light-dark(rgba(15,23,42,0.18),rgba(0,0,0,0.5));font-family:system-ui,-apple-system,"Microsoft YaHei UI",sans-serif;font-size:12.5px;line-height:1.48;box-sizing:border-box;}',
+	'.zbf-fig-pin{position:fixed;z-index:2147483638;width:340px;min-width:220px;min-height:110px;max-width:82vw;max-height:82vh;resize:both;overflow:hidden;display:flex;flex-direction:column;border-radius:10px;border:1px solid light-dark(rgba(15,23,42,0.16),rgba(148,163,184,0.28));background:var(--material-background,light-dark(#fff,#28292c));color:light-dark(#18202c,#e5ecf6);box-shadow:0 6px 22px light-dark(#00000020,#00000060),0 1px 3px #0001;font-family:system-ui,-apple-system,"Microsoft YaHei UI",sans-serif;font-size:12.5px;line-height:1.48;box-sizing:border-box;}',
 	'.zbf-fig-pin[data-collapsed="true"]{height:auto!important;min-height:0!important;resize:none;}',
 	'.zbf-fig-pin[data-collapsed="true"] .zbf-fig-pin-body{display:none;}',
 	'.zbf-fig-pin-head{display:flex;align-items:center;gap:6px;padding:6px 8px 6px 10px;cursor:move;user-select:none;background:light-dark(rgba(15,23,42,0.045),rgba(255,255,255,0.06));border-bottom:1px solid light-dark(rgba(15,23,42,0.08),rgba(148,163,184,0.16));flex:none;}',
