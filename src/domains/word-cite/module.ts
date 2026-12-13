@@ -77,7 +77,10 @@ export class WordCiteDomainModule implements DomainModule {
 		void this.collections.purgeStaleCollections();
 		if (this.kernel.prefs.get('wordCite.column.enable')) this.column.register();
 		this.poller.start();
-		this.disposables.add(this.kernel.prefs.observeKeys(['wordCite.column.showChildren'], () => this.poller.scheduleItemsViewRefresh()));
+		this.disposables.add(this.kernel.prefs.observeKeys(['wordCite.column.showChildren','wordCite.column.scope'], () => {
+			if (!this.kernel.prefs.get('wordCite.column.scope')) this.column.setScope('');
+			this.poller.scheduleItemsViewRefresh();
+		}));
 
 		this.disposables.add(
 			this.kernel.prefs.observeKeys(['wordCite.column.enable'], () => {
@@ -126,13 +129,28 @@ export class WordCiteDomainModule implements DomainModule {
 				priority: 70,
 				isEnabled: () => this.active && Boolean(this.kernel.prefs.get('fusion.spotlightCrossDomain')),
 				build: (win, doc) => [{
+					id: 'cmd:word-column-scope',
+					title: tLocale('> 切换 Word 引用列范围', '> Change Word column scope', doc),
+					subtitle: tLocale('当前、指定或全部文档（仅本次会话）','Current, pinned or all documents for this session',doc),
+					keywords: 'word scope 文档 范围',
+					action: () => {
+						const sessions = this.tracker.getAllSessions();
+						const choice = win.prompt([tLocale('0 当前或所选文档 · * 所有文档','0 Current or selected · * All',doc),
+							...sessions.map((s,i) => (i+1)+' '+s.displayName)].join('\n'),'0');
+						if (choice === null) return;
+						const id = choice === '0' ? '' : choice === '*' ? '*' : sessions[Number(choice)-1]?.sessionID;
+						if (id === undefined) return;
+						this.column.setScope(id);
+						this.poller.scheduleItemsViewRefresh();
+					},
+				},{
 					id: 'cmd:cite-selected-word',
 					title: tLocale('> 插入当前文献到 Word 光标处', '> Insert Selected Citation at Word Cursor', doc),
 					subtitle: tLocale('在当前 Word 光标处生成原生 Zotero 可编辑引文域', 'Insert a native editable Zotero citation field at the Word cursor', doc),
 					badge: 'Word',
 					keywords: 'word cite insert 插入 引文',
 					action: async () => { await this.citeCurrentSelection(win); },
-				}],
+				}].filter(cmd => cmd.id !== 'cmd:word-column-scope' || (this.kernel.prefs.get('wordCite.column.enable') && this.kernel.prefs.get('wordCite.column.scope'))),
 			}),
 		);
 	}

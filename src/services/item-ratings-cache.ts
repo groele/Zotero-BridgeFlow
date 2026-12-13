@@ -124,6 +124,16 @@ export class ItemRatingsDiskCache {
 		return changed;
 	}
 
+	async mergeBackup(raw: string): Promise<boolean> {
+		const parsed = parseRatingsPayload(raw);
+		if (!parsed) return false;
+		const previous = this.ratings;
+		this.ratings = { ...parsed, ...previous };
+		if (await this.flushNow()) return true;
+		this.ratings = previous;
+		return false;
+	}
+
 	getCount(): number {
 		return Object.values(this.ratings).filter((n) => n >= 1 && n <= MAX_RATING).length;
 	}

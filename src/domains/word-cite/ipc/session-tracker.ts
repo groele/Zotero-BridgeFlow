@@ -156,15 +156,14 @@ export class WordSessionTracker {
 	}
 
 	getCitationDisplayForItem(itemID: number, preferredSessionID?: string | null): string {
-		if (preferredSessionID && this.sessions.has(preferredSessionID)) {
-			return this.formatCitationHit(this.sessions.get(preferredSessionID)!.itemCitations.get(itemID));
+		if (preferredSessionID === '*') {
+			return this.getAllSessions().flatMap(session => {
+				const hit = session.itemCitations.get(itemID);
+				return hit ? [session.documentPath + ' ' + this.formatCitationHit(hit)] : [];
+			}).join(' · ');
 		}
-		const active = this.getActiveSession();
-		if (active) {
-			const hit = active.itemCitations.get(itemID);
-			if (hit) return this.formatCitationHit(hit);
-		}
-		return this.sessions.size > 1 ? this.formatCitationHit(this.fallbackCitations().get(itemID)) : '';
+		const session = preferredSessionID ? this.sessions.get(preferredSessionID) : this.getActiveSession();
+		return this.formatCitationHit(session?.itemCitations.get(itemID));
 	}
 
 	private matchesPreviousInput(input: readonly RawWordSession[]): boolean {

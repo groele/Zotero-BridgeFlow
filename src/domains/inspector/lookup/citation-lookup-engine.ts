@@ -211,8 +211,12 @@ export class CitationLookupEngine {
 			if (signal?.aborted) return [];
 			if (!Array.isArray(rawIDs)) return null;
 			if (rawIDs.length === 0) return targetDoi ? [] : null;
-			const bounded = rawIDs.slice(0, SEARCH_PREFILTER_LIMIT);
-			const items = await zotero.Items.getAsync(bounded);
+			const items = [];
+			for (let start = 0; start < rawIDs.length; start += SEARCH_PREFILTER_LIMIT) {
+				if (signal?.aborted) return [];
+				const part = await zotero.Items.getAsync(rawIDs.slice(start, start + SEARCH_PREFILTER_LIMIT));
+				if (Array.isArray(part)) items.push(...part);
+			}
 			if (signal?.aborted) return [];
 			return Array.isArray(items) && items.length ? items : null;
 		} catch {

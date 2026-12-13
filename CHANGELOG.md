@@ -1,3 +1,10 @@
+## v2.4.0 - 2026-12-13
+
+- Add a research workspace, evidence capture, PDF comparison, library annotation search and document-scoped citation audits.
+- Add individual feature switches, soft per-item gallery colors, note revisions and verified local backup bundles.
+- Keep calendar browsing read-only, resolve legacy folders and require confirmation for batch citation insertion.
+- Bound concurrent background work and invalidate annotation caches on item changes.
+
 ## v2.0.0 - 2026-12-10
 
 ### Fixed & Improved

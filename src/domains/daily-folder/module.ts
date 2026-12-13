@@ -1,3 +1,4 @@
+import { reviewDailyRepair } from './daily-reconcile.ts';
 import { DisposableStack } from '../../kernel/disposable.ts';
 import { tLocale } from '../../kernel/locale.ts';
 import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
@@ -63,9 +64,9 @@ export class DailyFolderDomainModule implements DomainModule {
 		};
 	}
 
-	async backfillRecentDays(days: number, win?: Window | null): Promise<{ scanned: number; filed: number; collectionsCreated: number }> {
+	async backfillRecentDays(days: number, win?: Window | null): Promise<{ failed: number[]; scanned: number; filed: number; collectionsCreated: number }> {
 		const targetWin = win || [...this.windows.keys()][0];
-		if (!targetWin) return { scanned: 0, filed: 0, collectionsCreated: 0 };
+		if (!targetWin) return { failed: [], scanned: 0, filed: 0, collectionsCreated: 0 };
 		return backfillDailyCollectionsByDateAdded(targetWin, days, this.getConfig());
 	}
 
@@ -113,6 +114,12 @@ export class DailyFolderDomainModule implements DomainModule {
 						},
 					},
 					{
+						id: 'cmd:daily-repair',
+						title: tLocale('> 检查与整理每日文件夹','> Inspect and repair daily folders',doc),
+						subtitle: tLocale('先预览，确认后执行','Preview before applying changes',doc),
+						action: () => reviewDailyRepair(win,this.getConfig().rootName),
+					},
+					{
 						id: 'cmd:backfill-daily-folders-30d',
 						title: tLocale('> 回溯归档近30天文献到每日文件夹', '> Backfill Last 30 Days into Daily Folders', doc),
 						subtitle: tLocale('按文献添加日期自动归类近30天新增常规条目', 'File items added in the last 30 days by dateAdded', doc),
@@ -154,7 +161,7 @@ export class DailyFolderDomainModule implements DomainModule {
 							void openDailyCollectionInMatrix(this.kernel, win, new Date(), this.getConfig());
 						},
 					}] : []),
-				],
+				].filter(cmd => cmd.id !== 'cmd:daily-repair' || this.kernel.prefs.get('dailyFolder.repair')),
 			}),
 		);
 		this.life.add(

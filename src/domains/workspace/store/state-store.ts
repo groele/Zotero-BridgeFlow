@@ -1,3 +1,4 @@
+import { ResearchStore } from './research-data.ts';
 import { normalizeBriefNoteText } from '../../../services/brief-note-codec.ts';
 import { pickReadingNotesState, pickWorkspaceLayoutState } from './workspace-schema.ts';
 import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
@@ -31,6 +32,7 @@ type StoreChange = 'layout' | 'notes' | 'session' | 'reading' | 'notes-local-cle
 
 export class WorkspaceStateStore {
 	public state: WorkspaceState = createEmptyWorkspaceState();
+	public readonly research: ResearchStore;
 	public readonly diskCache: WorkspaceDiskCache;
 	public readonly readingCache: ReadingProgressDiskCache;
 	public readonly notesCache: BriefNotesDiskCache;
@@ -44,6 +46,7 @@ export class WorkspaceStateStore {
 	constructor(prefs: UnifiedPrefService) {
 		this.prefs = prefs;
 		const customDir = prefs.get('inspector.lookup.cacheDirectory');
+		this.research = new ResearchStore(customDir);
 		this.diskCache = new WorkspaceDiskCache(customDir);
 		this.readingCache = new ReadingProgressDiskCache(customDir);
 		this.notesCache = new BriefNotesDiskCache(customDir);
@@ -63,7 +66,7 @@ export class WorkspaceStateStore {
 		this.lastError = res.lastError;
 	}
 
-	async initDiskCache(): Promise<boolean> { return hydrateWorkspaceDiskCaches(this); }
+	async initDiskCache(): Promise<boolean> { const [ok] = await Promise.all([hydrateWorkspaceDiskCaches(this), this.research.load()]); return ok; }
 
 	save(immediateDisk = false, change: StoreChange = 'layout'): void {
 		if (!this.readOnlyGuard) {
@@ -115,7 +118,7 @@ export class WorkspaceStateStore {
 		delete this.state.briefNoteEntries;
 		const saved = this.notesCache.flushNow(this.state, true);
 		this.emitChange('notes-local-clear');
-		return saved;
+		return Promise.all([saved,this.research.clearRevisions()]).then(results=>results.every(Boolean));
 	}
 
 	private saveWithGroupBackups(groupIds: readonly (string | null | undefined)[]): void {
@@ -249,7 +252,9 @@ export class WorkspaceStateStore {
 	getItemRemark(itemID: number): string { return getNormalizedItemRemark(this.state, itemID); }
 
 	setItemRemark(itemID: number, remark: string, silent = false): void {
+		const previous = this.getItemRemark(itemID);
 		if (!setNormalizedItemRemark(this.state, itemID, remark, MAX_REMARK_LENGTH)) return;
+		if (this.prefs.get('workspace.noteHistory')) this.research.remember(itemID, previous);
 		if (!silent) this.saveBriefNotes();
 	}
 

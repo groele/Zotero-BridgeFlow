@@ -8,7 +8,7 @@
 			<html:div class="zbf-title-left">
 				<html:img class="zbf-brand-icon" alt=""/>
 				<html:h1 id="zbf-settings-title" data-l10n-id="zbf-prefs-title"/>
-				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"2.0.0"}'>v2.0.0</html:span>
+				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"2.4.0"}'>v2.4.0</html:span>
 			</html:div>
 			<html:span id="zbf-prefs-status" class="zbf-status-pill" role="status" aria-live="polite" data-l10n-id="zbf-prefs-status-ready"/>
 		</html:div>
@@ -94,6 +94,7 @@
 					<html:div class="zbf-item-group">
 						<checkbox preference="extensions.zotero.bridgeflow.workspace.enableVerticalSidebar" native="true" data-l10n-id="zbf-pref-ws-vertical"/>
 						<html:div id="zbf-sub-vsidebar-cfg" class="zbf-sub-stack">
+						<checkbox id="zbf-option-workspace-verticalsidebarcollapsed" preference="extensions.zotero.bridgeflow.workspace.verticalSidebarCollapsed" native="true" data-l10n-id="zbf-option-workspace-verticalsidebarcollapsed"/>
 							<checkbox preference="extensions.zotero.bridgeflow.workspace.enableBatchSelection" native="true" data-l10n-id="zbf-pref-ws-batch"/>
 							<html:div class="zbf-check-grid-2">
 								<checkbox preference="extensions.zotero.bridgeflow.workspace.showSidebarProgressBar" native="true" data-l10n-id="zbf-pref-ws-sb-progress"/>
@@ -141,8 +142,24 @@
 						</html:div>
 					</html:div>
 					<html:div class="zbf-item-group">
+						<checkbox id="zbf-option-workspace-research-enable" preference="extensions.zotero.bridgeflow.workspace.research.enable" native="true" data-l10n-id="zbf-option-workspace-research-enable"/>
+						<html:div id="zbf-research-options" class="zbf-sub-stack">
+							<checkbox id="zbf-option-workspace-research-search" preference="extensions.zotero.bridgeflow.workspace.research.search" native="true" data-l10n-id="zbf-option-workspace-research-search"/>
+							<checkbox id="zbf-option-workspace-research-views" preference="extensions.zotero.bridgeflow.workspace.research.views" native="true" data-l10n-id="zbf-option-workspace-research-views"/>
+							<checkbox id="zbf-option-workspace-research-export" preference="extensions.zotero.bridgeflow.workspace.research.export" native="true" data-l10n-id="zbf-option-workspace-research-export"/>
+							<checkbox id="zbf-option-workspace-research-resume" preference="extensions.zotero.bridgeflow.workspace.research.resume" native="true" data-l10n-id="zbf-option-workspace-research-resume"/>
+							<checkbox id="zbf-option-workspace-research-compare" preference="extensions.zotero.bridgeflow.workspace.research.compare" native="true" data-l10n-id="zbf-option-workspace-research-compare"/>
+							<checkbox id="zbf-option-workspace-research-audit" preference="extensions.zotero.bridgeflow.workspace.research.audit" native="true" data-l10n-id="zbf-option-workspace-research-audit"/>
+							<checkbox id="zbf-option-workspace-research-claims" preference="extensions.zotero.bridgeflow.workspace.research.claims" native="true" data-l10n-id="zbf-option-workspace-research-claims"/>
+							<checkbox id="zbf-option-workspace-research-review" preference="extensions.zotero.bridgeflow.workspace.research.review" native="true" data-l10n-id="zbf-option-workspace-research-review"/>
+						</html:div>
+						<checkbox id="zbf-option-workspace-notehistory" preference="extensions.zotero.bridgeflow.workspace.noteHistory" native="true" data-l10n-id="zbf-option-workspace-notehistory"/>
+						<checkbox id="zbf-option-workspace-localbackup" preference="extensions.zotero.bridgeflow.workspace.localBackup" native="true" data-l10n-id="zbf-option-workspace-localbackup"/>
+					</html:div>
+					<html:div class="zbf-item-group">
 						<checkbox preference="extensions.zotero.bridgeflow.workspace.enableSessions" native="true" data-l10n-id="zbf-pref-ws-sessions"/>
 						<html:div id="zbf-sub-rolling" class="zbf-sub-stack">
+						<checkbox id="zbf-option-workspace-restorepreview" preference="extensions.zotero.bridgeflow.workspace.restorePreview" native="true" data-l10n-id="zbf-option-workspace-restorepreview"/>
 							<checkbox preference="extensions.zotero.bridgeflow.workspace.enableRollingSnapshots" native="true" data-l10n-id="zbf-pref-ws-rolling"/>
 							<html:div id="zbf-sub-rolling-interval" class="zbf-sub-row">
 								<label data-l10n-id="zbf-pref-ws-rolling-interval" control="zbf-num-rolling-min"/>
@@ -255,6 +272,7 @@
 						</html:div>
 						<checkbox preference="extensions.zotero.bridgeflow.workspace.enableSpotlight" native="true" data-l10n-id="zbf-pref-ws-spotlight"/>
 						<html:div id="zbf-sub-spotlight-cfg" class="zbf-sub-stack">
+						<checkbox id="zbf-option-workspace-annotationsearch" preference="extensions.zotero.bridgeflow.workspace.annotationSearch" native="true" data-l10n-id="zbf-option-workspace-annotationsearch"/>
 							<html:div class="zbf-inline-field">
 								<label data-l10n-id="zbf-pref-ws-spotlight-max" control="zbf-num-spotlight-max"/>
 								<html:input id="zbf-num-spotlight-max" class="zbf-num-input" type="number" min="10" max="100" value="40" data-zbf-pref="workspace.spotlightMaxResults"/>
@@ -387,6 +405,7 @@
 								<checkbox preference="extensions.zotero.bridgeflow.visualNotes.gallery.showBriefNote" native="true" data-l10n-id="zbf-pref-vn-gallery-brief"/>
 								<checkbox preference="extensions.zotero.bridgeflow.visualNotes.gallery.showRatingStars" native="true" data-l10n-id="zbf-pref-vn-gallery-stars"/>
 								<checkbox preference="extensions.zotero.bridgeflow.visualNotes.gallery.showTags" native="true" data-l10n-id="zbf-pref-vn-gallery-tags"/>
+						<checkbox id="zbf-option-visualnotes-gallery-papertones" preference="extensions.zotero.bridgeflow.visualNotes.gallery.paperTones" native="true" data-l10n-id="zbf-option-visualnotes-gallery-papertones"/>
 								<checkbox preference="extensions.zotero.bridgeflow.visualNotes.gallery.showReadTime" native="true" data-l10n-id="zbf-pref-vn-gallery-readtime"/>
 							</html:div>
 							<html:div class="zbf-actions">
@@ -557,6 +576,9 @@
 						<html:div id="zbf-sub-lookup-history" class="zbf-sub-stack">
 							<checkbox preference="extensions.zotero.bridgeflow.inspector.lookup.historyEnable" native="true" data-l10n-id="zbf-pref-ins-lookup-history"/>
 							<checkbox preference="extensions.zotero.bridgeflow.inspector.lookup.autoSearchOnPaste" native="true" data-l10n-id="zbf-pref-ins-lookup-paste"/>
+						<checkbox id="zbf-option-inspector-lookup-batch" preference="extensions.zotero.bridgeflow.inspector.lookup.batch" native="true" data-l10n-id="zbf-option-inspector-lookup-batch"/>
+						<checkbox id="zbf-option-inspector-lookup-batchword" preference="extensions.zotero.bridgeflow.inspector.lookup.batchWord" native="true" data-l10n-id="zbf-option-inspector-lookup-batchword"/>
+						<checkbox id="zbf-option-inspector-lookup-explain" preference="extensions.zotero.bridgeflow.inspector.lookup.explain" native="true" data-l10n-id="zbf-option-inspector-lookup-explain"/>
 							<checkbox preference="extensions.zotero.bridgeflow.inspector.lookup.autoLocateExactMatch" native="true" data-l10n-id="zbf-pref-ins-lookup-autolocate"/>
 						</html:div>
 					</html:div>
@@ -643,6 +665,7 @@
 						<checkbox preference="extensions.zotero.bridgeflow.wordCite.column.enable" native="true" data-l10n-id="zbf-pref-wc-column"/>
 						<html:div class="zbf-sub-stack">
 							<checkbox id="zbf-chk-wc-children" preference="extensions.zotero.bridgeflow.wordCite.column.showChildren" native="true" data-l10n-id="zbf-pref-wc-children"/>
+						<checkbox id="zbf-option-wordcite-column-scope" preference="extensions.zotero.bridgeflow.wordCite.column.scope" native="true" data-l10n-id="zbf-option-wordcite-column-scope"/>
 						</html:div>
 						<checkbox preference="extensions.zotero.bridgeflow.wordCite.dragCite.enable" native="true" data-l10n-id="zbf-pref-wc-drag"/>
 						<checkbox preference="extensions.zotero.bridgeflow.wordCite.tabContextMenu.enable" native="true" data-l10n-id="zbf-pref-wc-tab-menu"/>
@@ -906,6 +929,7 @@
 				</html:div>
 				<html:div class="zbf-item-group">
 					<checkbox preference="extensions.zotero.bridgeflow.dailyFolder.enableShortcut" native="true" data-l10n-id="zbf-pref-df-shortcut"/>
+						<checkbox id="zbf-option-dailyfolder-repair" preference="extensions.zotero.bridgeflow.dailyFolder.repair" native="true" data-l10n-id="zbf-option-dailyfolder-repair"/>
 					<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-df-shortcut"/>
 				</html:div>
 				<html:div class="zbf-item-group">

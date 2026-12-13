@@ -52,6 +52,7 @@ export interface InspectorLookupCandidate {
 }
 
 export interface InspectorPort {
+	renderEvidencePage?(attachmentID: number, page: number, canvas: HTMLCanvasElement, signal: AbortSignal): Promise<void>;
 	clearCache(target: 'memory' | 'disk' | 'all'): void;
 	lookupCitation?(
 		query: string,

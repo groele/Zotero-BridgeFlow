@@ -1,3 +1,4 @@
+import { openBatch } from '../tabs/batch-open.ts';
 import { createWorkspaceElement } from '../workspace-elements.ts';
 import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
 import type { CitationBadgeInfo } from '../../../kernel/types.ts';
@@ -201,7 +202,7 @@ export function bindSidebarGroupDrop(
 		const ids = parseZoteroDraggedItemIDs(de.dataTransfer);
 		if (ids.length) {
 			de.preventDefault();
-			void Promise.all(ids.map((id) => tabs.openVirtualOrItem(win, id, groupId, true))).then(() => onRefresh());
+			void openBatch(win, ids, (id) => tabs.openVirtualOrItem(win, id, groupId, true)).then(() => onRefresh());
 		}
 	});
 }
@@ -281,7 +282,7 @@ function bindRowDropTarget(deps: SidebarRowDeps, row: HTMLElement, target: Track
 		const ids = parseZoteroDraggedItemIDs(de.dataTransfer);
 		if (ids.length) {
 			de.preventDefault();
-			void Promise.all(ids.map((id) => tabs.openVirtualOrItem(win, id, target.groupId || undefined, true))).then(() => onRefresh());
+			void openBatch(win, ids, (id) => tabs.openVirtualOrItem(win, id, target.groupId || undefined, true)).then(() => onRefresh());
 		}
 	});
 }

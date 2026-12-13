@@ -384,7 +384,7 @@ test('unchanged Word polls preserve session maps while edits, foreground switche
 	}));
 	assert.equal(tracker.syncSessions(docs), true);
 	const original = tracker.getSession('Second');
-	assert.equal(tracker.getCitationDisplayForItem(2), '[2]');
+	assert.equal(tracker.getCitationDisplayForItem(2, 'Second'), '[2]');
 	assert.equal(tracker.syncSessions(structuredClone(docs)), false);
 	assert.equal(tracker.getSession('Second'), original);
 	foreground = 'Second.docx - Word';
@@ -392,7 +392,9 @@ test('unchanged Word polls preserve session maps while edits, foreground switche
 	assert.equal(tracker.getActiveSession().sessionID, 'Second');
 	docs[0].citations[0].ordinal = 7;
 	assert.equal(tracker.syncSessions(docs), true);
-	assert.equal(tracker.getCitationDisplayForItem(1), '[7]');
+	assert.equal(tracker.getCitationDisplayForItem(1), '');
+	assert.equal(tracker.getCitationDisplayForItem(1, '*'), 'First.docx [7]');
+	assert.equal(tracker.getCitationDisplayForItem(1, 'First'), '[7]');
 	assert.equal(tracker.syncSessions(docs.slice(1)), true);
 	assert.equal(tracker.getCitationDisplayForItem(1), '');
 	tracker.clear();

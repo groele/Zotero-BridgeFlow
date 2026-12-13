@@ -6,6 +6,7 @@ import type { LookupCandidate } from './citation-lookup-engine.ts';
 import { clearLookupResult, renderLookupTitle, setLookupL10n } from '../csl-preview/inspector-styles.ts';
 
 export interface LookupCardCallbacks {
+	explain?: boolean;
 	resolveItem: (candidate: LookupCandidate) => any;
 	onLocate: (itemID: number) => Promise<boolean>;
 	onOpenPdf: (itemOrID: any) => Promise<'opened' | 'missing' | 'failed'>;
@@ -47,6 +48,13 @@ export function renderLookupItemCard(
 	const metaParts = [headPart, vol ? `Vol.${vol}` : '', pages ? `pp.${pages}` : ''].filter(Boolean);
 	meta.textContent = metaParts.join(' · ') || tLocale('本地文库条目', 'Library item', doc);
 	card.appendChild(meta);
+	const basis = {
+		'doi': 'DOI', 'physical-exact': tLocale('标识符或书目信息精确匹配','Exact identifier or bibliographic match',doc),
+		'history-exact': tLocale('历史查询命中','Previous query',doc),
+		'history-fuzzy': tLocale('相似历史查询','Similar previous query',doc),
+		'library-weighted': tLocale('书目字段加权匹配','Weighted bibliographic match',doc),
+	}[candidate.source];
+	if (basis && cb.explain !== false) meta.appendChild(doc.createTextNode(' · ' + basis));
 
 	const actRow = doc.createElementNS('http://www.w3.org/1999/xhtml', 'div') as HTMLElement;
 	actRow.className = 'viewflow-lookup-actions';

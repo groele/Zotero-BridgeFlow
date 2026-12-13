@@ -6,7 +6,7 @@
 
 **面向 Zotero 10 ~ 12 的一体化科研读写工作台**
 
-> 当前版本：**2.0.0** · 兼容范围：**Zotero `10.0` ~ `12.*`** · 开源协议：**AGPL-3.0-or-later**
+> 当前版本：**2.4.0** · 兼容范围：**Zotero `10.0` ~ `12.*`** · 开源协议：**AGPL-3.0-or-later**
 
 [下载最新版本](https://github.com/groele/Zotero-BridgeFlow/releases/latest) · [更新日志](CHANGELOG.md) · [安装包校验](#安装包完整性校验-v200)
 
@@ -18,7 +18,7 @@
 
 ## 快速安装与上手
 
-1. 前往 [GitHub Releases](https://github.com/groele/Zotero-BridgeFlow/releases/latest) 下载 `Zotero-BridgeFlow-2.0.0.xpi`。
+1. 前往 [GitHub Releases](https://github.com/groele/Zotero-BridgeFlow/releases/latest) 下载 `Zotero-BridgeFlow-2.4.0.xpi`。
 2. 打开 Zotero，进入 **工具 (Tools) → 插件 (Plugins)**，点击右上角齿轮图标选择 **Install Plugin From File…** 并选取 `.xpi` 文件。
 3. 安装后即可直接使用：
    - **`Ctrl+P` / `Cmd+P`**：呼出 Spotlight 全局快速查找与命令面板；
@@ -29,7 +29,23 @@
 
 ---
 
-## 四大核心子系统
+## 功能开关
+
+在 Zotero 设置 → Zotero BridgeFlow 中，工作区页可分别控制科研工作区、跨文献检索、筛选视图、CSV 导出、续读、图表对照、写作检查、论点、审稿意见、简记历史、本机备份、快照预览和 @ 搜索。关闭简记历史会停止后续记录，保留已有版本。更改科研工作区的选项会关闭已打开的科研面板，请先保存编辑。
+
+画廊设置可关闭按文献着色。检阅页可控制批量反查、批量插引和匹配说明。Word 与每日文件夹页分别提供引用列范围切换、手动目录整理的开关。关闭功能不会清空已保存数据。
+
+## 科研工作区与每日文件夹
+
+在 Spotlight 输入 `> 科研工作区`，选择文献后可以录入自定义字段、数值、单位、来源、页码、论点与审稿意见，保存视图并导出 CSV。图表与 SI 对照按已保存的物理页码并排显示 PDF 页面。项目按记录的项目名组织。写作检查只读取 Zotero 的 Word 会话快照，章节由用户标记，覆盖率按整篇文档计算。画廊按条目显示浅色背景，颜色不代表状态。
+
+- 输入 `> 全库批注` 检索当前库 PDF 批注和条目简记，或改选当前分类、选中文献。输入 `@` 分页查找打开的标签。
+- 输入 `> 备份工作区` 导出带 SHA-256 的本地数据包。输入 `> 验证或恢复` 预览并选择模块，仅适用于原文库。恢复前另存副本，评级以本地已有数据优先。此包不包含 Zotero 文库、PDF、Word 文档或宿主设置。
+- 输入 `> 简记历史` 查看所选文献最近 30 个历史版本。科研记录和历史保存于独立的 `reading/research-data.json`。
+- 输入 `> 切换 Word 引用列范围` 可指定当前、单个或所有文档。批量反查仅允许唯一精确匹配经确认后插入。
+- 每日文件夹使用 YYYY / YYYY-MM / YYYY-MM-DD 层级。浏览不会合并目录。输入 `> 检查与整理每日文件夹` 可预览并确认整理历史日期目录。整理会修改 Zotero 分类，请先备份文库。
+
+## 功能模块
 
 ### 1. 阅读工作区与快速查找 (`workspace`)
 
@@ -132,11 +148,11 @@ npm run build   # 编译产物 + 架构守卫 + 确定性打包 dist/Zotero-Brid
 
 ---
 
-## 安装包完整性校验 (`v2.0.0`)
+## 安装包完整性校验 (`v2.4.0`)
 
-- 文件名：`Zotero-BridgeFlow-2.0.0.xpi`（`429,094` 字节，19 个运行时文件，确定性构建）
-- SHA-256：`D5A32203508FA7E701808673FBA0BCD1D4648871C9E6A22780F9CE99F95DC55E`
-- SHA-512：`E588B3D7051779B7CC5FCCAF7F75885CA1B72BC39293AD018C8711DB8F432297349F4CE612F1693C32DD7E257F6636CDE4B9172536D701F768A93D2AA9C44A0F`
+- 文件名：`Zotero-BridgeFlow-2.4.0.xpi`（`447,768` 字节，19 个运行时文件，确定性构建）
+- SHA-256：`C895DCC580099503C6B9C5CE5581A27477B227D0D097781F1A2A53E0E477D2D3`
+- SHA-512：`22D5D93180D7F146789CD34BCB43D55DE818A39134FDC4A4BE2E2FAFC501EB038B7387E70918D860C36F5C643FEAB199D5DE5C18F259970C542B890811D77AEC`
 
 ---
 

@@ -116,6 +116,7 @@ export function buildWordCitationSnapshot(tracker: WordSessionTracker): Citation
 			totalCitedCount: map.size,
 			byItemID: map,
 			orphans: ses.orphans,
+			delayCitationUpdates: ses.delayCitationUpdates,
 		});
 	}
 

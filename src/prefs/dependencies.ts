@@ -125,6 +125,10 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 	setSubtreeDisabled(doc.getElementById('zbf-sub-margin-notes'), !vnOn || !prefs.get('visualNotes.marginNotes.enable'));
 	setSubtreeDisabled(doc.getElementById('zbf-sub-pdf-folder'), !insOn || !prefs.get('inspector.pdfFolder.enable'));
 
+	setSubtreeDisabled(doc.getElementById('zbf-research-options'), !wsOn || !prefs.get('workspace.research.enable'));
+	setControlDisabled(doc.getElementById('zbf-option-workspace-research-compare'), !wsOn || !insOn || !prefs.get('workspace.research.enable'));
+	setControlDisabled(doc.getElementById('zbf-option-wordcite-column-scope'), !wcOn || !prefs.get('wordCite.column.enable'));
+	setControlDisabled(doc.getElementById('zbf-option-inspector-lookup-batchword'), !wcOn || !lookupOn || !prefs.get('inspector.lookup.batch'));
 	setControlDisabled(doc.getElementById('zbf-chk-wc-children'), !wcOn || !prefs.get('wordCite.column.enable'));
 	const wordPanelOn = wcOn && insOn && Boolean(prefs.get('inspector.wordCite.enable'));
 	setSubtreeDisabled(doc.getElementById('zbf-sub-word-panel-card'), !wcOn || !insOn);

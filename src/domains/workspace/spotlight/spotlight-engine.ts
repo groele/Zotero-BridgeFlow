@@ -28,7 +28,9 @@ export class WorkspaceSpotlightEngine {
 		};
 	}
 
-	query(rawTerm: string, win: Window): SpotlightItemResult[] {
+	get pageSize() { return Math.max(10, Math.min(100, Number(this.prefs.get('workspace.spotlightMaxResults')) || 40)); }
+
+	query(rawTerm: string, win: Window, annotationPage = 1): SpotlightItemResult[] {
 		const rawMax = this.prefs.get('workspace.spotlightMaxResults');
 		const maxRes = typeof rawMax === 'number' && Number.isFinite(rawMax) ? Math.max(10, Math.min(100, rawMax)) : 40;
 		const term = rawTerm.trim().toLowerCase();
@@ -54,7 +56,8 @@ export class WorkspaceSpotlightEngine {
 		}
 
 		if (term.startsWith('@')) {
-			return searchOpenTabAnnotations(term.slice(1), win, this.prefs, this.store, this.tabs, maxRes);
+			if (this.prefs.get('workspace.annotationSearch') === false) return [];
+			return searchOpenTabAnnotations(term.slice(1), win, this.prefs, this.store, this.tabs, maxRes * annotationPage + 1);
 		}
 		if (term.startsWith('#') && !/^#\d+$/.test(term)) {
 			return filterOpenTabsByTagOrStatus(term.slice(1), win, this.prefs, this.store, this.tabs, maxRes);

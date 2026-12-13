@@ -1,3 +1,4 @@
+import { galleryToneCss } from './gallery-tones.ts';
 const GALLERY_STYLE_ID = 'zbf-gallery-board-style';
 
 export const GALLERY_BOARD_CSS = `
@@ -127,6 +128,7 @@ export const GALLERY_BOARD_CSS = `
 .zbf-gal-sel-btn.primary { background: #2563eb; border-color: #2563eb; color: #ffffff; font-weight: 600; }
 .zbf-gal-sel-btn.primary:hover { background: #1d4ed8; }
 
+${galleryToneCss}
 @media (prefers-reduced-motion: reduce) {
   #zotero-items-pane[data-zbf-gallery] > #zbf-gallery-panel, .zbf-gal-grid, .zbf-gal-board, .zbf-gal-cover-img, .zbf-gal-empty { animation: none !important; }
   .zbf-gal-card, .zbf-gal-cover-img, .zbf-gal-col, .zbf-gal-tab::after, .zbf-gal-rate-float, .zbf-gal-star { transition: none !important; }

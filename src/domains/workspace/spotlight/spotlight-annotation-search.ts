@@ -39,12 +39,12 @@ export function searchOpenTabAnnotations(
 ): SpotlightItemResult[] {
 	const query = rawQuery.trim().toLowerCase();
 	const tokens = query ? query.split(/\s+/).filter(Boolean) : [];
-	const candidateTabs = getHostTabs(win).filter((t) => t.type !== 'library' && Number(t.data?.itemID || 0) > 0).slice(0, 200);
+	const candidateTabs = getHostTabs(win).filter((t) => t.type !== 'library' && Number(t.data?.itemID || 0) > 0);
 	if (!candidateTabs.length) return [];
 	const hostItems = (globalThis as unknown as { Zotero?: { Items?: { get?: (id: number) => any } } }).Zotero?.Items;
 	const semantics = parseColorSemantics(prefs.get('inspector.annotations.colorLabels'));
 	const out: SpotlightItemResult[] = [];
-	const cap = Math.max(1, Math.min(24, limit));
+	const cap = Math.max(1, limit);
 
 	for (const tab of candidateTabs) {
 		const attID = Number(tab.data?.itemID || 0);

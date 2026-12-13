@@ -13,11 +13,9 @@ import {
 import { executeBatchLookup, splitBatchLookupLines } from './citation-batch-lookup.ts';
 import { openLookupItemPdf, renderLookupEmptyGuide, renderLookupNotFoundGuide } from './citation-lookup-empty.ts';
 import { clearLookupResult, ensureViewFlowStyles, setLookupL10n } from '../csl-preview/inspector-styles.ts';
-
 function resolveActiveLibraryID(pane: any): number | undefined {
 	return resolveActivePaneLibraryID(pane);
 }
-
 export class CitationLookupSectionController {
 	private unregisterFn: Disposable | null = null;
 	private sectionID: string | false = false;
@@ -28,13 +26,11 @@ export class CitationLookupSectionController {
 	private readonly kernel: PluginKernel;
 	private readonly services: ServiceContainer;
 	private readonly engine: CitationLookupEngine;
-
 	constructor(kernel: PluginKernel, services: ServiceContainer, engine: CitationLookupEngine) {
 		this.kernel = kernel;
 		this.services = services;
 		this.engine = engine;
 	}
-
 	setAnchorSectionID(anchorID: string | false): void {
 		this.anchorSectionID = anchorID;
 		this.syncPositionTarget();
@@ -205,7 +201,7 @@ export class CitationLookupSectionController {
 			lookupController?.abort();
 			const controller = new (doc.defaultView?.AbortController ?? AbortController)();
 			lookupController = controller;
-			const batchLines = splitBatchLookupLines(textToSearch);
+			const batchLines = this.kernel.prefs.get('inspector.lookup.batch') !== false ? splitBatchLookupLines(textToSearch) : [];
 			const isActive = () => current === request && libraryID === resolveActiveLibraryID(pane) && body.isConnected && (batchLines.length > 0 || input.value.trim() === textToSearch.trim());
 			if (!textToSearch.trim()) { showEmptyGuide(); return; }
 			if (batchLines.length >= 2) {
@@ -217,7 +213,8 @@ export class CitationLookupSectionController {
 						signal: controller.signal, isActive,
 						onLocate: (id) => locateItemInZoteroLibrary(id, { win: doc.defaultView }),
 						onSelectAll: (ids) => { void Promise.resolve(pane?.selectItems?.(ids)).catch(() => {}); },
-						onCiteWord: wordPort ? (ids) => wordPort.insertItems(ids, doc.defaultView ?? undefined) : undefined,
+						explain: this.kernel.prefs.get('inspector.lookup.explain'),
+						onCiteWord: wordPort && this.kernel.prefs.get('inspector.lookup.batchWord') ? (ids) => wordPort.insertItems(ids, doc.defaultView ?? undefined) : undefined,
 					});
 				} catch (error) {
 					this.kernel.logger.error('inspector:lookup:batch', error);
@@ -226,6 +223,7 @@ export class CitationLookupSectionController {
 				return;
 			}
 			const cb = {
+				explain: this.kernel.prefs.get('inspector.lookup.explain'),
 				resolveItem,
 				onLocate: (id: number) => locateItemInZoteroLibrary(id, { win: doc.defaultView }),
 				onOpenPdf: (target: any) => this.openItemPdf(target, doc.defaultView),

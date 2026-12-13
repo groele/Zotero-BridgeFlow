@@ -1,3 +1,4 @@
+import { fileMembers, retryFiling } from './filing.ts';
 import { decodeRemarkFromExtra } from '../../services/brief-note-codec.ts';
 import { getItemStatus } from '../../services/item-status-rating.ts';
 import { formatReadingProgress } from '../../services/reading-stats.ts';
@@ -23,9 +24,9 @@ export async function backfillDailyCollectionsByDateAdded(
 	win: Window,
 	days: number,
 	options: DailyCollectionOptions,
-): Promise<{ scanned: number; filed: number; collectionsCreated: number }> {
+): Promise<{ failed: number[]; scanned: number; filed: number; collectionsCreated: number }> {
 	const z = (win as any).Zotero;
-	if (!z?.Items?.getAll) return { scanned: 0, filed: 0, collectionsCreated: 0 };
+	if (!z?.Items?.getAll) return { failed: [], scanned: 0, filed: 0, collectionsCreated: 0 };
 	const libraryID = resolveDailyLibraryID(win);
 	const allItems: any[] = (await z.Items.getAll(libraryID, true, false, false)) || [];
 	const cutoff = Date.now() - Math.max(1, days) * 86400000;
@@ -48,24 +49,33 @@ export async function backfillDailyCollectionsByDateAdded(
 		bucket.items.push(item);
 	}
 
+	const failed: number[] = [];
 	let filed = 0;
 	let collectionsCreated = 0;
 	for (const { date, items } of byDay.values()) {
-		const ensured = await ensureDailyCollectionOnly(win, date, options, libraryID);
-		if (!ensured) continue;
+		const ensured = await ensureDailyCollectionOnly(win, date, options, libraryID).catch(() => null);
+		if (!ensured) { failed.push(...items.map(i => i.id)); continue; }
 		collectionsCreated += ensured.createdCount;
-		for (const item of items) {
-			try {
-				const inColl = typeof item.inCollection === 'function' ? item.inCollection(ensured.target.id) : false;
-				if (!inColl && typeof item.addToCollection === 'function') {
-					item.addToCollection(ensured.target.id);
-					if (typeof item.saveTx === 'function') await item.saveTx();
-					filed++;
-				}
-			} catch { /* ignore individual item lock */ }
-		}
+		const result = await fileMembers(items, ensured.target.id, libraryID);
+		filed += result.added;
+		failed.push(...result.failed);
 	}
-	return { scanned, filed, collectionsCreated };
+	if (retryFiling(win, failed)) {
+		const pending = new Set(failed);
+		failed.length = 0;
+		for (const { date, items } of byDay.values()) {
+			const retry = items.filter(i => pending.has(i.id));
+			if (!retry.length) continue;
+			const path = await ensureDailyCollectionOnly(win, date, options, libraryID).catch(() => null);
+			if (!path) { failed.push(...retry.map(i => i.id)); continue; }
+			collectionsCreated += path.createdCount;
+			const result = await fileMembers(retry, path.target.id, libraryID);
+			filed += result.added;
+			failed.push(...result.failed);
+		}
+		if (failed.length) win.alert(failed.join(', '));
+	}
+	return { scanned, filed, collectionsCreated, failed };
 }
 
 export type DailyDigestReadingNotes = Pick<SharedReadingNotesFacade, 'getRemark' | 'getReadingProgress'>;

@@ -1,3 +1,4 @@
+import { researchCommands } from './research-commands.ts';
 import { DisposableStack } from '../../kernel/disposable.ts';
 import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
 import type { CitationBadgeInfo, Disposable, DomainModule, OpenItemRequestPayload, ReaderNeighborsPayload, SpotlightProvider, WorkspaceGroupSummary } from '../../kernel/types.ts';
@@ -85,6 +86,7 @@ export class WorkspaceDomainModule implements DomainModule {
 		if (this.active) return;
 		this.active = true;
 		this.disposables.reset();
+		this.disposables.add(researchCommands(this.kernel, this.store));
 		this.disposables.add(this.kernel.ports.register('workspace', {
 			focusOrOpenItem: (req, win) => this.focusOrOpenItem(req, win),
 			groupOpenTabsByItemIDs: (name, ids, win) => this.groupOpenTabsByItemIDs(name, ids, win),

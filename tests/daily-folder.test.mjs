@@ -376,3 +376,20 @@ test('DailyFolder reconciles misplaced year-day folders and duplicate siblings i
 	assert.equal(target?.id, canonDay1.id);
 	assert.equal(selectedId, canonDay1.id);
 });
+
+test('calendar scans and navigation never mutate custom duplicates or legacy dates', async () => {
+	const nodes = [];
+	let writes = 0;
+	for (const [id,name,parentID] of [[1,'Daily Folder',null],[2,'Research',1],[3,'Research',1],[4,'2026-12-01',1],[5,'2026',1],[6,'2026-12',5],[7,'2026-12-01',6]]) {
+		nodes.push({ id, name, parentID, getChildCollections: () => nodes.filter(n => n.parentID === id),
+			getChildItems: () => [4,7].includes(id) ? [10] : [], eraseTx: () => writes++, saveTx: () => writes++ });
+	}
+	const win = { Zotero: { Collections: { getByLibrary: () => nodes }, Libraries: {userLibraryID: 1},
+		getActiveZoteroPane: () => ({ collectionsView: { selectCollection() {} } }) } };
+	const opts = { rootName: 'Daily Folder', dateFormat: 'YYYY-MM-DD', createIfMissing: false };
+	assert.equal((await scanExistingDailyDates(win, opts.rootName, opts.dateFormat)).get('2026-12-01'), 1);
+	assert.equal((await gotoDailyCollection(win, new Date(2026,11,1), opts)).id, 7);
+	nodes.pop();
+	assert.equal((await gotoDailyCollection(win, new Date(2026,11,1), opts)).id, 4);
+	assert.equal(writes, 0);
+});

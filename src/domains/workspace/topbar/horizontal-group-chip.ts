@@ -1,3 +1,4 @@
+import { openBatch } from '../tabs/batch-open.ts';
 import { createWorkspaceElement } from '../workspace-elements.ts';
 import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
 import type { WorkspaceHoverCard } from '../sidebar/hover-card.ts';
@@ -137,7 +138,7 @@ export function bindHorizontalDropToGroup(deps: HorizontalChipDeps, el: HTMLElem
 		const ids = parseZoteroDraggedItemIDs(de.dataTransfer);
 		if (ids.length) {
 			de.preventDefault();
-			void Promise.all(ids.map((id) => tabs.openVirtualOrItem(win, id, groupId, true))).then(() => onRefresh());
+			void openBatch(win, ids, (id) => tabs.openVirtualOrItem(win, id, groupId, true)).then(() => onRefresh());
 		}
 	});
 }
@@ -171,7 +172,7 @@ function bindHorizontalDropToChip(deps: HorizontalChipDeps, el: HTMLElement, tar
 		const ids = parseZoteroDraggedItemIDs(de.dataTransfer);
 		if (ids.length) {
 			de.preventDefault();
-			void Promise.all(ids.map((id) => tabs.openVirtualOrItem(win, id, target.groupId || undefined, true))).then(() => onRefresh());
+			void openBatch(win, ids, (id) => tabs.openVirtualOrItem(win, id, target.groupId || undefined, true)).then(() => onRefresh());
 		}
 	});
 }
@@ -197,7 +198,7 @@ export function bindHorizontalDropToNewGroup(deps: HorizontalChipDeps, btn: HTML
 		if (ids.length) {
 			de.preventDefault();
 			const grp = store.createGroup('新分组');
-			void Promise.all(ids.map((id) => tabs.openVirtualOrItem(win, id, grp.id, true))).then(() => onRefresh());
+			void openBatch(win, ids, (id) => tabs.openVirtualOrItem(win, id, grp.id, true)).then(() => onRefresh());
 		}
 	});
 }

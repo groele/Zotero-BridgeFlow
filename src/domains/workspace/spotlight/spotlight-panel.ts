@@ -221,10 +221,13 @@ export class WorkspaceSpotlightPanel {
 		].filter((s) => s.items.length > 0);
 	}
 
-	private renderResults(rawQuery: string): void {
+	private renderResults(rawQuery: string, page = 1): void {
 		if (!this.listEl) return;
 		const fragment = this.doc.createDocumentFragment();
-		const all = this.engine.query(rawQuery, this.win);
+		const all = this.engine.query(rawQuery, this.win, page);
+		const limit = this.engine.pageSize * page;
+		const more = rawQuery.trim().startsWith('@') && all.length > limit;
+		if (more) all.pop();
 		const hasQuery = rawQuery.trim().length > 0;
 		const sections = this.partitionSections(all);
 
@@ -277,6 +280,12 @@ export class WorkspaceSpotlightPanel {
 				fragment.appendChild(row);
 				this.rows.push(row);
 			}
+		}
+		if (more) {
+			const next = createWorkspaceElement(this.doc, 'button');
+			next.textContent = tLocale('已开标签 · 加载更多', 'Open tabs · Load more', this.doc);
+			next.onclick = () => this.renderResults(rawQuery, page + 1);
+			fragment.appendChild(next);
 		}
 		this.listEl.replaceChildren(fragment);
 		this.results = visible;

@@ -1,3 +1,4 @@
+import { renderEvidencePage } from './pdf/evidence-preview.ts';
 import { DisposableStack } from '../../kernel/disposable.ts';
 import { tLocale } from '../../kernel/locale.ts';
 import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
@@ -119,6 +120,7 @@ export class InspectorDomainModule implements DomainModule {
 
 		this.disposables.add(
 			this.kernel.ports.register('inspector', {
+				renderEvidencePage,
 				clearCache: (target) => this.clearCache(target),
 				lookupCitation: async (query, options) => {
 					const outcome = await this.lookupEngine.resolveRich(query, options);

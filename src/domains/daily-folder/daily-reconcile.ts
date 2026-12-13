@@ -1,7 +1,8 @@
-import { isDailyLibraryWritable, resolveDailyLibraryID } from './collection-tree.ts';
+import { tLocale } from '../../kernel/locale.ts';
+import { ensureCollection, isDailyLibraryWritable, resolveDailyLibraryID } from './collection-tree.ts';
 
 const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-const ISO_MONTH_RE = /^\d{4}-\d{2}$/;
+const ISO_MONTH_RE = /^\d{4}-(?:0[1-9]|1[0-2])$/;
 const ISO_WEEK_RE = /^\d{4}-W\d{2}$/;
 const ISO_YEAR_RE = /^\d{4}$/;
 
@@ -16,6 +17,7 @@ async function getChildren(node: any): Promise<any[]> {
 }
 
 async function isCollectionEmpty(coll: any): Promise<boolean> {
+	if (!coll.getChildItems || !coll.getChildCollections) return false;
 	const items = typeof coll.getChildItems === 'function' ? (coll.getChildItems(true) || []) : [];
 	if (items.length > 0) return false;
 	const subs = await getChildren(coll);
@@ -26,17 +28,28 @@ async function moveItemsBetween(source: any, target: any): Promise<void> {
 	if (!source || !target || source.id === target.id) return;
 	const items: any[] = typeof source.getChildItems === 'function' ? (source.getChildItems(false) || []) : [];
 	for (const item of items) {
-		try {
-			const inTarget = typeof item.inCollection === 'function' ? item.inCollection(target.id) : false;
-			if (!inTarget && typeof item.addToCollection === 'function') {
-				item.addToCollection(target.id);
-			}
-			if (typeof item.removeFromCollection === 'function') {
-				item.removeFromCollection(source.id);
-			}
-			if (typeof item.saveTx === 'function') await item.saveTx();
-		} catch { /* ignore individual item lock */ }
+		if (!item.inCollection || !item.saveTx || !item.addToCollection || !item.removeFromCollection ||
+			(item.libraryID && item.libraryID !== target.libraryID)) throw new Error('Invalid collection membership');
+		if (!item.inCollection(target.id)) {
+			item.addToCollection(target.id);
+			await item.saveTx();
+		}
+		if (!item.inCollection(target.id)) throw new Error('Target membership unconfirmed');
+		item.removeFromCollection(source.id);
+		await item.saveTx();
 	}
+}
+
+function validChild(parent: any, name: string): boolean {
+	const prefix = String(parent.name).trim();
+	if (!parent.parentID) return ISO_YEAR_RE.test(name);
+	if (ISO_YEAR_RE.test(prefix)) return name.startsWith(prefix + '-') && (ISO_MONTH_RE.test(name) || ISO_WEEK_RE.test(name) || validDay(name));
+	return (ISO_MONTH_RE.test(prefix) && name.startsWith(prefix + '-') || ISO_WEEK_RE.test(prefix) && name.startsWith(prefix.slice(0,4))) && validDay(name);
+}
+
+function validDay(day: string): boolean {
+	const date = new Date(day + 'T00:00:00Z');
+	return ISO_DAY_RE.test(day) && Number.isFinite(date.getTime()) && date.toISOString().slice(0,10) === day;
 }
 
 async function mergeCollectionInto(z: any, source: any, target: any): Promise<void> {
@@ -46,6 +59,7 @@ async function mergeCollectionInto(z: any, source: any, target: any): Promise<vo
 	const targetSubs = await getChildren(target);
 	for (const sub of sourceSubs) {
 		const subName = String(sub?.name || '').trim();
+		if (!validChild(target, subName)) continue;
 		const match = targetSubs.find((t: any) => String(t?.name || '').trim() === subName);
 		if (match) {
 			await mergeCollectionInto(z, sub, match);
@@ -56,21 +70,8 @@ async function mergeCollectionInto(z: any, source: any, target: any): Promise<vo
 		}
 	}
 	if ((await isCollectionEmpty(source)) && typeof source.eraseTx === 'function') {
-		try { await source.eraseTx(); } catch { /* ignore */ }
+		await source.eraseTx();
 	}
-}
-
-async function ensureChild(z: any, parent: any, name: string, libraryID: number): Promise<any | null> {
-	const kids = await getChildren(parent);
-	const existing = kids.find((c: any) => String(c?.name || '').trim() === name);
-	if (existing) return existing;
-	if (typeof z?.Collection !== 'function') return null;
-	const coll = new z.Collection();
-	coll.name = name;
-	coll.libraryID = libraryID;
-	coll.parentID = parent.id;
-	await coll.saveTx();
-	return coll;
 }
 
 async function dedupeSiblings(z: any, nodes: any[]): Promise<any[]> {
@@ -91,9 +92,9 @@ async function dedupeSiblings(z: any, nodes: any[]): Promise<any[]> {
 	return kept;
 }
 
-async function relocateMisplacedDay(z: any, yearNode: any, dayNode: any, dayKey: string, libraryID: number): Promise<void> {
+async function relocateMisplacedDay(win: Window, z: any, yearNode: any, dayNode: any, dayKey: string, libraryID: number): Promise<void> {
 	const monthName = dayKey.slice(0, 7);
-	const monthNode = await ensureChild(z, yearNode, monthName, libraryID);
+	const monthNode = await ensureCollection(win, monthName, yearNode.id, libraryID);
 	if (!monthNode) return;
 	const monthDays = await getChildren(monthNode);
 	const existingDay = monthDays.find((c: any) => String(c?.name || '').trim() === dayKey);
@@ -128,31 +129,31 @@ export async function reconcileDailyFolderTree(
 		const [root] = await dedupeSiblings(z, roots);
 		if (!root) return;
 
-		const yearNodes = await dedupeSiblings(z, await getChildren(root));
+		const yearNodes = await dedupeSiblings(z, (await getChildren(root)).filter(c => validChild(root, String(c.name).trim())));
 		for (const yearNode of yearNodes) {
 			const yName = String(yearNode?.name || '').trim();
 			if (!ISO_YEAR_RE.test(yName)) continue;
-			const yearChildren = await dedupeSiblings(z, await getChildren(yearNode));
+			const yearChildren = await dedupeSiblings(z, (await getChildren(yearNode)).filter(c => validChild(yearNode, String(c.name).trim())));
 			for (const child of yearChildren) {
 				const cName = String(child?.name || '').trim();
 				if (ISO_DAY_RE.test(cName)) {
-					await relocateMisplacedDay(z, yearNode, child, cName, libraryID);
+					await relocateMisplacedDay(win, z, yearNode, child, cName, libraryID);
 				} else if (ISO_WEEK_RE.test(cName)) {
 					for (const wChild of await getChildren(child)) {
 						const wName = String(wChild?.name || '').trim();
-						if (ISO_DAY_RE.test(wName)) {
-							await relocateMisplacedDay(z, yearNode, wChild, wName, libraryID);
+						if (validChild(child, wName)) {
+							await relocateMisplacedDay(win, z, yearNode, wChild, wName, libraryID);
 						}
 					}
 					if ((await isCollectionEmpty(child)) && typeof child.eraseTx === 'function') {
-						try { await child.eraseTx(); } catch { /* ignore */ }
+						await child.eraseTx();
 					}
 				}
 			}
-			const refreshedMonths = await dedupeSiblings(z, await getChildren(yearNode));
+			const refreshedMonths = await dedupeSiblings(z, (await getChildren(yearNode)).filter(c => validChild(yearNode, String(c.name).trim())));
 			for (const mNode of refreshedMonths) {
 				if (ISO_MONTH_RE.test(String(mNode?.name || '').trim())) {
-					await dedupeSiblings(z, await getChildren(mNode));
+					await dedupeSiblings(z, (await getChildren(mNode)).filter(c => validChild(mNode, String(c.name).trim())));
 				}
 			}
 		}
@@ -164,4 +165,34 @@ export async function reconcileDailyFolderTree(
 	} finally {
 		if (inFlightReconcile.get(lockKey) === task) inFlightReconcile.delete(lockKey);
 	}
+}
+
+export async function reviewDailyRepair(win: Window, rootName: string) {
+	const libraryID = resolveDailyLibraryID(win);
+	const t = (zh:string,en:string) => tLocale(zh,en,win.document);
+	if (!isDailyLibraryWritable(win,libraryID)) return win.alert(t('当前文库只读','Read-only library'));
+	const z = (win as unknown as { Zotero: { Collections: {getByLibrary(id:number): {name:string;parentID:number;id:number}[]} } }).Zotero;
+	const root = rootName.trim() || 'Daily Folder';
+	const roots = z.Collections.getByLibrary(libraryID).filter(c => !c.parentID && c.name.trim() === root);
+	const lines:string[]=[];
+	async function inspect(nodes: typeof roots, prefix:string) {
+		const seen=new Map<string,number>();
+		for (const node of [...nodes].sort((a,b)=>a.id-b.id)) {
+			const name=node.name.trim();
+			const path=prefix+'/'+name;
+			const previous=seen.get(name);
+			if(previous) lines.push(path+' #'+node.id+' → #'+previous);
+			else seen.set(name,node.id);
+			if(validDay(name) && !prefix.endsWith('/'+name.slice(0,7))) lines.push(path+' → '+name.slice(0,7)+'/'+name);
+			if(ISO_WEEK_RE.test(name)) lines.push(path+' → '+t('迁移日期后移除空周目录','Remove week if empty after migration'));
+			if(!validDay(name)) await inspect((await getChildren(node)).filter(c=>validChild(node,String(c.name).trim())),path);
+		}
+	}
+	await inspect(roots,'');
+	if(!lines.length) return win.alert(t('没有发现需要整理的目录','No repairs needed'));
+	if(!win.confirm(t('合并同名日期目录并移除空壳。请先备份 Zotero 文库。','Merge duplicate date folders and remove empty shells. Back up Zotero first.')+'\n'+lines.join('\n'))) return;
+	try {
+		await reconcileDailyFolderTree(win,root,libraryID);
+		win.alert(t('整理结束，请复核目录。','Repair finished. Review the folders.'));
+	} catch(error) {win.alert(t('整理中断，请核对已完成的操作。','Repair interrupted. Check completed changes.')+String(error));}
 }

@@ -1,3 +1,4 @@
+import { backgroundPool } from './task-pool.ts';
 import {
 	computeCoverCacheEvictions,
 	createGalleryScrollIdle,
@@ -248,7 +249,7 @@ export function requestGalleryPdfCover(opts: {
 					return cand.url;
 				}
 			}
-			const rendered = await renderQueue(async () => {
+			const rendered = await renderQueue(() => backgroundPool.submit(async () => {
 				if (sig.aborted) return false;
 				const timeoutCtrl = makeAbortController(doc?.defaultView);
 				const onParentAbort = () => timeoutCtrl.abort();
@@ -264,7 +265,7 @@ export function requestGalleryPdfCover(opts: {
 					clearTimeout(timer);
 					sig.removeEventListener('abort', onParentAbort);
 				}
-			}, sig, rank);
+			}, 1, sig), sig, rank);
 			if (sig.aborted || jobEpoch !== cacheEpoch) return null;
 			if (!isValidJpegDataUrl(rendered)) {
 				setBounded(failedRetryAt, jobKey, Date.now() + FAIL_COOLDOWN_MS);

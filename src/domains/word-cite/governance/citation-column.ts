@@ -6,6 +6,8 @@ import type { WordSessionTracker } from '../ipc/session-tracker.ts';
 export class CitationColumnController {
 	private readonly registeredKeys = new Set<string>();
 	private active = false;
+	private scope = '';
+	setScope(id: string): void { this.scope = id; }
 	private cachedSessionID: string | null | undefined;
 	private cachedSessionAt = 0;
 
@@ -45,7 +47,7 @@ export class CitationColumnController {
 				const id = Number(item?.id || 0);
 				const parentID = Number(item?.parentItemID || 0);
 				if (!id || (parentID > 0 && !this.kernel.prefs.get('wordCite.column.showChildren'))) return '';
-				const preferred = this.resolvePreferredSessionID();
+				const preferred = this.scope || this.resolvePreferredSessionID();
 				const direct = this.tracker.getCitationDisplayForItem(id, preferred);
 				if (direct) return direct;
 				return parentID > 0 ? this.tracker.getCitationDisplayForItem(parentID, preferred) : '';

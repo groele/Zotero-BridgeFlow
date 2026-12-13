@@ -285,7 +285,7 @@ export class GalleryBoardController {
 			});
 			const vpRes = renderGalleryViewport({
 				doc, zh, mode: st.mode, groupBy: st.groupBy, cardMinWidth: cardWidth, density,
-				sorted, rawItems, getSelectedIDs: () => st.selectedIDs,
+				paperTones: this.kernel.prefs.get('visualNotes.gallery.paperTones'), sorted, rawItems, getSelectedIDs: () => st.selectedIDs,
 				columnOrder: st.columnOrders.get(st.groupBy), measurements: st.measurements,
 				excludedTag, ratingStorage,
 				syncZoteroTagColor: Boolean(this.kernel.prefs.get('visualNotes.statusSyncZoteroTagColor')),

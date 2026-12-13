@@ -1,5 +1,7 @@
+import { tLocale } from '../../kernel/locale.ts';
+import { fileMembers, retryFiling } from './filing.ts';
 import { resolveActivePaneLibraryID } from '../../services/host/host-queries.ts';
-import { reconcileDailyFolderTree } from './daily-reconcile.ts';
+
 
 export type DailyHierarchyMode = 'year-month-day' | 'year-week-day' | 'year-day';
 
@@ -94,7 +96,7 @@ export async function ensureCollection(
 		const list: any[] = parentID
 			? (z.Collections.getByParent?.(parentID) || [])
 			: (z.Collections.getByLibrary?.(libraryID) || []).filter((c: any) => !c.parentID);
-		const existing = list.find((c) => String(c?.name || '').trim() === cleanName);
+		const existing = [...list].sort((a,b) => a.id-b.id).find((c) => String(c?.name || '').trim() === cleanName);
 		if (existing) return existing;
 
 		const coll = new z.Collection();
@@ -112,39 +114,41 @@ export async function ensureCollection(
 	}
 }
 
-export async function scanExistingDailyDates(
-	win: Window,
-	rootName: string,
-	dateFormat: string,
-): Promise<Map<string, number>> {
-	const found = new Map<string, number>();
-	const z = (win as any).Zotero;
-	if (!z?.Collections) return found;
-	const cleanRoot = String(rootName || 'Daily Folder').trim() || 'Daily Folder';
-	const libraryID = resolveDailyLibraryID(win);
-	await reconcileDailyFolderTree(win, cleanRoot, libraryID);
-	const roots: any[] = (z.Collections.getByLibrary?.(libraryID) || []).filter(
-		(c: any) => !c.parentID && String(c?.name || '').trim() === cleanRoot,
-	);
-	const root = roots[0];
-	if (!root) return found;
-
-	const collectFromNode = async (node: any, depth: number) => {
-		if (!node || depth > 3) return;
-		const children: any[] = (await node.getChildCollections?.()) || [];
-		for (const child of children) {
-			const key = parseDayKeyFromName(String(child?.name || ''), dateFormat);
-			if (key) {
-				const count = typeof child.getChildItems === 'function'
-					? Number(child.getChildItems(true)?.length || 0)
-					: 0;
-				found.set(key, (found.get(key) ?? 0) + count);
-			} else if (depth < 3) {
-				await collectFromNode(child, depth + 1);
+async function dailyPaths(win: Window, rootName: string, format: string, only?: string) {
+	const library = resolveDailyLibraryID(win);
+	const collections = (win as any).Zotero?.Collections;
+	const roots = (collections?.getByLibrary?.(library) || []).filter((c: any) =>
+		!c.parentID && String(c.name).trim() === (rootName.trim() || 'Daily Folder'));
+	const paths = new Map<string, any[][]>();
+	async function visit(path: any[]): Promise<void> {
+		const children = await path.at(-1).getChildCollections?.() || [];
+		for (const child of [...children].sort((a,b) => a.id-b.id)) {
+			const name = String(child.name).trim();
+			const day = parseDayKeyFromName(name, format);
+			if (day) {
+				if (only && only !== day) continue;
+				const parsed = new Date(day + 'T00:00:00Z');
+				if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0,10) !== day) continue;
+				const list = paths.get(day) ?? [];
+				list.push([...path, child]);
+				paths.set(day, list);
+			} else if ((path.length === 1 && /^\d{4}$/.test(name) && (!only || only.startsWith(name))) ||
+				(path.length === 2 && /^\d{4}-(?:W\d\d|\d\d)$/.test(name) && (!only || name.includes('W') || only.startsWith(name)))) {
+				await visit([...path, child]);
 			}
 		}
-	};
-	await collectFromNode(root, 1);
+	}
+	for (const root of [...roots].sort((a,b) => a.id-b.id)) await visit([root]);
+	return paths;
+}
+
+export async function scanExistingDailyDates(win: Window, rootName: string, dateFormat: string): Promise<Map<string, number>> {
+	const found = new Map<string, number>();
+	for (const [day, paths] of await dailyPaths(win, rootName, dateFormat)) {
+		const ids = new Set<number>();
+		for (const path of paths) for (const item of path.at(-1).getChildItems?.(true) || []) ids.add(item.id ?? item);
+		found.set(day, ids.size);
+	}
 	return found;
 }
 
@@ -166,7 +170,7 @@ export async function ensureDailyCollectionOnly(
 		const list: any[] = parentID
 			? (z.Collections.getByParent?.(parentID) || [])
 			: (z.Collections.getByLibrary?.(libraryID) || []).filter((c: any) => !c.parentID);
-		const had = list.some((c) => String(c?.name || '') === seg);
+		const had = list.some((c) => String(c?.name || '').trim() === seg.trim());
 		const node = await ensureCollection(win, seg, parentID, libraryID);
 		if (!node) return null;
 		if (!had) createdCount++;
@@ -181,10 +185,11 @@ export async function getDailyCollectionItems(
 	date: Date,
 	options: DailyCollectionOptions,
 ): Promise<any[]> {
-	const path = await findDailyCollectionPath(win, date, options.rootName, options.dateFormat, options.hierarchyMode);
-	const target = path?.[path.length - 1];
-	if (!target || typeof target.getChildItems !== 'function') return [];
-	const items: any[] = target.getChildItems(false) || [];
+	const key = formatIsoDateKey(date);
+	const paths = (await dailyPaths(win, options.rootName, options.dateFormat, key)).get(key) ?? [];
+	const unique = new Map<number, any>();
+	for (const path of paths) for (const item of path.at(-1).getChildItems?.(false) || []) if (item?.id) unique.set(item.id, item);
+	const items = [...unique.values()];
 	return items.filter((it) => it && (typeof it.isRegularItem === 'function' ? it.isRegularItem() : !it.parentItemID && Boolean(it.id)));
 }
 
@@ -194,42 +199,38 @@ export async function fileItemsToDailyCollection(
 	date: Date,
 	options: DailyCollectionOptions,
 	explicitLibraryID?: number,
-): Promise<{ added: number; totalSelected: number; collection: any | null }> {
+): Promise<{ failed: number[]; added: number; totalSelected: number; collection: any | null }> {
 	const topItems = items.filter((it) =>
 		it && (typeof it.isRegularItem === 'function' ? it.isRegularItem() : !it.parentItemID && Boolean(it.id))
 		&& isDailyLibraryWritable(win, Number(it.libraryID || 0)),
 	);
 	if (!topItems.length) {
-		return { added: 0, totalSelected: 0, collection: null };
+		return { failed: [], added: 0, totalSelected: 0, collection: null };
 	}
 	const targetLibID = explicitLibraryID && explicitLibraryID > 0
 		? explicitLibraryID
 		: (Number(topItems[0]?.libraryID || 0) || resolveDailyLibraryID(win));
-	const ensured = await ensureDailyCollectionOnly(win, date, options, targetLibID);
+	const ensured = await ensureDailyCollectionOnly(win, date, options, targetLibID).catch(() => null);
 	const target = ensured?.target ?? null;
 	if (!target) {
-		return { added: 0, totalSelected: topItems.length, collection: null };
+		win.alert?.(tLocale('无法访问归档目录，未归档条目 ID ','Cannot access folder. Unfiled IDs ',win.document) + topItems.map(i=>i.id).join(', '));
+		return { failed: topItems.map(i => i.id), added: 0, totalSelected: topItems.length, collection: null };
 	}
-	let added = 0;
-	for (const item of topItems) {
-		try {
-			if (item.libraryID && Number(item.libraryID) !== targetLibID) continue;
-			const inColl = typeof item.inCollection === 'function' ? item.inCollection(target.id) : false;
-			if (!inColl && typeof item.addToCollection === 'function') {
-				item.addToCollection(target.id);
-				if (typeof item.saveTx === 'function') await item.saveTx();
-				added++;
-			}
-		} catch { /* ignore individual item lock */ }
+	const result = await fileMembers(topItems, target.id, targetLibID);
+	if (retryFiling(win, result.failed)) {
+		const retry = await fileMembers(topItems.filter(i => result.failed.includes(i.id)), target.id, targetLibID);
+		result.added += retry.added;
+		result.failed = retry.failed;
+		if (retry.failed.length) win.alert(retry.failed.join(', '));
 	}
-	return { added, totalSelected: topItems.length, collection: target };
+	return { ...result, totalSelected: topItems.length, collection: target };
 }
 
 export async function addSelectedItemsToDailyCollection(
 	win: Window,
 	date: Date,
 	options: DailyCollectionOptions,
-): Promise<{ added: number; totalSelected: number; collection: any | null }> {
+): Promise<{ failed: number[]; added: number; totalSelected: number; collection: any | null }> {
 	const pane = getWindowPane(win);
 	const selected: any[] = pane?.getSelectedItems?.() || [];
 	return fileItemsToDailyCollection(win, selected, date, options);
@@ -242,22 +243,10 @@ export async function findDailyCollectionPath(
 	dateFormat: string,
 	hierarchyMode: DailyHierarchyMode = 'year-month-day',
 ): Promise<any[] | null> {
-	const z = (win as any).Zotero;
-	if (!z?.Collections) return null;
-	const cleanRoot = String(rootName || 'Daily Folder').trim() || 'Daily Folder';
-	const libraryID = resolveDailyLibraryID(win);
-	let current = (z.Collections.getByLibrary?.(libraryID) || []).find(
-		(c: any) => !c.parentID && String(c?.name || '').trim() === cleanRoot,
-	);
-	if (!current) return null;
-	const path: any[] = [current];
-	for (const seg of buildDailyPathSegments(date, dateFormat, hierarchyMode)) {
-		const next = ((await current.getChildCollections?.()) || []).find((c: any) => String(c?.name || '').trim() === seg);
-		if (!next) return null;
-		path.push(next);
-		current = next;
-	}
-	return path;
+	const key = formatIsoDateKey(date);
+	const paths = (await dailyPaths(win, rootName, dateFormat, key)).get(key) ?? [];
+	return paths.find(path => path.length === 4 && path[1].name.trim() === key.slice(0,4)
+		&& path[2].name.trim() === key.slice(0,7)) ?? paths[0] ?? null;
 }
 
 export async function gotoDailyCollection(
@@ -269,7 +258,6 @@ export async function gotoDailyCollection(
 	const pane = getWindowPane(win);
 	if (!pane) return null;
 
-	await reconcileDailyFolderTree(win, options.rootName);
 	let path = await findDailyCollectionPath(win, date, options.rootName, options.dateFormat, options.hierarchyMode);
 	if (!path && options.createIfMissing) {
 		path = (await ensureDailyCollectionOnly(win, date, options))?.path ?? null;
@@ -297,7 +285,7 @@ export async function gotoDailyCollection(
 		const node = path[p];
 		for (let i = cursor; i < view.rowCount; i++) {
 			const row = view.getRow(i);
-			if (row?.ref?.id === node.id || row?.ref?.name === node.name) {
+			if (row?.ref?.id === node.id) {
 				if (p < path.length - 1 && view.isContainer?.(i) && !view.isContainerOpen?.(i)) {
 					view.toggleOpenState(i);
 					await z.Promise?.delay?.(160);

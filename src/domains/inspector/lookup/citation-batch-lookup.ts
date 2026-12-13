@@ -76,6 +76,7 @@ export interface BatchLookupLineResult {
 }
 
 export async function executeBatchLookup(opts: {
+	readonly explain?: boolean;
 	readonly lines: readonly string[];
 	readonly doc: Document;
 	readonly statusDiv: HTMLElement;
@@ -103,7 +104,7 @@ export async function executeBatchLookup(opts: {
 	}
 	if (signal.aborted || !isActive()) return;
 
-	const matchedIDs = [...new Set(results.map((r) => r.best?.itemID || 0).filter((id) => id > 0))];
+	const matchedIDs = [...new Set(results.filter(r => r.outcome.candidates.length === 1 && (r.best?.source === "doi" || r.best?.source === "physical-exact")).map((r) => r.best?.itemID || 0).filter((id) => id > 0))];
 	clearLookupResult(statusDiv);
 
 	const card = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
@@ -136,6 +137,17 @@ export async function executeBatchLookup(opts: {
 				btn.disabled = true;
 			}
 		}
+		if (entry.best) {
+			const eligible = entry.outcome.candidates.length === 1 && ['doi','physical-exact'].includes(entry.best.source);
+			btn.textContent = (eligible ? '✓ ' : '△ ') + entry.best.title + (opts.explain === false ? '' : ' · ' + entry.best.source + ' · ' + entry.best.score)
+				+ (eligible ? '' : (zh ? ' · 需核实，已排除' : ' · Review, excluded'));
+			for (const other of entry.outcome.candidates.slice(1)) {
+				const alt = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
+				alt.textContent = other.title + (opts.explain === false ? '' : ' · ' + other.source + ' · ' + other.score);
+				alt.onclick = () => { void opts.onLocate(other.itemID); };
+				li.appendChild(alt);
+			}
+		}
 		li.appendChild(btn);
 		ul.appendChild(li);
 	}
@@ -157,10 +169,12 @@ export async function executeBatchLookup(opts: {
 			citeBtn.textContent = origLabel;
 			const insertWord = opts.onCiteWord;
 			citeBtn.addEventListener('click', async () => {
-				if (citeBtn.disabled) return;
+				if (citeBtn.disabled || !isActive() || signal.aborted) return;
+				if (!doc.defaultView?.confirm(zh ? '确认将唯一精确命中插入 Word？' : 'Insert unique exact matches into Word?')) return;
 				citeBtn.disabled = true;
 				citeBtn.textContent = zh ? '正在插入 Word…' : 'Inserting…';
 				try {
+					if (!isActive() || signal.aborted) return;
 					await insertWord(matchedIDs);
 					if (citeBtn.isConnected) citeBtn.textContent = zh ? '✓ 已触发插入' : '✓ Sent to Word';
 				} catch {

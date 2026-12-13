@@ -1,3 +1,4 @@
+import { previewRestore } from './restore-preview.ts';
 import { projectWorkspaceTabs } from './tab-projection.ts';
 import { closeWorkspaceTabs, isTabBusy } from './tab-close.ts';
 import type { TypedEventBus } from '../../../kernel/event-bus.ts';
@@ -24,14 +25,12 @@ import {
 	type ReadingTrackOptions,
 } from './tab-actions-helpers.ts';
 import type { TabCloseOptions, TrackedTab, WorkspaceSession } from '../types.ts';
-
 export class WorkspaceTabController {
 	private readonly prefs: UnifiedPrefService;
 	private readonly store: WorkspaceStateStore;
 	private readonly clipboard: UnifiedClipboardService;
 	private readonly bus?: TypedEventBus;
 	private readonly closedByWindow = new WeakMap<Window, ClosedTabRecord[]>();
-
 	private closedHistory(win: Window): ClosedTabRecord[] {
 		let history = this.closedByWindow.get(win);
 		if (!history) { history = []; this.closedByWindow.set(win, history); }
@@ -198,7 +197,11 @@ export class WorkspaceTabController {
 	}
 
 	async restoreSession(win: Window, session: WorkspaceSession, merge = true): Promise<number> {
-		this.store.restoreSessionLayout(session, merge, this.openKeys(win));
+		const keys = this.openKeys(win);
+		const mode = this.prefs.get('workspace.restorePreview') ? previewRestore(win, this.store, session, keys, merge) : merge;
+		if (mode === null) return 0;
+		if (Array.isArray(mode)) return restoreSessionTabsAndLayout(win, this.store, { openKeys: mode });
+		this.store.restoreSessionLayout(session, mode, keys);
 		return restoreSessionTabsAndLayout(win, this.store, session);
 	}
 

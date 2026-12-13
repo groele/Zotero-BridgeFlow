@@ -1,3 +1,4 @@
+import { backgroundPool } from '../../../services/task-pool.ts';
 import { yieldToHost } from '../../../services/cooperative-scheduling.ts';
 import { awaitCrossCompartment, unwrapXray } from '../../../services/host/host-queries.ts';
 import { cachePdfPageTextItems, type RawPdfTextItem } from '../../../services/host/reader-figure-crop-zones.ts';
@@ -245,7 +246,7 @@ export async function extractPdfFiguresIndex(
 		for (let p = startPage; p <= endPage; p++) pageNums.push(p);
 
 		const batchResults = await Promise.all(
-			pageNums.map(async (p) => {
+			pageNums.map((p) => backgroundPool.submit(async () => {
 				try {
 					const rawPage = await awaitCrossCompartment<unknown>(pdfDoc.getPage!(p));
 					const page = unwrapXray(rawPage) as { getTextContent?: () => unknown } | null;
@@ -257,7 +258,7 @@ export async function extractPdfFiguresIndex(
 				} catch {
 					return { p, scored: [] as ScoredFigureEntry[] };
 				}
-			}),
+			})),
 		);
 
 		for (const { p, scored } of batchResults) {

@@ -1,3 +1,4 @@
+import { galleryTones } from './gallery-tones.ts';
 import { openLibraryItem } from '../../../services/open-library-item.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import { collectHubAnnotations, collectHubNotes } from '../../../services/collection-notes.ts';
@@ -33,6 +34,7 @@ export function renderGalleryViewport(opts: {
 	zh: boolean;
 	mode: GalleryMode;
 	groupBy: GalleryGroupBy;
+	paperTones?: boolean;
 	cardMinWidth: number;
 	density: 'comfortable' | 'compact';
 	sorted: readonly GalleryCardModel[];
@@ -76,6 +78,7 @@ export function renderGalleryViewport(opts: {
 	const hydrator = createViewportCoverHydrator(viewport, doc);
 
 	if (opts.mode === 'gallery') {
+		const tones = opts.paperTones === false ? null : galleryTones(doc, sorted);
 		const grid = galEl(doc, 'div');
 		grid.className = 'zbf-gal-grid';
 		viewport.appendChild(grid);
@@ -83,7 +86,11 @@ export function renderGalleryViewport(opts: {
 			doc, scroll: viewport, content: grid, board: false,
 			cardMinWidth: opts.cardMinWidth, gap, estimateHeight, measurements: opts.measurements,
 			items: sorted.map((c) => ({ id: c.itemID, key: String(c.itemID), data: c })),
-			createCard: ({ data }) => opts.makeCard(data, false),
+			createCard: ({ data }) => {
+				const card = opts.makeCard(data, false);
+				if (tones) card.setAttribute('data-paper-tone', String(tones.get(data.itemID)));
+				return card;
+			},
 			onCardMounted: (cardEl) => hydrator.observeCard(cardEl),
 			onCardUnmounted: (cardEl) => hydrator.unobserveCard(cardEl),
 		});

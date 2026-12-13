@@ -348,7 +348,7 @@ export function bindPreferenceActions(
 				`✓ Backfilled ${days}d: scanned ${res?.scanned ?? 0}, filed ${res?.filed ?? 0}`,
 				doc,
 			);
-			setRawStatusFeedback(doc, msg);
+			setRawStatusFeedback(doc, res?.failed?.length ? tLocale('归档失败 ID：', 'Failed IDs: ', doc) + res.failed.join(', ') : msg);
 		});
 	}
 }
