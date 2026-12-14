@@ -61,7 +61,7 @@ function isTuple6(v: unknown): v is Matrix {
 	);
 }
 
-export function collectPdfGraphics(rawOperators: OperatorList, page: Rect, tableRulesOut?: Rect[]): Rect[] {
+export function collectPdfGraphics(rawOperators: OperatorList, page: Rect, tableRulesOut?: Rect[], imagesOut?: Rect[]): Rect[] {
 	const operators = unwrapXray(rawOperators);
 	const fnArr = operators.fnArray;
 	const argsArr = operators.argsArray;
@@ -106,10 +106,13 @@ export function collectPdfGraphics(rawOperators: OperatorList, page: Rect, table
 			const box = transformRect(IMAGE_RECT, matrix);
 			const width = box[2] - box[0];
 			const height = box[3] - box[1];
-			if (width >= 14 && height >= 14 && width <= pageWidth * 0.97 && height <= pageHeight * 0.90) {
-				graphics.push(box);
+			if (width >= 14 && height >= 14) {
+				if (width <= pageWidth * 0.97 && height <= pageHeight * 0.90) {
+					graphics.push(box);
+				}
+				if (op === OPS.image || op === OPS.inlineImage) imagesOut?.push(box);
 			}
-		} else if (op === OPS.path) {
+		} else if (op === OPS.path && !imagesOut) {
 			const args = unwrapXray(argsArr[i]) as unknown[] | undefined;
 			const drawOp = Number(args?.[0]);
 			// Filter out invisible PDF clipping paths (re W n -> OPS.endPath = 28)

@@ -9,6 +9,7 @@ import {
 export interface FigureThumbnailTarget {
 	readonly kind: 'figure' | 'table';
 	readonly pageNumber: number;
+	readonly rect?: Rect;
 	readonly x?: number;
 	readonly endX?: number;
 	readonly y?: number;
@@ -169,7 +170,7 @@ function findAboveCaptionCrop(
 	}
 
 	const candidates = graphics.filter(([left, bottom, right, top]) =>
-		bottom >= y - 4 && bottom <= y + 165 && top <= ceilingY && right >= minLeft && left <= page[2],
+		bottom >= y - 4 && top <= ceilingY && right >= minLeft && left <= page[2],
 	);
 	const score = ([left, bottom, right]: Rect) =>
 		Math.abs(bottom - y) + Math.max(left - x, x - right, 0) * 0.65;

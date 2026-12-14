@@ -73,6 +73,7 @@ export async function resolveFigureCrop(
 	target: FigureThumbnailTarget,
 	loadedPage?: ThumbnailPage,
 ): Promise<Rect | null> {
+	if (target.rect) return target.rect;
 	if (target.x === undefined || target.y === undefined) return null;
 	const doc = unwrapXray(pdf);
 	let layouts = layoutsByPdf.get(doc);

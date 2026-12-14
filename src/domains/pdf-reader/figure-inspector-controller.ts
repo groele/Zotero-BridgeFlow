@@ -14,7 +14,7 @@ import {
 } from '../../services/host/host-queries.ts';
 import { getReaderPdfSurface } from '../../services/host/reader-margin-adapter.ts';
 import { createReaderFigureThumbnailRenderer } from '../../services/host/reader-figure-thumbnail.ts';
-import { extractPdfFiguresIndex, type PdfIndexDocLike } from '../../services/pdf-figures/figure-index-extract.ts';
+import { applyReaderLabels, extractPdfFiguresIndex, type PdfIndexDocLike } from '../../services/pdf-figures/figure-index-extract.ts';
 import {
 	FIG_INSPECTOR_BTN_CLASS,
 	FigureInspectorPanel,
@@ -225,10 +225,15 @@ export class ReaderFigureInspectorController {
 					panel.showError(tLocale('PDF 文档仍在加载，请稍后再试', 'PDF document is still loading, please retry', chromeDoc));
 					return;
 				}
-				const labels = await waitForReaderPageLabels(reader, controller.signal);
-				const entries = await extractPdfFiguresIndex(attachmentID, pdfDoc, controller.signal, labels);
-				const renderer = viewWin && createReaderFigureThumbnailRenderer(viewWin, pdfDoc);
-				if (!controller.signal.aborted) panel.setEntries(entries, renderer || undefined);
+				const renderer = viewWin ? createReaderFigureThumbnailRenderer(viewWin, pdfDoc) : undefined;
+				const labels = waitForReaderPageLabels(reader, controller.signal).catch(() => undefined);
+				const entries = await extractPdfFiguresIndex(attachmentID, pdfDoc, controller.signal, undefined, partial => {
+					if (!controller.signal.aborted) panel.setEntries(partial, renderer, true);
+				});
+				if (controller.signal.aborted) return;
+				panel.setEntries(entries, renderer);
+				const labeled = applyReaderLabels(entries, await labels);
+				if (labeled !== entries && !controller.signal.aborted) panel.setEntries(labeled, renderer);
 			} catch {
 				if (!controller.signal.aborted) {
 					panel.showError(tLocale('无法读取当前 PDF 图表目录', 'Unable to extract figures from this PDF', chromeDoc));

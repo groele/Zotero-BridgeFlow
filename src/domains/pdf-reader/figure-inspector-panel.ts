@@ -47,7 +47,8 @@ export class FigureInspectorPanel {
 	private resultsReady = false;
 	private activeEntryID: string | null = null;
 	private thumbnailRenderer?: FigureThumbnailRenderer;
-	private stopThumbnails?: () => void;
+	private stopThumbnails?: ReturnType<typeof bindFigureThumbnailList>;
+	private scanning = false;
 	private readonly thumbnailCache = new Map<string, FigureThumbnail>();
 	private previousTab: Element | null = null;
 
@@ -83,6 +84,8 @@ export class FigureInspectorPanel {
 
 	private showNotice(message: string): void {
 		this.resultsReady = false;
+		this.stopThumbnails?.();
+		this.stopThumbnails = undefined;
 		const panel = this.ensurePanel();
 		if (!panel) return;
 		const status = panel.querySelector('.zbf-fi-count');
@@ -96,12 +99,18 @@ export class FigureInspectorPanel {
 		}
 	}
 
-	setEntries(entries: readonly PdfFigureEntry[], renderer?: FigureThumbnailRenderer): void {
-		if (this.entries !== entries) this.thumbnailCache.clear();
+	setEntries(entries: readonly PdfFigureEntry[], renderer?: FigureThumbnailRenderer, scanning = false): void {
+		const continuing = this.resultsReady && this.thumbnailRenderer === renderer;
+		const append = continuing && !this.searchText && this.filterKind === 'all' && this.entries.length > 0
+			&& this.entries.every((entry, i) => entry === entries[i]);
+		if (!continuing && this.entries !== entries) this.thumbnailCache.clear();
+		const previous = this.entries.length;
 		this.entries = entries;
 		this.thumbnailRenderer = renderer;
 		this.resultsReady = true;
-		this.renderList();
+		this.scanning = scanning;
+		this.panelEl?.setAttribute('aria-busy', String(scanning));
+		this.renderList(append ? previous : 0, continuing);
 	}
 
 	hide(): void {
@@ -203,16 +212,18 @@ export class FigureInspectorPanel {
 		return panel;
 	}
 
-	private renderList(): void {
+	private renderList(appendFrom = 0, preservePosition = false): void {
 		if (!this.resultsReady) return;
 		const panel = this.ensurePanel();
 		if (!panel) return;
 		const list = panel.querySelector?.('.zbf-fi-list') as HTMLElement | null;
 		if (!list) return;
-		this.stopThumbnails?.();
-		this.stopThumbnails = undefined;
-		list.textContent = '';
-		list.scrollTop = 0;
+		const previousTop = preservePosition ? list.scrollTop : 0;
+		if (!appendFrom) {
+			this.stopThumbnails?.();
+			this.stopThumbnails = undefined;
+			list.textContent = '';
+		}
 		const normalize = (value: string) => value.normalize('NFKC').toLowerCase().trim();
 		const labelKey = (value: string) => normalize(value).replace(/[.\s]+/g, '').replace(/^figure(?=s?\d)/, 'fig');
 		const query = normalize(this.searchText);
@@ -226,7 +237,7 @@ export class FigureInspectorPanel {
 		const count = panel.querySelector('.zbf-fi-count');
 		if (count) {
 			const visible = filtered.length === this.entries.length ? String(filtered.length) : `${filtered.length}/${this.entries.length}`;
-			count.textContent = tLocale(`${visible} 项`, `${visible} results`, this.doc);
+			count.textContent = tLocale(`${visible} 项`, `${visible} results`, this.doc) + (this.scanning ? ' …' : '');
 		}
 		if (!filtered.length) {
 			const empty = this.entries.length
@@ -237,7 +248,7 @@ export class FigureInspectorPanel {
 		}
 		const renderer = this.thumbnailRenderer;
 		const slots: FigureThumbnailSlot[] = [];
-		for (const entry of filtered) {
+		for (const entry of filtered.slice(appendFrom)) {
 			const row = this.doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 			row.type = 'button';
 			row.className = 'zbf-fi-item';
@@ -269,8 +280,10 @@ export class FigureInspectorPanel {
 			});
 			list.appendChild(row);
 		}
+		if (!appendFrom) list.scrollTop = previousTop;
 		if (renderer) {
-			this.stopThumbnails = bindFigureThumbnailList(list, slots, renderer, this.thumbnailCache);
+			if (this.stopThumbnails) this.stopThumbnails.append(slots);
+			else this.stopThumbnails = bindFigureThumbnailList(list, slots, renderer, this.thumbnailCache);
 		}
 	}
 

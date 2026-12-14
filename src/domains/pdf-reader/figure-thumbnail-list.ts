@@ -11,7 +11,8 @@ export type FigureThumbnailRenderer = (target: FigureThumbnailTarget, signal: Ab
 export function summarizeCaptionLead(raw: string): string {
 	let text = String(raw || '').replace(/\s+/g, ' ').trim();
 	if (!text) return '';
-	text = text.replace(/^(?:\([a-zA-Z0-9,\s-]{1,5}\)|[a-zA-Z]\))\s*/, '');
+	text = text.replace(/^(?:\([a-zA-Z0-9,\s–—\-]{1,11}\)(?:\s*,\s*\([a-zA-Z0-9,\s–—\-]{1,7}\))*|[a-zA-Z](?:\s*[,–—\-]\s*[a-zA-Z0-9])*\))\s*[:：.—\-]?\s*/, '');
+	text = text.replace(/^[:：—\-]+\s*/, '');
 	const subIdx = text.search(/\s+\([a-zA-Z0-9]\)\s+/);
 	if (subIdx >= 8) text = text.slice(0, subIdx).replace(/[.;:,\s]+$/, '');
 	const dotMatch = /^(.{8,96}?)[.。](?:\s|$)/.exec(text);
@@ -117,7 +118,7 @@ export function bindFigureThumbnailList(
 	slots: readonly FigureThumbnailSlot[],
 	render: FigureThumbnailRenderer,
 	cache: Map<string, FigureThumbnail>,
-): () => void {
+) {
 	const doc = list.ownerDocument;
 	const win = doc.defaultView;
 	const lifetime = makeAbortController(win);
@@ -182,10 +183,16 @@ export function bindFigureThumbnailList(
 	list.addEventListener('scroll', schedule, { passive: true });
 	win?.addEventListener?.('resize', schedule);
 	schedule();
-	return () => {
+	const stop = () => {
 		lifetime.abort();
 		if (scheduled !== undefined) clearTimeout(scheduled);
 		list.removeEventListener('scroll', schedule);
 		win?.removeEventListener?.('resize', schedule);
 	};
+	return Object.assign(stop, {
+		append(more: FigureThumbnailSlot[]) {
+			for (const slot of more) pending.add(slot);
+			schedule();
+		},
+	});
 }

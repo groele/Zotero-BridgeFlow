@@ -21,7 +21,7 @@ import {
 	ColorPalettePanel,
 	mountColorPaletteButton,
 } from './color-palette-panel.ts';
-import { extractPdfFiguresIndex, type PdfFigureEntry, type PdfIndexDocLike } from '../../services/pdf-figures/figure-index-extract.ts';
+import { applyReaderLabels, extractPdfFiguresIndex, type PdfFigureEntry, type PdfIndexDocLike } from '../../services/pdf-figures/figure-index-extract.ts';
 import { findReaderSidebarTablist } from '../../services/pdf-figures/sidebar-helpers.ts';
 
 export { COLOR_PALETTE_BTN_CLASS };
@@ -245,8 +245,12 @@ export class ReaderColorPaletteController {
 					panel.showError(tLocale('PDF 文档仍在加载，请稍后再试', 'PDF document is still loading, please retry', chromeDoc));
 					return;
 				}
-				const labels = await waitForReaderPageLabels(reader, controller.signal);
-				const allEntries = await extractPdfFiguresIndex(attachmentID, pdfDoc, controller.signal, labels);
+				const [entries, labels] = await Promise.all([
+					extractPdfFiguresIndex(attachmentID, pdfDoc, controller.signal),
+					waitForReaderPageLabels(reader, controller.signal).catch(() => undefined),
+				]);
+				if (controller.signal.aborted) return;
+				const allEntries = applyReaderLabels(entries, labels);
 				const figureEntries = allEntries.filter((e) => e.kind === 'figure');
 				const targetEntries = figureEntries.length ? figureEntries : this.buildFallbackPageEntries(pdfDoc, chromeDoc);
 				const renderer = viewWin && createReaderFigureThumbnailRenderer(viewWin, pdfDoc, { includePixels: true });

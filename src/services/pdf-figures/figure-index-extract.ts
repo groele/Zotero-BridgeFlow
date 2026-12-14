@@ -1,7 +1,7 @@
-import { backgroundPool } from '../task-pool.ts';
+import { beginsSupplement, embeddedFigures, hasGarbledText, precedingIllustration, readFigurePage } from './figure-page-scan.ts';
 import { yieldToHost } from '../cooperative-scheduling.ts';
 import { awaitCrossCompartment, unwrapXray } from '../host/host-queries.ts';
-import { cachePdfPageTextItems, type RawPdfTextItem } from '../host/reader-figure-crop-zones.ts';
+import type { Rect } from '../host/reader-figure-crop-zones.ts';
 import { groupPageLines, type PdfTextItemLike } from './figure-line-grouping.ts';
 import {
 	findPrevSameColumnLine,
@@ -16,6 +16,7 @@ export interface PdfFigureEntry {
 	readonly caption: string;
 	readonly pageNumber: number;
 	readonly pageLabel?: string;
+	readonly rect?: Rect;
 	readonly x?: number;
 	readonly endX?: number;
 	readonly y?: number;
@@ -35,9 +36,9 @@ interface ScoredFigureEntry {
 	readonly score: number;
 }
 
-const CAPTION_RE = /^(?:(Fig(?:ure|s\.?|\.)?|Scheme|Chart|Plate|Box|Algorithm|图|算法)\s*([SA]?(?:\d+(?:\.\d+)?[A-Za-z]?|[IVX]{1,4}))|(Table|Tab\.|Tables|表)\s*([SA]?(?:\d+(?:\.\d+)?[A-Za-z]?|[IVX]{1,4})))(\s*[:：.|—\-]\s*|\s+(?=[A-Z\u4e00-\u9fa5(])|(?=[(\u4e00-\u9fa5])|\s*$)(.*)$/i;
+const CAPTION_RE = /^(?:(Fig(?:ure|s\.?|\.)?|Scheme|Chart|Plate|Box|Algorithm|附图|图|算法)\s*([SA]?(?:\d+(?:[.\-]\d+)*[A-Za-z]?|[IVX]{1,7}))|(Table|Tab\.|Tables|附表|表)\s*([SA]?(?:\d+(?:[.\-]\d+)*[A-Za-z]?|[IVX]{1,7})))(\s*[:：.|—\-]\s*|\s+(?=[A-Z\u4e00-\u9fa5(（])|(?=[(\u4e00-\u9fa5（])|\s*$)(.*)$/i;
 const VARIANT_PREFIX_RE = /^(Supplementary|Supplemental|Supporting|Extended\s+Data|Appendix)\s+/i;
-const CAPTION_HINT_RE = /fig|tab|scheme|chart|plate|box|algorithm|图|表|算法/i;
+const CAPTION_HINT_RE = /fig|ﬁg|tab|scheme|chart|plate|box|algorithm|图|表|算法|^\s*(?:f|fi|ﬁ|ta)\s*$/i;
 
 function pageMayHaveCaptions(items: readonly PdfTextItemLike[]): boolean {
 	for (const raw of items) {
@@ -46,11 +47,29 @@ function pageMayHaveCaptions(items: readonly PdfTextItemLike[]): boolean {
 	}
 	return false;
 }
-const ROMAN_ONLY_RE = /^[IVX]{1,4}$/i;
-const VALID_ROMAN_RE = /^(?:I|II|III|IV|V|VI|VII|VIII|IX|X)$/i;
+const ROMAN_ONLY_RE = /^[IVX]{1,7}$/i;
+const VALID_ROMAN_RE = /^X{0,3}(?:IX|IV|V?I{0,3})$/i;
 const MAX_CACHED_ATTACHMENTS = 32;
-const PAGE_SCAN_BATCH_SIZE = 4;
-const figureIndexCache = new Map<number, readonly PdfFigureEntry[]>();
+interface CachedIndex {
+	document: WeakRef<PdfIndexDocLike>;
+	entries: readonly PdfFigureEntry[];
+}
+
+const figureIndexCache = new Map<number, CachedIndex>();
+
+export function applyReaderLabels(entries: readonly PdfFigureEntry[], labels?: readonly string[]): readonly PdfFigureEntry[] {
+	if (!labels?.length) return entries;
+	let result: PdfFigureEntry[] | undefined;
+	for (let i = 0; i < entries.length; i++) {
+		const entry = entries[i];
+		const label = labels[entry.pageNumber - 1]?.trim();
+		if (label && label !== String(entry.pageNumber) && label !== entry.pageLabel) {
+			result ??= entries.slice();
+			result[i] = { ...entry, pageLabel: label };
+		}
+	}
+	return result ?? entries;
+}
 
 export function clearFigureIndexCache(attachmentID?: number): void {
 	if (typeof attachmentID === 'number') {
@@ -61,8 +80,8 @@ export function clearFigureIndexCache(attachmentID?: number): void {
 }
 
 function normalizePrefix(rawPrefix: string, isFig: boolean): string {
-	if (!isFig) return rawPrefix.startsWith('表') ? '表' : 'Table';
-	if (rawPrefix.startsWith('图') || rawPrefix.startsWith('算法')) return rawPrefix;
+	if (!isFig) return rawPrefix.endsWith('表') ? rawPrefix : 'Table';
+	if (rawPrefix.endsWith('图') || rawPrefix.startsWith('算法')) return rawPrefix;
 	if (/^(?:scheme|chart|plate|box|algorithm)$/i.test(rawPrefix)) {
 		return rawPrefix.charAt(0).toUpperCase() + rawPrefix.slice(1).toLowerCase();
 	}
@@ -79,6 +98,7 @@ function findNextColumnLineIndex(
 	const cur = lines[fromIdx];
 	for (let j = fromIdx + 1; j < lines.length; j++) {
 		const cand = lines[j];
+		if (Boolean(cand.rotated) !== Boolean(cur.rotated)) continue;
 		const dy = cur.y - cand.y;
 		if (dy > 20) break;
 		if (dy < 4) continue;
@@ -94,7 +114,7 @@ function extractScoredPageCaptions(
 	pageNumber: number,
 ): ScoredFigureEntry[] {
 	if (!pageMayHaveCaptions(items)) return [];
-	const { lines, medianFontSize } = groupPageLines(items);
+	const { lines, medianFontSize, dominantFont } = groupPageLines(items);
 	const bestOnPage = new Map<string, ScoredFigureEntry>();
 
 	for (let i = 0; i < lines.length; i++) {
@@ -130,7 +150,7 @@ function extractScoredPageCaptions(
 			const nextIdx = findNextColumnLineIndex(lines, i, line.x, maxEndX, true);
 			if (nextIdx !== -1) {
 				const next = lines[nextIdx];
-				if (!CAPTION_RE.test(next.text) && next.text.length >= 10) {
+				if (!CAPTION_RE.test(next.text) && (next.text.length >= 10 || (/[\u4e00-\u9fa5]/.test(next.text) && next.text.length >= 4))) {
 					caption = next.text.trim();
 					minStartX = Math.min(minStartX, next.x);
 					maxEndX = Math.max(maxEndX, next.endX);
@@ -148,17 +168,20 @@ function extractScoredPageCaptions(
 			if (nextIdx === -1) break;
 			const nextLine = lines[nextIdx];
 			if (CAPTION_RE.test(nextLine.text)) break;
+			if (kind === 'table' && caption.length >= 4 && (Math.abs(nextLine.x - minStartX) > 18 || lines[lookIdx].y - nextLine.y > Math.max(13.5, (line.fontSize || 9) * 1.6))) {
+				break;
+			}
 			caption = `${caption} ${nextLine.text}`.trim();
 			maxEndX = Math.max(maxEndX, nextLine.endX);
 			lookIdx = nextIdx;
 			mergedLines++;
 		}
 		let bottomY = lines[lookIdx].y;
-		for (let extra = 0; extra < 4; extra++) {
+		for (let extra = 0; extra < (kind === 'table' ? 1 : 4); extra++) {
 			const nextIdx = findNextColumnLineIndex(lines, lookIdx, minStartX, maxEndX, false);
 			if (nextIdx === -1) break;
 			const nextLine = lines[nextIdx];
-			if (CAPTION_RE.test(nextLine.text)) break;
+			if (CAPTION_RE.test(nextLine.text) || (kind === 'table' && Math.abs(nextLine.x - minStartX) > 18)) break;
 			bottomY = nextLine.y;
 			lookIdx = nextIdx;
 		}
@@ -172,6 +195,7 @@ function extractScoredPageCaptions(
 			standaloneHeader,
 			prevSameCol,
 			medianFontSize,
+			dominantFont,
 		});
 		if (score < 0) continue;
 
@@ -185,10 +209,7 @@ function extractScoredPageCaptions(
 				label,
 				caption,
 				pageNumber,
-				x: minStartX,
-				endX: maxEndX,
-				y: anchorY,
-				bottomY,
+				...(line.rotated ? {} : { x: minStartX, endX: maxEndX, y: anchorY, bottomY }),
 			},
 		};
 		const prev = bestOnPage.get(dedupKey);
@@ -211,82 +232,89 @@ export async function extractPdfFiguresIndex(
 	rawPdfDoc: PdfIndexDocLike | null | undefined,
 	signal?: AbortSignal,
 	readerPageLabels?: readonly string[],
+	onPreview?: (entries: readonly PdfFigureEntry[]) => void,
 ): Promise<readonly PdfFigureEntry[]> {
 	if (signal?.aborted) return [];
-	if (attachmentID > 0 && figureIndexCache.has(attachmentID)) {
-		const hit = figureIndexCache.get(attachmentID)!;
-		const labelFor = (entry: PdfFigureEntry) => {
-			const label = readerPageLabels?.[entry.pageNumber - 1]?.trim();
-			return label && label !== String(entry.pageNumber) ? label : entry.pageLabel;
-		};
-		const labeled = hit.some((entry) => labelFor(entry) !== entry.pageLabel)
-			? hit.map((entry) => ({ ...entry, pageLabel: labelFor(entry) }))
-			: hit;
-		figureIndexCache.delete(attachmentID);
-		figureIndexCache.set(attachmentID, labeled);
-		return labeled;
-	}
 	const pdfDoc = unwrapXray(rawPdfDoc);
+	const hit = figureIndexCache.get(attachmentID);
+	if (hit && pdfDoc && hit.document.deref() === pdfDoc) {
+		hit.entries = applyReaderLabels(hit.entries, readerPageLabels);
+		figureIndexCache.delete(attachmentID);
+		figureIndexCache.set(attachmentID, hit);
+		return hit.entries;
+	}
 	if (!pdfDoc || typeof pdfDoc.getPage !== 'function') return [];
 	const total = Math.min(200, Math.max(0, Number(pdfDoc.numPages || 0)));
 	if (!total) return [];
 
-	let pageLabels: readonly string[] | null = null;
-	try {
-		pageLabels = unwrapXray(await awaitCrossCompartment<readonly string[] | null>(pdfDoc.getPageLabels?.()));
-	} catch { /* PDF page numbers remain available without custom labels. */ }
-
-	const bestByGlobalKey = new Map<string, ScoredFigureEntry>();
-	for (let startPage = 1; startPage <= total; startPage += PAGE_SCAN_BATCH_SIZE) {
-		if (signal?.aborted) return [];
-		if (startPage > 1 && ((startPage - 1) / PAGE_SCAN_BATCH_SIZE) % 2 === 0) await yieldToHost();
-		const endPage = Math.min(total, startPage + PAGE_SCAN_BATCH_SIZE - 1);
-		const pageNums: number[] = [];
-		for (let p = startPage; p <= endPage; p++) pageNums.push(p);
-
-		const batchResults = await Promise.all(
-			pageNums.map((p) => backgroundPool.submit(async () => {
-				try {
-					const rawPage = await awaitCrossCompartment<unknown>(pdfDoc.getPage!(p));
-					const page = unwrapXray(rawPage) as { getTextContent?: () => unknown } | null;
-					const rawContent = await awaitCrossCompartment<unknown>(page?.getTextContent?.());
-					const content = unwrapXray(rawContent) as { items?: readonly PdfTextItemLike[] } | null;
-					if (!content?.items?.length) return { p, scored: [] as ScoredFigureEntry[] };
-					cachePdfPageTextItems(pdfDoc as object, p, content.items as readonly RawPdfTextItem[]);
-					return { p, scored: extractScoredPageCaptions(content.items, p) };
-				} catch {
-					return { p, scored: [] as ScoredFigureEntry[] };
-				}
-			})),
-		);
-
-		for (const { p, scored } of batchResults) {
-			if (!scored.length) continue;
-			const readerLabel = readerPageLabels?.[p - 1]?.trim();
-			const pageLabel = readerLabel && readerLabel !== String(p) ? readerLabel : pageLabels?.[p - 1]?.trim();
-			for (const candidate of scored) {
-				const gk = candidate.entry.label.toLowerCase();
-				const existing = bestByGlobalKey.get(gk);
-				if (!existing || candidate.score > existing.score + 4) {
-					const enriched = pageLabel && pageLabel !== String(p)
-						? { ...candidate.entry, pageLabel }
-						: candidate.entry;
-					bestByGlobalKey.set(gk, { entry: enriched, score: candidate.score });
-				}
-			}
-		}
+	const labels = Promise.resolve().then(() => awaitCrossCompartment<readonly string[] | null>(pdfDoc.getPageLabels?.()))
+		.then(unwrapXray, () => null);
+	const best = new Map<string, ScoredFigureEntry>();
+	const sparse: number[] = [];
+	const captionPages = new Set<number>();
+	const snapshot = () => [...best.values()].map(item => item.entry)
+		.sort((a, b) => a.pageNumber - b.pageNumber || (b.y ?? 0) - (a.y ?? 0));
+	let supplement = false;
+	let complete = true;
+	let lastPreview = 0;
+	// Keep four pages in flight and consume in document order. A slow page
+	// cannot change the order in which section boundaries or duplicates win.
+	const WINDOW = 4;
+	const queue = new Map<number, ReturnType<typeof load>>();
+	function load(n: number) {
+		return readFigurePage(pdfDoc!, n).catch(() => null);
 	}
-
-	const all = [...bestByGlobalKey.values()]
-		.map((s) => s.entry)
-		.sort((a, b) => (a.pageNumber !== b.pageNumber ? a.pageNumber - b.pageNumber : (b.y ?? 0) - (a.y ?? 0)));
-
-	if (!signal?.aborted && attachmentID > 0) {
+	for (let n = 1; n <= Math.min(WINDOW, total); n++) queue.set(n, load(n));
+	for (let p = 1; p <= total; p++) {
+		const data = await queue.get(p);
+		queue.delete(p);
+		if (signal?.aborted) return [];
+		if (p + WINDOW <= total) queue.set(p + WINDOW, load(p + WINDOW));
+		if (!data) {
+			complete = false;
+			continue;
+		}
+		if (p > 1 && !supplement && best.size && beginsSupplement(data.items)) supplement = true;
+		const scored = extractScoredPageCaptions(data.items, p);
+		if (!scored.length && !best.size && (data.items.length < 180 || hasGarbledText(data.items))) sparse.push(p);
+		for (const candidate of scored) {
+			let entry = candidate.entry;
+			if (supplement && !/^(Supplement|Supporting|Extended Data|Appendix)/i.test(entry.label)) {
+				entry = { ...entry, label: `Supplementary ${entry.label}` };
+			}
+			const key = entry.label.toLowerCase();
+			const prior = best.get(key);
+			if (prior && candidate.score <= prior.score + 4) continue;
+			if (p > 1 && !captionPages.has(p - 1)) {
+				const rect = await precedingIllustration(pdfDoc, entry, data.view).catch(() => undefined);
+				if (signal?.aborted) return [];
+				if (rect) entry = { ...entry, pageNumber: p - 1, rect };
+			}
+			captionPages.add(p);
+			best.set(key, { entry, score: candidate.score });
+		}
+		if (onPreview && best.size && p < total && scored.length && (!lastPreview || p - lastPreview >= 12)) {
+			onPreview(snapshot());
+			lastPreview = p;
+		}
+		if (p % 12 === 0) await yieldToHost();
+	}
+	const all = best.size ? snapshot() : await embeddedFigures(pdfDoc, sparse, signal, onPreview);
+	const pageLabels = await labels;
+	if (signal?.aborted) return [];
+	for (let i = 0; i < all.length; i++) {
+		const entry = all[i];
+		const p = entry.pageNumber;
+		const readerLabel = readerPageLabels?.[p - 1]?.trim();
+		const pageLabel = readerLabel && readerLabel !== String(p) ? readerLabel : pageLabels?.[p - 1]?.trim();
+		if (pageLabel && pageLabel !== String(p)) all[i] = { ...entry, pageLabel };
+	}
+	if (complete && all.length && attachmentID > 0) {
 		if (figureIndexCache.size >= MAX_CACHED_ATTACHMENTS) {
 			const oldest = figureIndexCache.keys().next().value;
 			if (oldest !== undefined) figureIndexCache.delete(oldest);
 		}
-		figureIndexCache.set(attachmentID, all);
+		figureIndexCache.set(attachmentID, { document: new WeakRef(pdfDoc), entries: all });
 	}
 	return all;
 }
