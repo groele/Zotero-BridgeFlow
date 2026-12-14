@@ -215,3 +215,58 @@ test('ColorStudioDomainModule dynamically mounts and removes main toolbar button
 	kernel.prefs.set('figureStudio.showToolbarButton', true);
 	assert.ok(doc.getElementById(COLOR_STUDIO_PALETTE_BTN_ID), 'toolbar button remounted when showToolbarButton is re-enabled');
 });
+
+test('Restored PDF gets a single margin toggle before the version switcher, including after re-enable', async () => {
+	const { MarginToolbar } = await import('../src/domains/pdf-reader/margin-toolbar.ts');
+	const reader = {};
+	const sections = [];
+	const version = {};
+	const container = {
+		querySelector() { return { closest: () => version }; },
+		insertBefore(section, anchor) {
+			assert.equal(anchor, version);
+			sections.push(section);
+			section.child.isConnected = true;
+		},
+	};
+	version.parentNode = container;
+	const toolbar = { querySelector: () => container };
+	const doc = {
+		querySelector: () => toolbar,
+		createElementNS(_ns, tag) {
+			return {
+				tag, attrs: {}, isConnected: false,
+				addEventListener(type, cb) { this[type] = cb; },
+				setAttribute(k, v) { this.attrs[k] = v; },
+				appendChild(el) { this.child = el; },
+				remove() {
+					this.isConnected = false;
+					if (sections.includes(this)) {
+						sections.splice(sections.indexOf(this), 1);
+						this.child.isConnected = false;
+					}
+				},
+			};
+		},
+	};
+	let visible = true;
+	const controls = new MarginToolbar(() => (visible = !visible));
+	controls.mount(reader, doc, true);
+	controls.mount(reader, doc, true);
+	assert.equal(sections.length, 1);
+	const button = sections[0].child;
+	assert.equal(button.id, 'zbf-margin-comments-toggle');
+	button.click();
+	assert.equal(button.attrs['aria-pressed'], 'false');
+	controls.clear();
+	assert.equal(sections.length, 0);
+	button.click();
+	assert.equal(visible, false, 'retired handler is inert');
+	controls.mount(reader, doc, true);
+	assert.equal(sections.length, 1);
+	let native;
+	controls.mount(reader, doc, false, el => { native = el; });
+	assert.equal(sections.length, 0);
+	assert.equal(native.attrs['aria-pressed'], 'false');
+	controls.clear();
+});

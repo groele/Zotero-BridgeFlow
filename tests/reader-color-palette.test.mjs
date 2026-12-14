@@ -700,7 +700,10 @@ test('Perception plots keep coincident samples addressable and protect read-only
 	for (const [i, [x, y]] of positions.entries()) {
 		for (const [a, b] of positions.slice(i + 1)) assert.ok(Math.abs(x - a) >= 24 || Math.abs(y - b) >= 20);
 	}
-	assert.equal(area.querySelectorAll('.zbf-a1-light-key').length, 8);
+	const columns = area.querySelectorAll('.zbf-a1-light-key');
+	assert.equal(columns.length, 8);
+	assert.ok(columns.every(c => c.tagName === 'DIV' && c.getAttribute('role') === 'button' && c.tabIndex === 0),
+		'Host button max-height must not constrain the plot columns');
 	assert.equal(area.querySelectorAll('.zbf-a1-dm-cell').length, 28);
 	assert.equal(area.querySelectorAll('.zbf-a1-dm-cell').filter(c => c.tabIndex === 0).length, 1);
 	area.querySelector('[data-pair="0-4"]').click();

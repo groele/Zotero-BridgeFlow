@@ -28,8 +28,9 @@ export const PERCEPTION_CSS = `
 .zbf-a1-light-plot{position:absolute;inset:14px 0 53px 32px;display:flex;background:linear-gradient(var(--zbf-line) 1px,transparent 1px) 0 0/100% 25%;box-shadow:0 1px var(--zbf-line)}
 .zbf-a1-light-plot svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .zbf-a1-tick{position:absolute;right:calc(100% + 8px);transform:translateY(-50%);white-space:nowrap}
-.zbf-a1-light-key{appearance:none;min-width:0;flex:1;position:relative;padding:0;margin:0;overflow:visible;border:0;background:none;font:inherit;color:inherit;cursor:pointer}
-.zbf-a1-light-key:disabled{cursor:default;opacity:1}
+.zbf-a1-light-key{position:absolute;inset-block:0;min-width:0;overflow:visible;text-align:center}
+.zbf-a1-light-key[role=button]{cursor:pointer}
+.zbf-a1-light-key:focus-visible{outline:2px solid var(--zbf-accent);outline-offset:2px;border-radius:4px}
 .zbf-a1-light-key[data-drag] .zbf-a1-light-dot{cursor:ns-resize;touch-action:none}
 .zbf-a1-light-key>span{position:absolute;left:50%;transform:translate(-50%,-50%);text-align:center}
 .zbf-a1-light-dot{display:grid;place-items:center;width:14px;height:14px;border-radius:50%;background:var(--sample);box-shadow:inset 0 0 0 1px #17273e35,0 0 0 2px var(--zbf-card-bg)}
@@ -38,8 +39,8 @@ export const PERCEPTION_CSS = `
 .zbf-a1-light-id{top:calc(100% + 24px);min-width:23px;padding:1px 3px;border-radius:4px;font-weight:600}
 .zbf-a1-light-cr{top:calc(100% + 44px)}
 .zbf-a1-light-cr[data-low=true]{color:var(--zbf-warn);font-weight:600}
-.zbf-a1-light-key:is([aria-pressed=true],[data-paired=true],:enabled:hover,:focus-visible) .zbf-a1-light-id{background:var(--zbf-accent-soft);color:var(--zbf-accent)}
-.zbf-a1-light-key:is([aria-pressed=true],[data-paired=true],:enabled:hover,:focus-visible) .zbf-a1-light-dot{outline:1.7px solid var(--zbf-accent);outline-offset:2px}
+.zbf-a1-light-key:is([aria-pressed=true],[data-paired=true],[role=button]:hover,:focus-visible) .zbf-a1-light-id{background:var(--zbf-accent-soft);color:var(--zbf-accent)}
+.zbf-a1-light-key:is([aria-pressed=true],[data-paired=true],[role=button]:hover,:focus-visible) .zbf-a1-light-dot{outline:1.7px solid var(--zbf-accent);outline-offset:2px}
 .zbf-a1-light-key[aria-pressed=false]:is([data-paired=true],:hover) .zbf-a1-light-dot{outline-style:dashed}
 .zbf-a1-light-key[aria-pressed=false]:is([data-paired=true],:hover) .zbf-a1-light-id{background:none}
 .zbf-a1-de-matrix{display:grid;gap:2px;flex:1;align-content:center;grid-auto-rows:clamp(18px,1.55cqi,21px)}

@@ -10,7 +10,7 @@ import { getLastOpenedAttachmentStore } from '../../services/annotations/pdf-mar
 import { scanPendingReaders } from '../../services/host/host-queries.ts';
 import {
 	extractAnnotationNormalizedRect, getReaderPdfSurface, installLastOpenedPdfHook,
-	resolveContextMenuAnnotationItem, resolveGroupIdForLibrary, syncMarginToolbarButton, updateNativeAnnotation,
+	resolveContextMenuAnnotationItem, resolveGroupIdForLibrary, updateNativeAnnotation,
 } from '../../services/host/reader-margin-adapter.ts';
 import type { MarginAnnotationItem } from '../../services/annotations/margin-layout.ts';
 import type { UnifiedClipboardService } from '../../services/clipboard-service.ts';
@@ -19,7 +19,7 @@ import { copyQuoteWithCitation } from '../../services/quote-citation.ts';
 import type { VisualNotesDataSource } from '../../services/shared-reading-notes.ts';
 import { FigurePinManager, pinAnnotationAsFloatingCard } from './figure-pin-window.ts';
 import { ReaderMarginSession } from './margin-session.ts';
-import { buildMarginToolbarButton } from './margin-styles.ts';
+import { MarginToolbar } from './margin-toolbar.ts';
 import { runGenerateWidenedPdf } from './margin-widen-actions.ts';
 import { ReaderMinimapController } from './reader-minimap.ts';
 
@@ -29,6 +29,7 @@ export class ReaderMarginController {
 	private readonly csl?: CslFormattingEngine;
 	private readonly sessions = new Map<object, ReaderMarginSession>();
 	private readonly minimaps = new Map<object, ReaderMinimapController>();
+	private readonly toolbar = new MarginToolbar(reader => this.toggleForReader(reader));
 	private readonly figurePins = new FigurePinManager();
 	private readonly pendingReaders = new Set<object>();
 	private readonly disposables: Disposable[] = [];
@@ -66,6 +67,7 @@ export class ReaderMarginController {
 	stop(): void {
 		if (!this.active) return;
 		this.active = false;
+		this.toolbar.clear();
 		while (this.disposables.length) {
 			try { this.disposables.pop()?.(); } catch { /* ignore */ }
 		}
@@ -91,10 +93,8 @@ export class ReaderMarginController {
 			this.figurePins.dispose();
 		}
 		if (!marginOn) {
-			for (const [reader, session] of this.sessions.entries()) {
-				session.dispose();
-				syncMarginToolbarButton(reader, false, false);
-			}
+			this.toolbar.clear();
+			for (const session of this.sessions.values()) session.dispose();
 			this.sessions.clear();
 		}
 		if (!marginOn && !minimapOn && !this.isRememberLastPdfEnabled()) {
@@ -104,17 +104,18 @@ export class ReaderMarginController {
 		this.scanReaders();
 		for (const [reader, session] of this.sessions.entries()) {
 			session.scheduleRender(true);
-			syncMarginToolbarButton(reader, true, session.isVisible());
+			this.toolbar.setVisible(reader, session.isVisible());
 		}
 		for (const mm of this.minimaps.values()) mm.refreshFromReader();
 	}
 
 	toggleForReader(reader: any): boolean {
+		if (this.active && this.isEnabled() && !this.sessions.has(reader)) this.scanReaders();
 		const session = this.sessions.get(reader);
 		if (!session) return false;
 		const next = !session.isVisible();
 		session.setVisible(next);
-		syncMarginToolbarButton(reader, this.isEnabled(), next);
+		this.toolbar.setVisible(reader, next);
 		return next;
 	}
 
@@ -123,17 +124,11 @@ export class ReaderMarginController {
 		if (typeof readerApi?.registerEventListener !== 'function') return;
 
 		const onToolbar = (event: any) => {
-			if (!this.active || !this.isEnabled() || typeof event?.append !== 'function' || !event?.doc) return;
-			const zh = isChineseLocale(event.doc);
-			const session = event.reader ? this.sessions.get(event.reader) : null;
-			const initialVisible = session ? session.isVisible() : this.isEnabled();
-			const tip = zh ? 'BridgeFlow：显示 / 隐藏页边批注' : 'BridgeFlow: Toggle Margin Comments';
-			const btn = buildMarginToolbarButton(event.doc, initialVisible, tip, (el) => {
-				if (!event.reader) return;
-				const visible = this.toggleForReader(event.reader);
-				el.className = visible ? 'toolbar-button active' : 'toolbar-button';
-			});
-			event.append(btn);
+			const reader = event?.reader;
+			if (!this.active || !this.isEnabled() || !reader || (reader.type && reader.type !== 'pdf')) return;
+			if (event.doc && typeof event.append === 'function') {
+				this.toolbar.mount(reader, event.doc, this.sessions.get(reader)?.isVisible() ?? true, event.append);
+			}
 		};
 
 		const onContextMenu = (event: any) => {
@@ -151,6 +146,7 @@ export class ReaderMarginController {
 					onCommand: () => {
 						const r = event?.reader;
 						const session = r ? this.sessions.get(r) : null;
+						if (session) this.toolbar.setVisible(r, true);
 						session?.focusAnnotationForEdit(String(ann.key || ''));
 					},
 				});
@@ -270,7 +266,8 @@ export class ReaderMarginController {
 			this.pendingReaders,
 			() => this.active && (this.isEnabled() || Boolean(this.kernel.prefs.get('visualNotes.minimap.enable')) || this.isRememberLastPdfEnabled()),
 			(doc) => Boolean(doc?.body),
-			(reader) => {
+			(reader, doc) => {
+				if (reader.type && reader.type !== 'pdf') return;
 				const surface = getReaderPdfSurface(reader);
 				if (surface && surface.parentItemID > 0 && rememberOn) {
 					getLastOpenedAttachmentStore().record(surface.parentItemID, surface.attachmentID);
@@ -287,6 +284,7 @@ export class ReaderMarginController {
 					this.minimaps.get(reader)?.refreshFromReader();
 				}
 				if (!marginOn) return;
+				this.toolbar.mount(reader, doc, this.sessions.get(reader)?.isVisible() ?? true);
 				if (this.sessions.has(reader)) {
 					this.sessions.get(reader)?.scheduleRender();
 					return;
@@ -313,6 +311,7 @@ export class ReaderMarginController {
 			if (!getReaderPdfSurface(reader)) {
 				session.dispose();
 				this.sessions.delete(reader);
+				this.toolbar.remove(reader);
 			}
 		}
 		for (const [reader, mm] of [...this.minimaps.entries()]) {

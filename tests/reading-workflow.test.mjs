@@ -92,6 +92,9 @@ test('lookup bounds candidate loads, keeps cross-batch author preference and sto
 	let cancel;
 	globalThis.Zotero={Libraries:{userLibraryID:1}, Search:class {addCondition(){} async search(){return rows.map(it=>it.id);}},
 		Items:{getAsync: async ids=>{batches.push(ids.length);cancel?.abort();return ids.map(id=>rows[id-1]);}}};
+	// Node 22 lazily loads undici for MessagePort events. Initialize it while
+	// performance.markResourceTiming exists, before simulating the Zotero sandbox.
+	void globalThis.MessageEvent;
 	// Zotero bootstrap sandboxes can omit the Performance API.
 	const clock = Object.getOwnPropertyDescriptor(globalThis, 'performance');
 	Object.defineProperty(globalThis, 'performance', { configurable: true, value: undefined });

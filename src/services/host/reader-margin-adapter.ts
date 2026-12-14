@@ -3,7 +3,6 @@ import type { ParsedAnnotationLink } from '../annotations/annotation-link-parser
 import { isWidenedMarginFilename } from '../annotations/pdf-margin-generator.ts';
 import {
 	getHostReaders,
-	getReaderDocument,
 	getReaderPrimaryDocument,
 	getReaderPrimaryWindow,
 	openAttachmentReaderTab,
@@ -305,15 +304,6 @@ export function selectAnnotationInReader(reader: any, annotationKey: string): vo
 	if (!reader || !annotationKey) return;
 	try {
 		reader.navigate?.({ annotationID: annotationKey });
-	} catch { /* ignore */ }
-}
-
-export function syncMarginToolbarButton(reader: any, enabled: boolean, visible: boolean): void {
-	try {
-		const btn = getReaderDocument(reader)?.getElementById?.('zbf-margin-comments-toggle') as HTMLElement | null;
-		if (!btn) return;
-		btn.hidden = !enabled;
-		btn.className = enabled && visible ? 'toolbar-button active' : 'toolbar-button';
 	} catch { /* ignore */ }
 }
 

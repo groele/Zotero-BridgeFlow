@@ -235,7 +235,7 @@ export function buildMarginToolbarButton(
 	tooltip: string,
 	onClick: (btn: HTMLButtonElement) => void,
 ): HTMLButtonElement {
-	const btn = doc.createElement('button');
+	const btn = doc.createElementNS('http://www.w3.org/1999/xhtml', 'button') as HTMLButtonElement;
 	btn.type = 'button';
 	btn.id = 'zbf-margin-comments-toggle';
 	btn.className = active ? 'toolbar-button active' : 'toolbar-button';

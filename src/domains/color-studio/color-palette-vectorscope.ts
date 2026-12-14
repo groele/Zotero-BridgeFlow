@@ -259,9 +259,19 @@ export function buildLightnessPlot(doc: Document, metrics: PerceptualMetrics, op
 		'stroke-opacity': '.32', 'stroke-width': '1.4', 'vector-effect': 'non-scaling-stroke' }));
 	plot.appendChild(path);
 	for (const e of metrics.entries) {
-		const column = createHtmlEl(doc, 'button', 'zbf-a1-light-key') as HTMLButtonElement;
-		column.type = 'button';
-		column.disabled = opts.active < 0;
+		// Zotero caps native button heights. Anchor the entire column to the same
+		// plot as the polyline so its dots and footer never use button geometry.
+		const column = createHtmlEl(doc, 'div', 'zbf-a1-light-key');
+		column.style.setProperty('left', (100 * e.i / metrics.entries.length) + '%');
+		column.style.setProperty('width', (100 / metrics.entries.length) + '%');
+		if (opts.active >= 0) {
+			column.tabIndex = 0;
+			column.addEventListener('keydown', (ev) => {
+				if (ev.key !== 'Enter' && ev.key !== ' ') return;
+				ev.preventDefault();
+				if (!ev.repeat) column.click();
+			});
+		}
 		const dot = createHtmlEl(doc, 'span', 'zbf-a1-light-dot');
 		dot.style.setProperty('--sample', e.sim.hex);
 		dot.style.setProperty('top', (1 - e.lab.L) * 100 + '%');
