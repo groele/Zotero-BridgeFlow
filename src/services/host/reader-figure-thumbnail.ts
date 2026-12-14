@@ -36,49 +36,80 @@ export interface FigureThumbnailRendererOptions {
 	readonly includePixels?: boolean;
 }
 
+interface FigureLayout {
+	view: Rect;
+	graphics: readonly Rect[];
+	zones: PageTextZones;
+}
+
+// Share the same geometry between previews and clicks, including clicks before
+// a lazy thumbnail finishes painting. No PDF pages or raster data are cached.
+const layoutsByPdf = new WeakMap<object, Map<number, Promise<FigureLayout | null>>>();
+
+async function readLayout(
+	win: Window,
+	pdf: { getPage?(pageNumber: number): unknown },
+	pageNumber: number,
+	loadedPage?: ThumbnailPage,
+): Promise<FigureLayout | null> {
+	const page = loadedPage ?? unwrapXray(await awaitCrossCompartment<ThumbnailPage | undefined>(pdf.getPage?.(pageNumber), win));
+	if (!page?.getOperatorList || !isTuple4(page.view)) return null;
+	const tableRules: Rect[] = [];
+	const list = unwrapXray(await awaitCrossCompartment<OperatorList>(page.getOperatorList(), win));
+	const graphics = collectPdfGraphics(list, page.view, tableRules);
+	let items = getCachedPdfPageTextItems(pdf, pageNumber);
+	if (!items && page.getTextContent) {
+		try {
+			const tc = unwrapXray(await awaitCrossCompartment<{ items?: readonly RawPdfTextItem[] }>(page.getTextContent(), win));
+			items = Array.from(tc?.items ?? []);
+		} catch { /* Graphics alone can still identify the target. */ }
+	}
+	return { view: page.view, graphics, zones: buildPageTextZones(items ?? [], page.view, tableRules) };
+}
+
+export async function resolveFigureCrop(
+	win: Window,
+	pdf: { getPage?(pageNumber: number): unknown },
+	target: FigureThumbnailTarget,
+	loadedPage?: ThumbnailPage,
+): Promise<Rect | null> {
+	if (target.x === undefined || target.y === undefined) return null;
+	const doc = unwrapXray(pdf);
+	let layouts = layoutsByPdf.get(doc);
+	if (!layouts) {
+		layouts = new Map();
+		layoutsByPdf.set(doc, layouts);
+	}
+	const pageNumber = target.pageNumber;
+	let pending = layouts.get(pageNumber);
+	if (!pending) {
+		pending = readLayout(win, doc, pageNumber, loadedPage).catch(() => null);
+		layouts.set(pageNumber, pending);
+		if (layouts.size > 32) layouts.delete(layouts.keys().next().value!);
+	}
+	const layout = await pending;
+	if (!layout) {
+		if (layouts.get(pageNumber) === pending) layouts.delete(pageNumber);
+		return null;
+	}
+	return findPdfFigureCrop(layout.graphics, layout.view, target, layout.zones);
+}
+
 export function createReaderFigureThumbnailRenderer(
 	viewWin: Window,
 	pdf: { getPage?(pageNumber: number): unknown },
 	options?: FigureThumbnailRendererOptions,
 ): (target: FigureThumbnailTarget, signal: AbortSignal) => Promise<FigureThumbnail | null> {
 	const includePixels = Boolean(options?.includePixels);
-	const layouts = new Map<number, { graphics: readonly Rect[]; zones: PageTextZones }>();
 	const win = unwrapXray(viewWin) as Window & typeof globalThis;
-	const unwrappedPdf = unwrapXray(pdf) as object;
 	const opts = (props: object) => Object.assign(new (win.Object ?? Object)(), props);
 
 	return async (target, signal) => {
 		const raw = await awaitCrossCompartment<ThumbnailPage | undefined>(pdf.getPage?.(target.pageNumber), win);
 		const page = unwrapXray(raw);
 		if (signal.aborted || !page?.getViewport || !page.render || !isTuple4(page.view)) return null;
-		let crop: Rect | null = null;
-		if (page.getOperatorList) {
-			let cached = layouts.get(target.pageNumber);
-			if (!cached) {
-				const tableRules: Rect[] = [];
-				let graphics: Rect[] = [];
-				try {
-					const list = unwrapXray(await awaitCrossCompartment<OperatorList>(page.getOperatorList(), win));
-					graphics = collectPdfGraphics(list, page.view, tableRules);
-				} catch {
-					graphics = [];
-				}
-				let textItems = getCachedPdfPageTextItems(unwrappedPdf, target.pageNumber);
-				if (!textItems && page.getTextContent) {
-					try {
-						const tc = unwrapXray(await awaitCrossCompartment<{ items?: readonly RawPdfTextItem[] }>(page.getTextContent(), win));
-						textItems = Array.from(tc?.items ?? []);
-					} catch {
-						textItems = [];
-					}
-				}
-				if (signal.aborted) return null;
-				cached = { graphics, zones: buildPageTextZones(textItems ?? [], page.view, tableRules) };
-				layouts.set(target.pageNumber, cached);
-				if (layouts.size > 32) layouts.delete(layouts.keys().next().value!);
-			}
-			crop = findPdfFigureCrop(cached.graphics, page.view, target, cached.zones);
-		}
+		const crop = await resolveFigureCrop(win, pdf, target, page);
+		if (signal.aborted) return null;
 
 		const base = page.getViewport(opts({ scale: 1 }));
 		const renderRegion = async (

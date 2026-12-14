@@ -1,9 +1,9 @@
+import { createFigureNavigation } from '../../services/host/reader-figure-navigation.ts';
 import { tLocale } from '../../kernel/locale.ts';
 import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
 import type { Disposable } from '../../kernel/types.ts';
 import { makeAbortController } from '../../services/pdf-cover-queue.ts';
 import {
-	cloneIntoWindow,
 	ensureXrayDocument,
 	getReaderDocument,
 	isReaderClosedOrUninitialized,
@@ -14,7 +14,7 @@ import {
 } from '../../services/host/host-queries.ts';
 import { getReaderPdfSurface } from '../../services/host/reader-margin-adapter.ts';
 import { createReaderFigureThumbnailRenderer } from '../../services/host/reader-figure-thumbnail.ts';
-import { extractPdfFiguresIndex, type PdfFigureEntry, type PdfIndexDocLike } from '../../services/pdf-figures/figure-index-extract.ts';
+import { extractPdfFiguresIndex, type PdfIndexDocLike } from '../../services/pdf-figures/figure-index-extract.ts';
 import {
 	FIG_INSPECTOR_BTN_CLASS,
 	FigureInspectorPanel,
@@ -24,18 +24,11 @@ import {
 
 export { FIG_INSPECTOR_BTN_CLASS };
 interface PdfViewerAppWindow extends Window {
-	PDFViewerApplication?: {
-		page?: number;
-		pdfDocument?: PdfIndexDocLike;
-		pdfViewer?: {
-			scrollPageIntoView?(params: { pageNumber: number; destArray?: unknown[] }): void;
-		};
-	};
+	PDFViewerApplication?: { pdfDocument?: PdfIndexDocLike };
 }
 
 interface ReaderLike {
 	type?: string;
-	navigate?(loc: { pageIndex: number }): void;
 }
 
 export class ReaderFigureInspectorController {
@@ -165,7 +158,7 @@ export class ReaderFigureInspectorController {
 		chromeDoc: Document,
 		toolbarAppend?: (...els: Element[]) => void,
 	): { btn: HTMLButtonElement | null; dispose: () => void } {
-		let returnToReading: (() => void) | null = null;
+		const navigation = createFigureNavigation(reader);
 		let scanAbort: AbortController | null = null;
 		let btn: HTMLButtonElement | null = null;
 		const syncButton = (open: boolean) => {
@@ -174,48 +167,16 @@ export class ReaderFigureInspectorController {
 			if (btn?.getAttribute('role') === 'tab') btn.setAttribute('aria-selected', String(open));
 		};
 
-		const navigateTo = (pageNumber: number, y?: number) => {
-			const { viewWin } = this.resolvePdfContext(reader);
-			const app = unwrapXray(viewWin?.PDFViewerApplication);
-			if (app?.pdfViewer?.scrollPageIntoView) {
-				try {
-					const destArray = typeof y === 'number' ? [null, { name: 'XYZ' }, null, y + 36, null] : undefined;
-					const params = cloneIntoWindow({ pageNumber, destArray }, viewWin);
-					app.pdfViewer.scrollPageIntoView(params);
-					return;
-				} catch { /* fall through to reader.navigate / app.page */ }
-			}
-			try {
-				(reader as ReaderLike).navigate?.({ pageIndex: Math.max(0, pageNumber - 1) });
-			} catch {
-				if (app) app.page = pageNumber;
-			}
-		};
-
 		const panel = new FigureInspectorPanel(chromeDoc, {
-			onJump: (entry: PdfFigureEntry) => {
-				const { viewWin } = this.resolvePdfContext(reader);
-				const app = unwrapXray(viewWin?.PDFViewerApplication);
-				if (!returnToReading && typeof app?.page === 'number' && app.page > 0) {
-					const page = app.page;
-					const container = getReaderPdfSurface(reader)?.viewerContainer;
-					const left = container?.scrollLeft ?? 0;
-					const top = container?.scrollTop ?? 0;
-					returnToReading = () => {
-						if (container?.isConnected && getReaderPdfSurface(reader)?.viewerContainer === container) {
-							container.scrollTo(left, top);
-						} else navigateTo(page);
-					};
-				}
-				navigateTo(entry.pageNumber, entry.y);
-				panel.setCanReturn(Boolean(returnToReading));
+			onJump: (entry) => {
+				panel.setCanReturn(navigation.jump(entry));
 			},
 			onBack: () => {
-				returnToReading?.();
-				returnToReading = null;
+				navigation.back();
 				panel.setCanReturn(false);
 			},
 			onClose: () => {
+				navigation.cancel();
 				scanAbort?.abort();
 				syncButton(false);
 			},
@@ -299,6 +260,7 @@ export class ReaderFigureInspectorController {
 		return {
 			get btn() { return btn; },
 			dispose: () => {
+				navigation.cancel();
 				obs?.disconnect();
 				scanAbort?.abort();
 				chromeDoc.removeEventListener?.('keydown', onKeyDown, true);

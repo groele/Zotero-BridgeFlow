@@ -1,10 +1,10 @@
+import { createFigureNavigation } from '../../services/host/reader-figure-navigation.ts';
 import { tLocale } from '../../kernel/locale.ts';
 import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
 import type { Disposable } from '../../kernel/types.ts';
 import type { UnifiedClipboardService } from '../../services/clipboard-service.ts';
 import { getSharedColorPaletteStore, type ColorPaletteStore } from '../../services/color-palette-store.ts';
 import {
-	cloneIntoWindow,
 	ensureXrayDocument,
 	getReaderDocument,
 	isReaderClosedOrUninitialized,
@@ -27,13 +27,9 @@ import { findReaderSidebarTablist } from '../../services/pdf-figures/sidebar-hel
 export { COLOR_PALETTE_BTN_CLASS };
 
 interface PdfViewerAppWindow extends Window {
-	PDFViewerApplication?: {
-		page?: number;
-		pdfDocument?: PdfIndexDocLike;
-		pdfViewer?: { scrollPageIntoView?(params: { pageNumber: number; destArray?: unknown[] }): void };
-	};
+	PDFViewerApplication?: { pdfDocument?: PdfIndexDocLike };
 }
-interface ReaderLike { type?: string; navigate?(loc: { pageIndex: number }): void; }
+interface ReaderLike { type?: string; }
 interface PdfCtx { attachmentID: number; viewWin: PdfViewerAppWindow | null; pdfDoc: PdfIndexDocLike | null; }
 
 export class ReaderColorPaletteController {
@@ -172,7 +168,7 @@ export class ReaderColorPaletteController {
 		chromeDoc: Document,
 		toolbarAppend?: (...els: Element[]) => void,
 	): { btn: HTMLButtonElement | null; dispose: () => void } {
-		let returnToReading: (() => void) | null = null;
+		const navigation = createFigureNavigation(reader);
 		let scanAbort: AbortController | null = null;
 		let btn: HTMLButtonElement | null = null;
 		const syncButton = (open: boolean) => {
@@ -181,48 +177,27 @@ export class ReaderColorPaletteController {
 			if (btn?.getAttribute('role') === 'tab') btn.setAttribute('aria-selected', String(open));
 		};
 
-		const navigateTo = (pageNumber: number, y?: number) => {
-			const { viewWin } = this.resolvePdfContext(reader);
-			const app = unwrapXray(viewWin?.PDFViewerApplication);
-			if (app?.pdfViewer?.scrollPageIntoView) {
-				try {
-					const destArray = typeof y === 'number' ? [null, { name: 'XYZ' }, null, y + 36, null] : undefined;
-					app.pdfViewer.scrollPageIntoView(cloneIntoWindow({ pageNumber, destArray }, viewWin));
-					return;
-				} catch { /* fall through */ }
-			}
-			try { (reader as ReaderLike).navigate?.({ pageIndex: Math.max(0, pageNumber - 1) }); }
-			catch { if (app) app.page = pageNumber; }
-		};
-
 		let runScan = async (_forceRefresh = false) => {};
 		const panel = new ColorPalettePanel(chromeDoc, {
 			store: this.store,
 			onJump: (entry) => {
-				const { viewWin } = this.resolvePdfContext(reader);
-				const app = unwrapXray(viewWin?.PDFViewerApplication);
-				if (!returnToReading && typeof app?.page === 'number' && app.page > 0) {
-					const page = app.page;
-					const container = getReaderPdfSurface(reader)?.viewerContainer;
-					const left = container?.scrollLeft ?? 0;
-					const top = container?.scrollTop ?? 0;
-					returnToReading = () => {
-						if (container?.isConnected && getReaderPdfSurface(reader)?.viewerContainer === container) {
-							container.scrollTo(left, top);
-						} else navigateTo(page);
-					};
-				}
-				navigateTo(entry.pageNumber, entry.y);
-				panel.setCanReturn(Boolean(returnToReading));
+				panel.setCanReturn(navigation.jump(entry));
 			},
-			onBack: () => { returnToReading?.(); returnToReading = null; panel.setCanReturn(false); },
+			onBack: () => {
+				navigation.back();
+				panel.setCanReturn(false);
+			},
 			onRefresh: () => { void runScan(true); },
 			onOpenLibrary: this.onOpenLibrary ? () => {
 				const w = resolveReaderOwnerWindow(reader) || (globalThis as { Zotero?: { getMainWindow?: () => Window | null } }).Zotero?.getMainWindow?.();
 				if (w) this.onOpenLibrary?.(w);
 			} : undefined,
 			onCopy: (code) => this.copyColorText(code, chromeDoc),
-			onClose: () => { scanAbort?.abort(); syncButton(false); },
+			onClose: () => {
+				navigation.cancel();
+				scanAbort?.abort();
+				syncButton(false);
+			},
 		});
 
 		const onKeyDown = (ev: Event) => { if ((ev as KeyboardEvent).key === 'Escape' && panel.isOpen()) { ev.preventDefault(); ev.stopPropagation(); panel.hide(); btn?.focus?.(); } };
@@ -308,6 +283,7 @@ export class ReaderColorPaletteController {
 		return {
 			get btn() { return btn; },
 			dispose: () => {
+				navigation.cancel();
 				obs?.disconnect(); scanAbort?.abort();
 				chromeDoc.removeEventListener?.('keydown', onKeyDown, true);
 				chromeDoc.removeEventListener?.('click', onClick, true);
