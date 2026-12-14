@@ -23,6 +23,7 @@ export function bindColorStudioPreferenceTools(ctx: ColorStudioPrefToolsContext)
 
 	const exportPalettes = async () => {
 		const json = await getApp()?.colorStudio?.exportSavedPalettesJson?.();
+		if (!json) return setStatusFeedback(doc, 'zbf-prefs-write-failed', 'Could not read saved palettes');
 		await exportJsonBackup(
 			tLocale('导出科研配色收藏库备份 (JSON)', 'Export Palette Library Backup (JSON)', doc),
 			`BridgeFlow-Palettes-${new Date().toISOString().slice(0, 10)}.json`,
@@ -35,18 +36,18 @@ export function bindColorStudioPreferenceTools(ctx: ColorStudioPrefToolsContext)
 	bindActionBtn(doc.getElementById('zbf-btn-maint-export-palettes'), exportPalettes);
 
 	bindActionBtn(doc.getElementById('zbf-clear-palettes-cache'), async () => {
-		if (targetWin?.confirm && !targetWin.confirm(tLocale(
-			'确定要清空科研配色收藏库与插图主色缓存吗？（不影响原 PDF 与其他模块数据，此操作不可撤销）',
-			'Clear all saved color palettes and figure color caches? (Original PDFs and other modules are untouched; this cannot be undone.)',
-			doc,
-		))) {
-			return;
-		}
-		const ok = await getApp()?.colorStudio?.clearAllPalettes?.();
-		if (!ok) {
-			setStatusFeedback(doc, 'zbf-prefs-write-failed', 'Could not clear palette store');
-			return;
-		}
-		setStatusFeedback(doc, 'zbf-prefs-status-palettes-cleared', '✓ Cleared saved color palettes and figure color cache');
+		const ok = await getApp()?.colorStudio?.clearFigureCache?.();
+		if (!ok) return setStatusFeedback(doc, 'zbf-prefs-write-failed', 'Could not clear figure cache');
+		setStatusFeedback(doc, 'zbf-prefs-status-figure-cache-cleared', 'Cleared figure cache');
+	});
+
+	bindActionBtn(doc.getElementById('zbf-clear-saved-palettes'), async () => {
+		if (!targetWin?.confirm?.(tLocale(
+			'删除全部配色收藏和本地恢复副本？请先导出完整备份。此操作不可撤销。',
+			'Delete all saved palettes and their recovery copy? Export a full backup first. This cannot be undone.', doc,
+		))) return;
+		const ok = await getApp()?.colorStudio?.clearSavedPalettes?.();
+		if (!ok) return setStatusFeedback(doc, 'zbf-prefs-write-failed', 'Could not delete saved palettes');
+		setStatusFeedback(doc, 'zbf-prefs-status-palettes-cleared', 'Deleted saved palettes');
 	});
 }

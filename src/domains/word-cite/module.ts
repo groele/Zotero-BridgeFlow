@@ -1,3 +1,4 @@
+import { WordCiteSectionController } from './word-panel/word-cite-section.ts';
 import { DisposableStack } from '../../kernel/disposable.ts';
 import { tLocale } from '../../kernel/locale.ts';
 import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
@@ -27,6 +28,7 @@ export class WordCiteDomainModule implements DomainModule {
 	public readonly dragCite: DragCiteController;
 	public readonly collections: WordCitationCollectionManager;
 
+	private readonly wordCiteSection: WordCiteSectionController;
 	private readonly column: CitationColumnController;
 	private readonly poller: WordIntegrationPoller;
 	private readonly win32: Win32BridgeService;
@@ -37,9 +39,12 @@ export class WordCiteDomainModule implements DomainModule {
 	private active = false;
 
 	private readonly kernel: PluginKernel;
+	private readonly services: ServiceContainer;
 
 	constructor(kernel: PluginKernel, services: ServiceContainer) {
 		this.kernel = kernel;
+		this.wordCiteSection = new WordCiteSectionController(kernel, services);
+		this.services = services;
 		this.win32 = services.win32;
 		this.tracker = new WordSessionTracker(kernel.bus, services.win32);
 		this.tagGovernance = new CitationTagGovernance(kernel.prefs);
@@ -122,6 +127,39 @@ export class WordCiteDomainModule implements DomainModule {
 		this.disposables.add(
 			this.kernel.ports.register('word-cite', createWordCitePort(busHost, (win) => this.citeCurrentSelection(win))),
 		);
+		// Keep legacy inspector.wordCite preference keys, with a single Word lifecycle.
+		const syncPanel = () => {
+			if (this.active && this.kernel.prefs.get('inspector.wordCite.enable')) this.wordCiteSection.register();
+			else this.wordCiteSection.unregister();
+			this.services.panePositions.queueAll();
+		};
+		this.disposables.add(this.kernel.prefs.observeKeys(['inspector.wordCite.enable'], syncPanel));
+		this.disposables.add(this.kernel.prefs.observeKeys(['inspector.wordCite.position'], () => this.services.panePositions.queueAll()));
+		syncPanel();
+		this.disposables.add(
+			this.kernel.prefs.observeKeys(
+				[
+					'inspector.wordCite.showDocSwitcher',
+					'inspector.wordCite.showSummaryCounts',
+					'inspector.wordCite.showGroupSynergy',
+					'inspector.wordCite.showCollectionLink',
+					'inspector.wordCite.showOrphanRecovery',
+					'inspector.wordCite.orphanAutoExpand',
+					'inspector.wordCite.showMetadataReminders',
+					'inspector.wordCite.reminderScope',
+					'inspector.wordCite.reminderAutoExpand',
+					'inspector.wordCite.reminderCheckCreatorsYear',
+					'inspector.wordCite.reminderCheckVenue',
+					'inspector.wordCite.reminderCheckPagination',
+					'inspector.wordCite.reminderShowSuggested',
+					'inspector.wordCite.reminderStrictOnlineFirst',
+					'wordCite.collections.enable',
+					'wordCite.citationTags.text',
+				],
+				() => this.wordCiteSection.refreshAll(),
+			),
+		);
+
 		this.disposables.add(
 			this.kernel.commands.register({
 				id: 'word-cite-commands',
@@ -166,9 +204,14 @@ export class WordCiteDomainModule implements DomainModule {
 		this.collections.detachWindow(win);
 	}
 
+	refreshPanel(): void {
+		if (this.active) this.wordCiteSection.refreshAll();
+	}
+
 	stop(): void {
 		if (!this.active) return;
 		this.active = false;
+		this.wordCiteSection.unregister();
 		if (this.tagDebounceTimer !== null) {
 			clearTimeout(this.tagDebounceTimer);
 			this.tagDebounceTimer = null;

@@ -62,7 +62,7 @@ export function bindPreferenceActions(
 		const app = getApp();
 		const cache = app?.services?.reminders;
 		if (!await cache?.clearAll()) { showWriteError(cache?.lastError); return; }
-		app?.inspector?.wordCiteSection?.refreshAll?.();
+		app?.wordCite?.refreshPanel?.();
 		setStatusFeedback(doc, 'zbf-prefs-status-reminders-restored', 'Restored all ignored metadata reminders');
 	};
 	bindActionBtn(doc.getElementById('zbf-btn-restore-reminders'), clearIgnoredReminders);

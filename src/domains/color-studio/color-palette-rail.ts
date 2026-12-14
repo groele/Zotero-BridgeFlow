@@ -116,7 +116,8 @@ export function renderPaletteRailList(
 			delBtn.type = 'button'; delBtn.className = 'zbf-a1-icon-btn zbf-a1-icon-del';
 			delBtn.title = tLocale('删除', 'Delete', doc);
 			delBtn.appendChild(createStudioIcon(doc, 'close', 12));
-			delBtn.addEventListener('click', (ev) => { ev.stopPropagation(); callbacks.onDelete(savedRef.id); });
+			delBtn.addEventListener('click', (ev) => { ev.stopPropagation();
+				if (win.confirm?.(tLocale('删除这组收藏色卡？', 'Delete this saved palette?', doc))) callbacks.onDelete(savedRef.id); });
 			ops.append(renBtn, delBtn);
 			top.appendChild(ops);
 		} else {
@@ -141,7 +142,7 @@ export function buildSaveAsMenu(
 	doc: Document,
 	actions: {
 		getSwatches(): readonly PaletteColorSwatch[];
-		onCopyImage(): void;
+		onCopyImage(includeSource: boolean): void;
 		onCopy(text: string, feedback: string): void;
 	},
 ): { wrap: HTMLElement; button: HTMLButtonElement; dispose: () => void } {
@@ -171,7 +172,8 @@ export function buildSaveAsMenu(
 		if (swatches.length) actions.onCopy(buildScientificCodeSnippet(swatches, lang), tLocale(`已复制 ${label} 代码`, `Copied ${label}`, doc));
 	};
 
-	addItem(tLocale('复制高清 PNG 色卡图', 'Copy High-DPI PNG Card', doc), () => actions.onCopyImage(), 'png');
+	addItem(tLocale('复制 PNG 色卡（无来源）', 'Copy PNG without source', doc), () => actions.onCopyImage(false), 'png');
+	addItem(tLocale('复制 PNG 色卡（含名称和题名）', 'Copy PNG with name and paper title', doc), () => actions.onCopyImage(true), 'png-source');
 	addItem(tLocale('复制矢量 SVG 色卡', 'Copy Vector SVG Card', doc), () => {
 		const swatches = actions.getSwatches();
 		if (swatches.length) actions.onCopy(formatSvgPalette(swatches), tLocale('已复制 SVG 色卡', 'Copied SVG card', doc));
@@ -221,7 +223,7 @@ export function buildNewPaletteButton(
 		void store.savePalette({
 			sourceKey: `custom:${Date.now().toString(36)}`, name, paperTitle: '', figureLabel: '',
 			pageNumber: 0, itemID: 0, attachmentID: 0, swatches,
-		}).then((rec) => { if (rec) onCreated(rec.id, name); });
+		}).then((rec) => { if (rec) onCreated(rec.id, name); else onError(tLocale('保存失败，请检查磁盘或收藏数量', 'Check storage or library capacity', doc)); });
 	});
 	return btn;
 }

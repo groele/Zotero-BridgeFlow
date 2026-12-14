@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { BridgeFlowApp } from '../src/index.ts';
-import { inspectItemMetadataFields } from '../src/domains/inspector/word-panel/word-cite-reminders-model.ts';
-import { REMINDERS_CARD_CSS } from '../src/domains/inspector/word-panel/word-cite-reminders-ui.ts';
-import { WORD_CITE_SCHEME_C_CSS } from '../src/domains/inspector/word-panel/word-cite-styles.ts';
+import { inspectItemMetadataFields } from '../src/domains/word-cite/word-panel/word-cite-reminders-model.ts';
+import { REMINDERS_CARD_CSS } from '../src/domains/word-cite/word-panel/word-cite-reminders-ui.ts';
+import { WORD_CITE_SCHEME_C_CSS } from '../src/domains/word-cite/word-panel/word-cite-styles.ts';
 import { sweepBridgeFlowCacheDirectory } from '../src/services/cache-hygiene.ts';
 import { MetadataRemindersDiskCache } from '../src/services/metadata-reminders-cache.ts';
 
@@ -257,7 +257,7 @@ test('Scheme C Word Citation Workspace: always-visible reminder card, async item
 	await app.services.init();
 
 	try {
-		app.inspector.wordCiteSection.register();
+		app.wordCite.wordCiteSection.register();
 		const registered = sections.find((s) => s.paneID === 'bridgeflow-word-cite');
 		assert.ok(registered);
 
@@ -350,23 +350,23 @@ test('Scheme C Word Citation Workspace: always-visible reminder card, async item
 
 		// Test reminderAutoExpand switch dynamically expanding in-place
 		app.kernel.prefs.set('inspector.wordCite.reminderAutoExpand', true);
-		app.inspector.wordCiteSection.refreshAll();
+		app.wordCite.wordCiteSection.refreshAll();
 		assert.equal(remBodyEl.hidden, false);
 
 		// Test reminderScope = 'selectionOnly' -> only checks itemClean (complete) -> shows ✓
 		app.kernel.prefs.set('inspector.wordCite.reminderScope', 'selectionOnly');
-		app.inspector.wordCiteSection.refreshAll();
+		app.wordCite.wordCiteSection.refreshAll();
 		assert.equal(remHeadBtn.children[0].textContent, '✓');
 		app.kernel.prefs.set('inspector.wordCite.reminderScope', 'both');
-		app.inspector.wordCiteSection.refreshAll();
+		app.wordCite.wordCiteSection.refreshAll();
 		assert.equal(remHeadBtn.children[1].textContent, '2 篇引用文献信息待补全');
 
 		// Test showOrphanRecovery = false hides orphan card
 		app.kernel.prefs.set('inspector.wordCite.showOrphanRecovery', false);
-		app.inspector.wordCiteSection.refreshAll();
+		app.wordCite.wordCiteSection.refreshAll();
 		assert.equal(orphanBox.hidden, true);
 		app.kernel.prefs.set('inspector.wordCite.showOrphanRecovery', true);
-		app.inspector.wordCiteSection.refreshAll();
+		app.wordCite.wordCiteSection.refreshAll();
 		assert.equal(orphanBox.hidden, false);
 
 		// Locate & Ignore/Undo/Restore workflow directly inside expanded accordion
@@ -396,10 +396,10 @@ test('Scheme C Word Citation Workspace: always-visible reminder card, async item
 
 		// Master switch showMetadataReminders = false hides the card completely
 		app.kernel.prefs.set('inspector.wordCite.showMetadataReminders', false);
-		app.inspector.wordCiteSection.refreshAll();
+		app.wordCite.wordCiteSection.refreshAll();
 		assert.equal(reminderBox.hidden, true);
 	} finally {
-		app.inspector.wordCiteSection.unregister();
+		app.wordCite.wordCiteSection.unregister();
 		app.services.dispose();
 		globalThis.Zotero = prevZotero;
 		globalThis.IOUtils = prevIOUtils;

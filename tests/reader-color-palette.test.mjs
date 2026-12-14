@@ -397,7 +397,14 @@ test('OKLab science helpers: multi-format export, CVD simulation, accessibility 
 	assert.deepEqual(sampled, { r: 43, g: 108, b: 176 });
 });
 
-test('Cross-paper ColorPaletteStore, Palette Library modal, and main toolbar palette icon work end-to-end', async () => {
+test('Cross-paper ColorPaletteStore, Palette Library modal, and main toolbar palette icon work end-to-end', async (t) => {
+	const previous = globalThis.IOUtils;
+	t.after(() => { globalThis.IOUtils = previous; });
+	const files = new Map();
+	globalThis.IOUtils = {
+		exists: async path => files.has(path), readUTF8: async path => files.get(path),
+		writeUTF8: async (path, value) => { files.set(path, value); },
+	};
 	const store = new ColorPaletteStore();
 	const { buf, width, height } = buildPixelBuffer([
 		{ r: 43, g: 108, b: 176, count: 200 },
@@ -568,8 +575,12 @@ test('ColorStudioDomainModule (7th) and PdfReaderDomainModule (6th) operate as i
 		['extensions.zotero.bridgeflow.visualNotes.colorPalette.enable', true],
 		['extensions.zotero.bridgeflow.visualNotes.figureInspector.enable', true],
 	]);
+	const observers = new Map();
 	const kernel = new PluginKernel({
-		prefAdapter: { get: (k) => store.get(k), set: (k, v) => store.set(k, v), clear: (k) => store.delete(k) },
+		prefAdapter: {
+			get: k => store.get(k), set(k,v) { store.set(k,v); observers.get(k)?.(); }, clear: k => store.delete(k),
+			registerObserver(k, fn) { observers.set(k, fn); return k; }, unregisterObserver(k) { observers.delete(k); },
+		},
 	});
 	const pdfMod = new PdfReaderDomainModule(kernel, {});
 	const colorMod = new ColorStudioDomainModule(kernel, {});
@@ -582,6 +593,8 @@ test('ColorStudioDomainModule (7th) and PdfReaderDomainModule (6th) operate as i
 	const win = { document: doc };
 	colorMod.onMainWindowLoad(win);
 	assert.ok(doc.getElementById(COLOR_STUDIO_PALETTE_BTN_ID));
+	kernel.prefs.set('visualNotes.colorPalette.enable', false);
+	assert.ok(doc.getElementById(COLOR_STUDIO_PALETTE_BTN_ID), 'Disabling PDF extraction must keep library access');
 	pdfMod.stop();
 	assert.equal(pdfMod.isActive(), false);
 	assert.ok(doc.getElementById(COLOR_STUDIO_PALETTE_BTN_ID), 'Stopping PDF Reader must not remove Color Studio toolbar icon');

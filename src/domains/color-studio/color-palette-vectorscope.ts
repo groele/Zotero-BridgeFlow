@@ -106,7 +106,7 @@ export function buildOklabVectorscopeSvg(
 	label(12, 15, '+b'); label(121, 55, '+a');
 	for (const l of [0, 25, 50, 75, 100]) {
 		const y = 15 + (100 - l) * .84;
-		line(165, y, 412, y, l % 50 ? .08 : .18);
+		line(165, y, 412, y, l % 50 ? .05 : .11);
 		if (!(l % 50)) label(146, y + 3, String(l));
 	}
 	const entries = swatches.map((s, i) => {
@@ -119,7 +119,7 @@ export function buildOklabVectorscopeSvg(
 	if (active) line(cx, cy, active.x, active.y, .55);
 	for (let i = 1; i < entries.length; i++) {
 		const prev = entries[i - 1], cur = entries[i];
-		line(prev.lx, prev.ly, cur.lx, cur.ly, .35);
+		line(prev.lx, prev.ly, cur.lx, cur.ly, .25);
 	}
 	// Paint the selected point last. Coincident colors remain selectable in the L plot.
 	for (const e of entries.sort((a, b) => Number(a === active) - Number(b === active))) {
@@ -130,7 +130,7 @@ export function buildOklabVectorscopeSvg(
 			const group = add('g', { transform: `translate(${x} ${y})`, 'data-pos': String(e.i),
 				role: active ? 'button' : 'img', 'aria-label': text, 'aria-pressed': String(selected), tabindex: active && ladder ? '0' : '-1' });
 			group.appendChild(svgNode(doc, 'title', {}, text));
-			group.appendChild(svgNode(doc, 'circle', { r: '8', fill: 'transparent', stroke: 'currentColor', 'stroke-opacity': selected ? '1' : '0', 'stroke-width': '1.4' }));
+			group.appendChild(svgNode(doc, 'circle', { r: '8', fill: 'transparent', stroke: 'currentColor', 'stroke-opacity': selected ? '.68' : '0', 'stroke-width': '1.2' }));
 			group.appendChild(svgNode(doc, 'circle', { r: selected ? '5.8' : '5', fill: e.sample.hex, stroke: 'currentColor', 'stroke-opacity': '.25' }));
 			if (!active) return;
 			group.addEventListener('click', () => onSelectPos(e.i));

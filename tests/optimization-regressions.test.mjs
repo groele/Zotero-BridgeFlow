@@ -491,7 +491,7 @@ test('ReaderAttachmentSwitcher clears warmedAttachmentIDs on disable/stop and us
 });
 
 test('WordCiteSectionController debounces bursts of item notifier events and cancels timer on unregister', async () => {
-	const { WordCiteSectionController } = await import('../src/domains/inspector/word-panel/word-cite-section.ts');
+	const { WordCiteSectionController } = await import('../src/domains/word-cite/word-panel/word-cite-section.ts');
 	const kernel = new PluginKernel({ prefAdapter: createMemoryPrefs().adapter });
 	const services = {
 		itemPanes: { register: () => ({ sectionID: 'sec-word', dispose() {} }) },

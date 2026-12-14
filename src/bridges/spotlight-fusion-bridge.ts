@@ -247,29 +247,6 @@ export class SpotlightFusionBridge implements BridgeModule {
 						}
 					}
 
-					if (
-						mode !== 'commands'
-						&& rawTrimmed.length >= 2
-						&& !rawTrimmed.startsWith('>')
-						&& !rawTrimmed.startsWith('@')
-						&& !rawTrimmed.startsWith('#')
-						&& this.kernel.prefs.get('inspector.lookup.enable')
-					) {
-						const inspectorPort = this.kernel.ports.get('inspector');
-						if (inspectorPort?.openLookup) {
-							out.push({
-								id: 'cmd:spotlight-lookup-query',
-								category: 'command',
-								title: tLocale(`> 在右侧引文反查面板中查找：${rawTrimmed}`, `> Lookup in Citation Panel: ${rawTrimmed}`, doc),
-								subtitle: tLocale('将当前查询词直达右侧「引文反查」面板并立即检索', 'Send query directly to the right-side Citation Lookup panel', doc),
-								badge: tLocale('反查', 'Lookup', doc),
-								action: () => {
-									inspectorPort.openLookup?.(rawTrimmed, win);
-								},
-							});
-						}
-					}
-
 					return out;
 				},
 			}),

@@ -1,3 +1,4 @@
+import { toggleFigureSave, type PaperPaletteMeta } from './color-palette-favorite.ts';
 import { tLocale } from '../../kernel/locale.ts';
 import type { ColorPaletteStore } from '../../services/color-palette-store.ts';
 import type { FigureThumbnail } from '../../services/host/reader-figure-thumbnail.ts';
@@ -13,7 +14,8 @@ import {
 } from './color-palette-extract.ts';
 import { buildColorPaletteIcon, buildPaletteHeader, mountColorPaletteButton } from './color-palette-header.ts';
 import type { VisionSimulationMode } from './color-palette-science.ts';
-import { COLOR_PALETTE_CSS } from './color-palette-styles.ts';
+import { ensureColorPaletteStyles } from './color-palette-styles.ts';
+export { COLOR_PALETTE_STYLE_ID, ensureColorPaletteStyles } from './color-palette-styles.ts';
 import {
 	buildFigurePaletteCard,
 	buildSummaryPaletteCard,
@@ -26,23 +28,9 @@ import type { PdfFigureEntry } from '../../services/pdf-figures/figure-index-ext
 import { findReaderSidebarTablist, type FigureThumbnailRenderer } from '../../services/pdf-figures/sidebar-helpers.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
-export const COLOR_PALETTE_STYLE_ID = 'zbf-color-palette-style';
 export { buildColorPaletteIcon, COLOR_PALETTE_BTN_CLASS, COLOR_PALETTE_PANEL_ID, mountColorPaletteButton, type FigurePaletteRecord };
 
-export function ensureColorPaletteStyles(doc: Document): void {
-	const head = doc.head || doc.documentElement;
-	if (!head || doc.getElementById?.(COLOR_PALETTE_STYLE_ID)) return;
-	const style = doc.createElementNS(HTML_NS, 'style');
-	style.id = COLOR_PALETTE_STYLE_ID;
-	style.textContent = COLOR_PALETTE_CSS;
-	head.appendChild(style);
-}
-
-export interface PaperPaletteMeta {
-	readonly attachmentID: number;
-	readonly itemID: number;
-	readonly paperTitle: string;
-}
+export type { PaperPaletteMeta } from './color-palette-favorite.ts';
 
 export class ColorPalettePanel {
 	private readonly doc: Document;
@@ -67,6 +55,8 @@ export class ColorPalettePanel {
 	private canReturn = false;
 	private searchText = '';
 	private resultsReady = false;
+	private cachedFilter = '';
+	private cacheRevision?: number;
 	private paperMeta: PaperPaletteMeta = { attachmentID: -1, itemID: 0, paperTitle: '' };
 	private extractionAbort: AbortController | null = null;
 	private previousTab: Element | null = null;
@@ -94,7 +84,8 @@ export class ColorPalettePanel {
 	getFilterKey(): string { return `bg:${this.excludeLightBg ? 1 : 0}|neu:${this.excludeNeutral ? 1 : 0}|alg:${this.algorithm}|edg:${this.excludeEdgeMix ? 1 : 0}`; }
 
 	hasCachedResults(attachmentID: number): boolean {
-		return this.resultsReady && this.paperMeta.attachmentID === attachmentID && this.entries.length > 0
+		return this.cachedFilter === this.getFilterKey() && this.cacheRevision === this.store?.figures.revision
+			&& this.resultsReady && this.paperMeta.attachmentID === attachmentID && this.entries.length > 0
 			&& [...this.records.values()].every((r) => r.status !== 'pending');
 	}
 
@@ -118,7 +109,7 @@ export class ColorPalettePanel {
 		entries: readonly PdfFigureEntry[],
 		renderer?: FigureThumbnailRenderer,
 		precomputed?: ReadonlyMap<string, { swatches: PaletteColorSwatch[]; thumbnailUrl?: string }>,
-		meta?: number | PaperPaletteMeta,
+		meta?: number | PaperPaletteMeta, bypassCache = false,
 	): void {
 		this.extractionAbort?.abort();
 		this.extractionAbort = null;
@@ -126,15 +117,17 @@ export class ColorPalettePanel {
 			? { attachmentID: meta, itemID: 0, paperTitle: '' }
 			: (meta ?? { attachmentID: 0, itemID: 0, paperTitle: '' });
 		this.entries = entries;
+		this.cacheRevision = this.store?.figures.revision;
+		this.cachedFilter = this.getFilterKey();
 		this.records.clear();
 		this.expandedPreviews.clear();
-		const diskCached = !precomputed && this.paperMeta.attachmentID > 0
+		const cached = !bypassCache && !precomputed && this.paperMeta.attachmentID > 0
 			? this.store?.getCachedPaper(this.paperMeta.attachmentID, this.getFilterKey()) ?? null
 			: null;
 		for (const entry of entries) {
 			const seeded = precomputed?.get(entry.id);
-			const fromDisk = diskCached?.get(entry.id);
-			const initialSwatches = seeded?.swatches ?? fromDisk;
+			const fromCache = cached?.get(entry.id);
+			const initialSwatches = seeded?.swatches ?? fromCache;
 			this.records.set(entry.id, {
 				entry,
 				thumbnailUrl: seeded?.thumbnailUrl,
@@ -193,7 +186,7 @@ export class ColorPalettePanel {
 	private async extractAllPending(renderer: FigureThumbnailRenderer): Promise<void> {
 		const controller = makeAbortController(this.doc.defaultView);
 		this.extractionAbort = controller;
-		const persisted = new Map<string, readonly PaletteColorSwatch[]>();
+		const revision = this.cacheRevision;
 		while (!controller.signal.aborted && this.isOpen()) {
 			const entry = this.pickNextPendingEntry();
 			if (!entry) break;
@@ -209,7 +202,6 @@ export class ColorPalettePanel {
 						entry, thumbnailUrl: thumb.url, pixels: thumb.pixels, width: thumb.width, height: thumb.height,
 						swatches, status: swatches.length ? 'ready' : 'empty',
 					});
-					if (swatches.length) persisted.set(entry.id, swatches);
 				} else {
 					this.records.set(entry.id, { entry, thumbnailUrl: thumb?.url, swatches: [], status: 'empty' });
 				}
@@ -219,12 +211,17 @@ export class ColorPalettePanel {
 			}
 			this.renderList();
 		}
-		if (!controller.signal.aborted && persisted.size && this.paperMeta.attachmentID > 0) {
-			void this.store?.setCachedPaper(this.paperMeta.attachmentID, this.getFilterKey(), persisted);
+		if (!controller.signal.aborted && this.paperMeta.attachmentID > 0 && [...this.records.values()].some(r => r.pixels)) {
+			const persisted = new Map([...this.records].map(([id, r]) => [id, r.swatches]));
+			void this.store?.setCachedPaper(this.paperMeta.attachmentID, this.getFilterKey(), persisted, revision);
 		}
 	}
 
 	private recomputeSwatches(): void {
+		if (this.cachedFilter !== this.getFilterKey() && this.onRefresh && [...this.records.values()].some(r => r.swatches.length && !r.pixels)) {
+			this.extractionAbort?.abort(); this.onRefresh(); return;
+		}
+		this.cachedFilter = this.getFilterKey();
 		for (const [id, rec] of this.records.entries()) {
 			if (rec.pixels && rec.width && rec.height) {
 				const swatches = extractPaletteFromPixels(rec.pixels, rec.width, rec.height, {
@@ -244,15 +241,7 @@ export class ColorPalettePanel {
 	}
 
 	private toggleSave(entryID: string, figureLabel: string, pageNumber: number, swatches: readonly PaletteColorSwatch[]): void {
-		if (!this.store || !swatches.length) return;
-		const key = this.sourceKeyFor(entryID);
-		const existing = this.store.findBySourceKey(key);
-		if (existing) { void this.store.removePalette(existing.id); return; }
-		const name = pageNumber > 0 ? `${figureLabel} · P.${pageNumber}` : figureLabel;
-		void this.store.savePalette({
-			sourceKey: key, name, paperTitle: this.paperMeta.paperTitle,
-			figureLabel, pageNumber, itemID: this.paperMeta.itemID, attachmentID: this.paperMeta.attachmentID, swatches,
-		});
+		if (this.store) void toggleFigureSave(this.doc, this.store, this.paperMeta, this.sourceKeyFor(entryID), figureLabel, pageNumber, swatches);
 	}
 
 	private ensurePanel(): HTMLElement | null {
@@ -283,8 +272,7 @@ export class ColorPalettePanel {
 			onBack: () => { this.onBack?.(); },
 			onOpenLibrary: this.onOpenLibrary,
 			onRefresh: () => {
-				if (this.paperMeta.attachmentID > 0) void this.store?.clearPaperCache(this.paperMeta.attachmentID);
-				this.clearCache(); this.onRefresh?.();
+				this.extractionAbort?.abort(); this.clearCache(); this.onRefresh?.();
 			},
 			onClose: () => { this.hide(); },
 			onFormat: (next) => { this.format = next; this.renderList(); },

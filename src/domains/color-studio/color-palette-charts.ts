@@ -112,13 +112,13 @@ export function buildScientificChartSvg(
 		svg.appendChild(g);
 		return g;
 	};
-	line(left, bottom, left + width, '.45');
+	line(left, bottom, left + width, '.32');
 	if (chartType === 'line') {
 		// Vertically offset synthetic spectra. The left labels correspond to swatch IDs.
 		for (let j = 0; j <= 4; j++) {
 			const x = left + j * width / 4;
 			text(x, bottom + 20, String(100 + 100 * j));
-			svg.appendChild(svgEl(doc, 'path', { d: `M${x} ${bottom}v4`, stroke: 'currentColor', opacity: '.45' }));
+			svg.appendChild(svgEl(doc, 'path', { d: `M${x} ${bottom}v4`, stroke: 'currentColor', opacity: '.32' }));
 		}
 		const dy = height / n;
 		colors.forEach((color, i) => {
@@ -154,9 +154,9 @@ export function buildScientificChartSvg(
 			const y = bottom - (tick + 4) * height / 8;
 			text(x, bottom + 20, String(tick));
 			text(left - 9, y + 4, String(tick), 'end');
-			if (tick !== -4) line(left, y, left + width, tick ? '.08' : '.18');
+			if (tick !== -4) line(left, y, left + width, tick ? '.055' : '.125');
 			svg.appendChild(svgEl(doc, 'path', { d: `M${x} ${top}V${bottom}`, stroke: 'currentColor',
-				'stroke-opacity': tick === -4 ? '.45' : tick ? '.08' : '.18' }));
+				'stroke-opacity': tick === -4 ? '.32' : tick ? '.055' : '.125' }));
 		}
 		const centers = clusterCenters(n);
 		const size = Math.min(width, height);
@@ -169,7 +169,7 @@ export function buildScientificChartSvg(
 			group.setAttribute('transform', `translate(${fmt(x)} ${fmt(y)}) rotate(${angle})`);
 			group.appendChild(svgEl(doc, 'ellipse', {
 				cx: '0', cy: '0', rx: fmt(rx), ry: fmt(ry), fill: color, 'fill-opacity': '.085',
-				stroke: color, 'stroke-opacity': '.58', 'stroke-width': '1.1',
+				stroke: color, 'stroke-opacity': '.46', 'stroke-width': '1',
 			}));
 			// Seeded sampling avoids re-randomizing the point clouds during a redraw.
 			let seed = (i + 1) * 1543;

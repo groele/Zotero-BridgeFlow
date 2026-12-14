@@ -1,3 +1,5 @@
+import type { PrefKey } from './pref-schema.ts';
+
 export type Disposable = () => void;
 
 export interface PluginInfo {
@@ -172,7 +174,7 @@ export type DomainId = 'workspace' | 'inspector' | 'word-cite' | 'visual-notes' 
 
 export interface DomainModule {
 	readonly id: DomainId;
-	readonly enabledPref: string;
+	readonly enabledPref: Extract<PrefKey, `modules.${string}.enable`>;
 	start(): void | Promise<void>;
 	stop(): void;
 	onMainWindowLoad?(win: Window): void;

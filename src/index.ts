@@ -1,5 +1,6 @@
 import { CiteBadgeBridge } from './bridges/cite-badge-bridge.ts';
 import { CopyHistoryBridge } from './bridges/copy-history-bridge.ts';
+import { SpotlightLookupBridge } from './bridges/spotlight-lookup-bridge.ts';
 import { SpotlightFusionBridge } from './bridges/spotlight-fusion-bridge.ts';
 import { VisualNotesBridge } from './bridges/visual-notes-bridge.ts';
 import { ColorStudioDomainModule } from './domains/color-studio/module.ts';
@@ -50,6 +51,7 @@ export class BridgeFlowApp {
 
 		this.kernel.registerBridge(new CopyHistoryBridge(this.kernel, this.services));
 		this.kernel.registerBridge(new CiteBadgeBridge(this.kernel, this.workspace));
+		this.kernel.registerBridge(new SpotlightLookupBridge(this.kernel));
 		this.kernel.registerBridge(new SpotlightFusionBridge(this.kernel, this.workspace, this.wordCite, this.services.clipboard));
 		this.kernel.registerBridge(new VisualNotesBridge(this.kernel, this.workspace, this.visualNotes));
 	}

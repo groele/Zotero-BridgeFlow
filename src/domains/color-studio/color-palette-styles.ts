@@ -61,3 +61,13 @@ export const COLOR_PALETTE_CSS = `
 .zbf-cp-status-note{font-size:11px;color:var(--fill-secondary,#526073);padding:4px 2px}
 .zbf-cp-empty{padding:20px 10px;text-align:center;color:var(--fill-secondary,#526073);font-size:12px}
 `;
+
+export const COLOR_PALETTE_STYLE_ID = 'zbf-color-palette-style';
+export function ensureColorPaletteStyles(doc: Document): void {
+	const head = doc.head || doc.documentElement;
+	if (!head || doc.getElementById?.(COLOR_PALETTE_STYLE_ID)) return;
+	const style = doc.createElementNS('http://www.w3.org/1999/xhtml', 'style');
+	style.id = COLOR_PALETTE_STYLE_ID;
+	style.textContent = COLOR_PALETTE_CSS;
+	head.appendChild(style);
+}

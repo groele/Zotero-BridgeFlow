@@ -18,6 +18,7 @@ const COLOR_STUDIO_WATCHED_PREFS: readonly PrefKey[] = [
 	'visualNotes.colorPalette.enable',
 	'figureStudio.palette.algorithm',
 	'figureStudio.palette.excludeEdgeMix',
+	'figureStudio.palette.diskCache',
 ];
 
 let csGradSeq = 0;
@@ -89,10 +90,12 @@ export class ColorStudioDomainModule implements DomainModule {
 		if (this.active) return;
 		this.active = true;
 		this.disposables.reset();
+		this.syncCachePolicy();
 		this.colorPalette.start();
 
 		this.disposables.add(this.kernel.prefs.observeKeys([...COLOR_STUDIO_WATCHED_PREFS], () => {
 			if (!this.active) return;
+			this.syncCachePolicy();
 			this.colorPalette.sync();
 			for (const win of this.windows.keys()) this.syncWindowButton(win);
 		}));
@@ -114,14 +117,14 @@ export class ColorStudioDomainModule implements DomainModule {
 						keywords: 'color palette swatch hex rgb 配色 颜色 色卡 色号',
 						action: () => { this.colorPalette.toggleActiveReader(activeTabID); },
 					}] : []),
-					...(this.kernel.prefs.get('visualNotes.colorPalette.enable') ? [{
+					{
 						id: 'cmd:open-palette-library',
 						title: tLocale('> 打开科研配色工作台与收藏库', '> Open Research Palette Studio & Library', doc),
 						subtitle: tLocale('交互式精调色柱、光谱与聚类散点校样、顶刊标准色板与多语言代码导出', 'Interactive swatch editor, spectra and scatter previews, journal presets, and code export', doc),
 						badge: tLocale('色库', 'Studio', doc),
 						keywords: 'palette library studio saved colors 配色库 工作台 收藏 顶刊',
 						action: () => { this.openPaletteLibrary(win); },
-					}] : []),
+					},
 				];
 			},
 		}));
@@ -143,7 +146,7 @@ export class ColorStudioDomainModule implements DomainModule {
 	}
 
 	openPaletteLibrary(win: Window): void {
-		if (!this.active || !win || !this.kernel.prefs.get('visualNotes.colorPalette.enable')) return;
+		if (!this.active || !win) return;
 		openPaletteLibraryModal({
 			win,
 			clipboard: this.services?.clipboard,
@@ -151,20 +154,30 @@ export class ColorStudioDomainModule implements DomainModule {
 		});
 	}
 
-	async exportSavedPalettesJson(): Promise<string> {
+	async exportSavedPalettesJson(): Promise<string | undefined> {
 		const store = getSharedColorPaletteStore();
 		await store.ensureLoaded();
-		return store.exportSavedJson();
+		return store.readOnly && !store.listSaved().length ? undefined : store.exportSavedJson();
 	}
 
-	async clearAllPalettes(): Promise<boolean> {
-		return getSharedColorPaletteStore().clearAll();
+	clearFigureCache(): Promise<boolean> {
+		return getSharedColorPaletteStore().clearPaperCache();
+	}
+
+	clearSavedPalettes(): Promise<boolean> {
+		return getSharedColorPaletteStore().clearSaved();
+	}
+
+	private syncCachePolicy(): void {
+		const enabled = this.kernel.prefs.get('visualNotes.colorPalette.enable');
+		getSharedColorPaletteStore().figures.configure(enabled && this.kernel.prefs.get('figureStudio.palette.diskCache'), !enabled);
 	}
 
 	stop(): void {
 		if (!this.active) return;
 		this.active = false;
 		this.colorPalette.stop();
+		getSharedColorPaletteStore().figures.configure(false, true);
 		for (const [win, btn] of this.windows.entries()) {
 			closePaletteLibraryModal(win);
 			btn?.remove();
@@ -176,13 +189,6 @@ export class ColorStudioDomainModule implements DomainModule {
 	private syncWindowButton(win: Window, attempt = 0): void {
 		const doc = win?.document;
 		if (!doc || !this.windows.has(win)) return;
-		const enabled = Boolean(this.kernel.prefs.get('visualNotes.colorPalette.enable'));
-		if (!enabled) {
-			this.windows.get(win)?.remove();
-			doc.getElementById(COLOR_STUDIO_PALETTE_BTN_ID)?.remove();
-			this.windows.set(win, null);
-			return;
-		}
 		const prev = this.windows.get(win);
 		if (prev?.isConnected) return;
 		const toolbar = doc.getElementById('zotero-items-toolbar');

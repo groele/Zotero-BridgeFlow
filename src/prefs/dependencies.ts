@@ -78,7 +78,7 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 	const cslOn = insOn && Boolean(prefs.get('inspector.cslPreview.enable'));
 	const lookupOn = insOn && Boolean(prefs.get('inspector.lookup.enable'));
 	const historyOn = lookupOn && Boolean(prefs.get('inspector.lookup.historyEnable'));
-	const wordPanelOn = wcOn && insOn && Boolean(prefs.get('inspector.wordCite.enable'));
+	const wordPanelOn = wcOn && Boolean(prefs.get('inspector.wordCite.enable'));
 	const remCardOn = wordPanelOn && Boolean(prefs.get('inspector.wordCite.showMetadataReminders'));
 
 	const subtrees: Array<[string, boolean]> = [
@@ -127,7 +127,7 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 		['zbf-sub-pdf-preview', !insOn || !prefs.get('inspector.pdfPreview.enable')],
 		['zbf-sub-pdf-folder', !insOn || !prefs.get('inspector.pdfFolder.enable')],
 		['zbf-research-options', !wsOn || !prefs.get('workspace.research.enable')],
-		['zbf-sub-word-panel-card', !wcOn || !insOn],
+		['zbf-sub-word-panel-card', !wcOn],
 		['zbf-sub-word-panel', !wordPanelOn],
 		['zbf-card-word-reminders', !wordPanelOn],
 		['zbf-sub-word-reminders', !remCardOn],
@@ -136,7 +136,7 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 	for (const [id, off] of subtrees) setSubtreeDisabled(doc.getElementById(id), off);
 
 	const controls: Array<[string, boolean]> = [
-		['zbf-btn-open-palette-studio', !csOn || !prefs.get('visualNotes.colorPalette.enable')],
+		['zbf-btn-open-palette-studio', !csOn],
 		['zbf-btn-export-palettes', !csOn],
 		['zbf-btn-open-matrix', !vnOn || !prefs.get('workspace.enableAnnotationMatrix')],
 		['zbf-btn-open-collection-hub', !vnOn || !prefs.get('visualNotes.collectionHub.enable')],

@@ -438,7 +438,7 @@ test('WordCiteSectionController Plan C: sidenav click only opens panel; buttons 
 	app.kernel.bus.on('word:switch-session-request', (e) => switches.push(e));
 	app.kernel.bus.on('word:select-collection-request', (e) => colSelects.push(e));
 
-	app.inspector.wordCiteSection.register();
+	app.wordCite.wordCiteSection.register();
 	const registered = sections.find((s) => s.paneID === 'bridgeflow-word-cite');
 	assert.ok(registered, 'Expected bridgeflow-word-cite section registration');
 
@@ -558,7 +558,7 @@ test('WordCiteSectionController Plan C: sidenav click only opens panel; buttons 
 	app.kernel.prefs.set('inspector.wordCite.showSummaryCounts', false);
 	app.kernel.prefs.set('inspector.wordCite.showGroupSynergy', false);
 	app.kernel.prefs.set('inspector.wordCite.showCollectionLink', false);
-	app.inspector.wordCiteSection.refreshAll();
+	app.wordCite.wordCiteSection.refreshAll();
 	assert.equal(docRow.hidden, true);
 	assert.equal(statStrip.hidden, true);
 	assert.equal(docCard.hidden, true);
@@ -567,7 +567,7 @@ test('WordCiteSectionController Plan C: sidenav click only opens panel; buttons 
 	assert.equal(synergy.hidden, true);
 	assert.equal(latestSummary, '');
 
-	app.inspector.wordCiteSection.unregister();
+	app.wordCite.wordCiteSection.unregister();
 	delete globalThis.Zotero;
 });
 

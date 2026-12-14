@@ -8,7 +8,7 @@
 			<html:div class="zbf-title-left">
 				<html:img class="zbf-brand-icon" alt=""/>
 				<html:h1 id="zbf-settings-title" data-l10n-id="zbf-prefs-title"/>
-				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"2.8.0"}'>v2.8.0</html:span>
+				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"2.9.0"}'>v2.9.0</html:span>
 			</html:div>
 			<html:span id="zbf-prefs-status" class="zbf-status-pill" role="status" aria-live="polite" data-l10n-id="zbf-prefs-status-ready"/>
 		</html:div>
@@ -873,10 +873,13 @@
 								</menulist>
 							</html:div>
 							<checkbox preference="extensions.zotero.bridgeflow.figureStudio.palette.excludeEdgeMix" native="true" data-l10n-id="zbf-pref-fs-edge-mix"/>
-							<html:div class="zbf-actions">
-								<button id="zbf-btn-open-palette-studio" native="true" data-l10n-id="zbf-btn-open-palette-studio"/>
-								<button id="zbf-btn-export-palettes" native="true" data-l10n-id="zbf-btn-export-palettes"/>
-							</html:div>
+							<checkbox preference="extensions.zotero.bridgeflow.figureStudio.palette.diskCache" native="true" data-l10n-id="zbf-pref-fs-cache"/>
+							<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-fs-cache"/>
+						</html:div>
+						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-fs-saved"/>
+						<html:div class="zbf-actions">
+							<button id="zbf-btn-open-palette-studio" native="true" data-l10n-id="zbf-btn-open-palette-studio"/>
+							<button id="zbf-btn-export-palettes" native="true" data-l10n-id="zbf-btn-export-palettes"/>
 						</html:div>
 					</html:div>
 				</html:div>
@@ -976,7 +979,19 @@
 							</html:div>
 							<html:div class="zbf-maint-btns">
 								<button id="zbf-btn-maint-export-palettes" native="true" data-l10n-id="zbf-btn-export-palettes"/>
-								<button id="zbf-clear-palettes-cache" class="zbf-btn-danger" native="true" data-l10n-id="zbf-btn-clear-palettes"/>
+								<button id="zbf-clear-saved-palettes" class="zbf-btn-danger" native="true" data-l10n-id="zbf-btn-clear-palettes"/>
+							</html:div>
+						</html:div>
+						<html:div class="zbf-maint-row">
+							<html:div class="zbf-maint-info">
+								<html:div class="zbf-maint-head">
+									<html:span class="zbf-maint-name" data-l10n-id="zbf-maint-figure-cache-title"/>
+									<html:code class="zbf-maint-file">color-palette/figure-cache.json</html:code>
+								</html:div>
+								<html:div class="zbf-maint-desc" data-l10n-id="zbf-maint-figure-cache-desc"/>
+							</html:div>
+							<html:div class="zbf-maint-btns">
+								<button id="zbf-clear-palettes-cache" native="true" data-l10n-id="zbf-btn-clear-figure-cache"/>
 							</html:div>
 						</html:div>
 						<html:div class="zbf-maint-row">

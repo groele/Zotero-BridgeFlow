@@ -9,7 +9,7 @@ import { clearRelinkedItemUris, classifySyncSafeRelinkUris, resolveItemIdFromUri
 import { recoverOrphanCitations } from '../src/domains/word-cite/orphan/orphan-recovery.ts';
 import { SpotlightFusionBridge } from '../src/bridges/spotlight-fusion-bridge.ts';
 import { WorkspaceDomainModule } from '../src/domains/workspace/module.ts';
-import { buildOrphanBannerModel, formatRecoverReceipt, OrphanSelectionState } from '../src/domains/inspector/word-panel/word-cite-panel-ui.ts';
+import { buildOrphanBannerModel, formatRecoverReceipt, OrphanSelectionState } from '../src/domains/word-cite/word-panel/word-cite-panel-ui.ts';
 
 function createItemStub(id, { title = `Paper ${id}`, inTrash = false, deleted = false, libraryID = 1, key = `K${id}` } = {}) {
 	return {

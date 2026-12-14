@@ -10,9 +10,6 @@ import { openCitationLookupInWindow } from './lookup/citation-lookup-ui.ts';
 import { CslPreviewSectionController } from './csl-preview/csl-preview-section.ts';
 import { PdfFolderSectionController } from './pdf/pdf-folder-section.ts';
 import { PdfPreviewSectionController } from './pdf/pdf-preview-section.ts';
-import { WordCiteSectionController } from './word-panel/word-cite-section.ts';
-
-import { clearReminderFieldsCache } from './word-panel/word-cite-reminders-model.ts';
 
 export class InspectorDomainModule implements DomainModule {
 	public readonly id = 'inspector' as const;
@@ -23,7 +20,6 @@ export class InspectorDomainModule implements DomainModule {
 	private readonly lookupSection: CitationLookupSectionController;
 	private readonly pdfPreview: PdfPreviewSectionController;
 	private readonly pdfFolder: PdfFolderSectionController;
-	private readonly wordCiteSection: WordCiteSectionController;
 	private readonly disposables = new DisposableStack();
 	private active = false;
 
@@ -38,7 +34,6 @@ export class InspectorDomainModule implements DomainModule {
 		this.lookupSection = new CitationLookupSectionController(kernel, services, this.lookupEngine);
 		this.pdfPreview = new PdfPreviewSectionController(kernel, services);
 		this.pdfFolder = new PdfFolderSectionController(kernel, services);
-		this.wordCiteSection = new WordCiteSectionController(kernel, services);
 	}
 
 	isActive(): boolean {
@@ -58,34 +53,8 @@ export class InspectorDomainModule implements DomainModule {
 					'inspector.lookup.enable',
 					'inspector.pdfPreview.enable',
 					'inspector.pdfFolder.enable',
-					'inspector.wordCite.enable',
-					'modules.wordCite.enable',
 				],
 				() => this.syncSections(),
-			),
-		);
-
-		this.disposables.add(
-			this.kernel.prefs.observeKeys(
-				[
-					'inspector.wordCite.showDocSwitcher',
-					'inspector.wordCite.showSummaryCounts',
-					'inspector.wordCite.showGroupSynergy',
-					'inspector.wordCite.showCollectionLink',
-					'inspector.wordCite.showOrphanRecovery',
-					'inspector.wordCite.orphanAutoExpand',
-					'inspector.wordCite.showMetadataReminders',
-					'inspector.wordCite.reminderScope',
-					'inspector.wordCite.reminderAutoExpand',
-					'inspector.wordCite.reminderCheckCreatorsYear',
-					'inspector.wordCite.reminderCheckVenue',
-					'inspector.wordCite.reminderCheckPagination',
-					'inspector.wordCite.reminderShowSuggested',
-					'inspector.wordCite.reminderStrictOnlineFirst',
-					'wordCite.collections.enable',
-					'wordCite.citationTags.text',
-				],
-				() => this.wordCiteSection.refreshAll(),
 			),
 		);
 
@@ -95,7 +64,6 @@ export class InspectorDomainModule implements DomainModule {
 					'inspector.cslPreview.position',
 					'inspector.pdfPreview.position',
 					'inspector.pdfFolder.position',
-					'inspector.wordCite.position',
 				],
 				() => this.services.panePositions.queueAll(),
 			),
@@ -115,7 +83,7 @@ export class InspectorDomainModule implements DomainModule {
 		);
 
 		this.disposables.add(
-			this.kernel.bus.on('inspector:clear-cache', () => { this.lookupEngine.clearCache(); clearReminderFieldsCache(); }),
+			this.kernel.bus.on('inspector:clear-cache', () => { this.lookupEngine.clearCache(); }),
 		);
 
 		this.disposables.add(
@@ -129,36 +97,6 @@ export class InspectorDomainModule implements DomainModule {
 				openLookup: (query, win) => this.openLookupInWindow(query, win),
 			}),
 		);
-
-		const wsPort = this.kernel.ports.get('workspace');
-		if (wsPort && !this.kernel.prefs.get('modules.wordCite.enable')) {
-			this.disposables.add(
-				wsPort.registerSpotlightProvider({
-					id: 'inspector-spotlight-lookup',
-					priority: 10,
-					query: (term: string, win: Window, mode?: 'commands') => {
-						const rawTrimmed = term.trim();
-						if (
-							mode === 'commands'
-							|| rawTrimmed.length < 2
-							|| rawTrimmed.startsWith('>')
-							|| rawTrimmed.startsWith('@')
-							|| rawTrimmed.startsWith('#')
-							|| !this.kernel.prefs.get('inspector.lookup.enable')
-						) return [];
-						const doc = win?.document ?? null;
-						return [{
-							id: 'cmd:spotlight-lookup-query',
-							category: 'command',
-							title: tLocale(`> 在右侧引文反查面板中查找：${rawTrimmed}`, `> Lookup in Citation Panel: ${rawTrimmed}`, doc),
-							subtitle: tLocale('将当前查询词直达右侧「引文反查」面板并立即检索', 'Send query directly to the right-side Citation Lookup panel', doc),
-							badge: tLocale('反查', 'Lookup', doc),
-							action: () => { this.openLookupInWindow(rawTrimmed, win); },
-						}];
-					},
-				}),
-			);
-		}
 
 		this.disposables.add(
 			this.kernel.commands.register({
@@ -200,7 +138,6 @@ export class InspectorDomainModule implements DomainModule {
 		if (target === 'memory' || target === 'all') this.services.csl.clearCache();
 		if (target === 'disk' || target === 'all') this.services.history.clear();
 		this.lookupEngine.clearCache();
-		clearReminderFieldsCache();
 	}
 
 	async lookupQuery(query: string, libraryItems?: readonly any[]): Promise<LookupCandidate[]> {
@@ -218,19 +155,16 @@ export class InspectorDomainModule implements DomainModule {
 
 	async refreshAllPreviews(): Promise<void> {
 		await this.cslPreview.refreshAll();
-		this.wordCiteSection.refreshAll();
 	}
 
 	stop(): void {
 		if (!this.active) return;
 		this.active = false;
 		this.lookupEngine.clearCache();
-		clearReminderFieldsCache();
 		this.cslPreview.unregister();
 		this.lookupSection.unregister();
 		this.pdfPreview.unregister();
 		this.pdfFolder.unregister();
-		this.wordCiteSection.unregister();
 		this.disposables.disposeAll();
 	}
 
@@ -248,13 +182,6 @@ export class InspectorDomainModule implements DomainModule {
 
 		if (this.kernel.prefs.get('inspector.pdfFolder.enable')) this.pdfFolder.register();
 		else this.pdfFolder.unregister();
-
-		if (this.kernel.prefs.get('inspector.wordCite.enable')
-			&& this.kernel.prefs.get('modules.wordCite.enable')) {
-			this.wordCiteSection.register();
-		} else {
-			this.wordCiteSection.unregister();
-		}
 
 		this.services.panePositions.queueAll();
 	}

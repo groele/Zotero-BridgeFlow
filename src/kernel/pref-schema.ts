@@ -38,6 +38,7 @@ export const PREF_SCHEMA = {
 	'modules.pdfReader.enable': { defaultValue: true },
 	'modules.colorStudio.enable': { defaultValue: true },
 	'figureStudio.palette.algorithm': { defaultValue: 'oklab', enumValues: ['oklab', 'chroma-weighted'] },
+	'figureStudio.palette.diskCache': { defaultValue: false },
 	'figureStudio.palette.excludeEdgeMix': { defaultValue: true },
 	'fusion.copyToLookupHistory': { defaultValue: true },
 	'fusion.sidebarCiteBadge': { defaultValue: true },

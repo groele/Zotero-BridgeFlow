@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { PluginKernel } from '../src/kernel/plugin-kernel.ts';
 import { DailyFolderDomainModule } from '../src/domains/daily-folder/module.ts';
 import { DailyFolderPopupController } from '../src/domains/daily-folder/calendar-popup.ts';
-import { SpotlightFusionBridge } from '../src/bridges/spotlight-fusion-bridge.ts';
+import { SpotlightLookupBridge } from '../src/bridges/spotlight-lookup-bridge.ts';
 import { openCitationLookupInWindow } from '../src/domains/inspector/lookup/citation-lookup-ui.ts';
 import { setRawStatusFeedback, setStatusFeedback } from '../src/prefs/dependencies.ts';
 import { WorkspaceWindowUI } from '../src/domains/workspace/workspace-ui.ts';
@@ -282,7 +282,7 @@ test('WorkspaceWindowUI throttles rapid blur callbacks', () => {
 	ui.destroy();
 });
 
-test('SpotlightFusionBridge offers direct citation-lookup action even without Word snapshot and openCitationLookupInWindow runs search', () => {
+test('SpotlightLookupBridge offers direct citation-lookup action even without Word snapshot and openCitationLookupInWindow runs search', () => {
 	const { win, doc, makeEl } = makeDomMock();
 	const navBtn = makeEl('button');
 	navBtn.setAttribute('data-pane', 'section-bridgeflow-citation-lookup');
@@ -316,7 +316,8 @@ test('SpotlightFusionBridge offers direct citation-lookup action even without Wo
 		openLookup: (q, w) => openCitationLookupInWindow(w?.document, q),
 	});
 
-	const bridge = new SpotlightFusionBridge(kernel, wsPort);
+	kernel.ports.register('workspace', wsPort);
+	const bridge = new SpotlightLookupBridge(kernel);
 	bridge.start();
 	assert.ok(registeredProvider);
 	const hits = registeredProvider.query('10.1038/nature12373', win);

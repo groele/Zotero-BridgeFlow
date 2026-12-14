@@ -79,11 +79,13 @@ export function createPaletteActions(win: Window, actions: StudioActions) {
 	const exportMenu = buildSaveAsMenu(doc, {
 		getSwatches: actions.colors,
 		onCopy: actions.copy,
-		onCopyImage: () => {
+		onCopyImage: (includeSource) => {
 			const source = actions.current();
 			if (!source) return;
 			void copyPaletteCardAsImage(win, doc, {
-				title: source.title, paperTitle: source.paperTitle, swatches: actions.colors(), vision: actions.vision(),
+				title: includeSource ? source.title : tLocale('科研配色', 'Scientific Palette', doc),
+				paperTitle: includeSource ? source.paperTitle : undefined,
+				swatches: actions.colors(), vision: actions.vision(),
 			}).then((result) => {
 				if (result === 'copied') actions.status(tLocale('已复制高清色卡图', 'Copied PNG card', doc));
 				else if (result === 'downloaded') actions.status(tLocale('已导出 PNG 色卡', 'Saved PNG card', doc));

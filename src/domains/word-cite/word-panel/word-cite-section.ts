@@ -115,14 +115,14 @@ export class WordCiteSectionController {
 			const snap = wordPort.getSnapshot();
 			if (snap) this.applySnapshot(snap);
 		} else {
-			this.kernel.bus.emit('word:snapshot-query', { requester: 'inspector' });
+			this.kernel.bus.emit('word:snapshot-query', { requester: 'word-cite' });
 		}
 		const wsPort = this.kernel.ports.get('workspace');
 		if (wsPort) {
 			this.groups = wsPort.getGroupSummaries();
 			this.renderAllBodies();
 		} else {
-			this.kernel.bus.emit('workspace:groups-query', { requester: 'inspector' });
+			this.kernel.bus.emit('workspace:groups-query', { requester: 'word-cite' });
 		}
 	}
 

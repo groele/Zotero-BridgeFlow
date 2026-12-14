@@ -67,11 +67,7 @@ export class PluginKernel {
 			'debug',
 			'wordCite.perfSlowThresholdMs',
 			'wordCite.healthWindowMs',
-			'modules.workspace.enable',
-			'modules.visualNotes.enable',
-			'modules.inspector.enable',
-			'modules.wordCite.enable',
-			'modules.dailyFolder.enable',
+			...Array.from(this.domains.values(), domain => domain.enabledPref),
 		];
 		this.disposables.add(
 			this.prefs.observeKeys(watchedKeys, (key) => {
@@ -143,13 +139,13 @@ export class PluginKernel {
 	private async runSyncDomainStates(): Promise<void> {
 		for (const domain of this.domains.values()) {
 			if (this.disposed) return;
-			const shouldEnable = Boolean(this.prefs.get(domain.enabledPref as PrefKey));
+			const shouldEnable = Boolean(this.prefs.get(domain.enabledPref));
 			const currentlyActive = domain.isActive();
 			if (shouldEnable && !currentlyActive) {
 				this.startingDomains.add(domain);
 				try {
 					await domain.start();
-					if (this.disposed || !this.prefs.get(domain.enabledPref as PrefKey)) {
+					if (this.disposed || !this.prefs.get(domain.enabledPref)) {
 						if (domain.isActive()) domain.stop();
 						if (this.disposed) return;
 						continue;

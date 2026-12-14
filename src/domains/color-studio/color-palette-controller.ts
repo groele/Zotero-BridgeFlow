@@ -266,7 +266,7 @@ export class ReaderColorPaletteController {
 			panel.showLoading();
 			syncButton(true);
 			try {
-				await this.store.ensureLoaded();
+				await Promise.all([this.store.ensureLoaded(), this.store.figures.ready()]);
 				const { attachmentID, pdfDoc, viewWin } = await this.waitForPdfContext(reader, controller.signal);
 				if (controller.signal.aborted) return;
 				if (!pdfDoc) {
@@ -278,7 +278,7 @@ export class ReaderColorPaletteController {
 				const figureEntries = allEntries.filter((e) => e.kind === 'figure');
 				const targetEntries = figureEntries.length ? figureEntries : this.buildFallbackPageEntries(pdfDoc, chromeDoc);
 				const renderer = viewWin && createReaderFigureThumbnailRenderer(viewWin, pdfDoc, { includePixels: true });
-				if (!controller.signal.aborted) panel.setEntries(targetEntries, renderer || undefined, undefined, this.resolvePaperMeta(attachmentID));
+				if (!controller.signal.aborted) panel.setEntries(targetEntries, renderer || undefined, undefined, this.resolvePaperMeta(attachmentID), forceRefresh);
 			} catch {
 				if (!controller.signal.aborted) {
 					panel.showError(tLocale('无法提取当前 PDF 插图配色', 'Unable to extract figure colors from this PDF', chromeDoc));

@@ -20,9 +20,9 @@ import {
 import { resolveHubScopeItems } from '../src/services/collection-notes.ts';
 import { filterMatrixRowsByWordState } from '../src/domains/visual-notes/hub/annotation-matrix-cells.ts';
 import { matchesEvidenceRelation } from '../src/domains/visual-notes/hub/collection-notes-inline.ts';
-import { assembleWordCiteViewModel } from '../src/domains/inspector/word-panel/word-cite-panel-model.ts';
-import { OrphanSelectionState } from '../src/domains/inspector/word-panel/word-cite-orphan-model.ts';
-import { ReminderUiState } from '../src/domains/inspector/word-panel/word-cite-reminders-model.ts';
+import { assembleWordCiteViewModel } from '../src/domains/word-cite/word-panel/word-cite-panel-model.ts';
+import { OrphanSelectionState } from '../src/domains/word-cite/word-panel/word-cite-orphan-model.ts';
+import { ReminderUiState } from '../src/domains/word-cite/word-panel/word-cite-reminders-model.ts';
 
 test('Phase 1.1: wiki-link query extraction, multi-token filtering, and cursor-safe replacement', () => {
 	// Mid-text cursor extraction

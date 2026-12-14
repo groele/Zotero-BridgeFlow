@@ -5,7 +5,7 @@ import { PluginKernel } from '../src/kernel/plugin-kernel.ts';
 import { ServiceContainer } from '../src/services/service-container.ts';
 import { WordCiteDomainModule } from '../src/domains/word-cite/module.ts';
 import { InspectorDomainModule } from '../src/domains/inspector/module.ts';
-import { WordCiteSectionController } from '../src/domains/inspector/word-panel/word-cite-section.ts';
+import { WordCiteSectionController } from '../src/domains/word-cite/word-panel/word-cite-section.ts';
 import { CitationLookupSectionController } from '../src/domains/inspector/lookup/citation-lookup-section.ts';
 import { CitationLookupEngine } from '../src/domains/inspector/lookup/citation-lookup-engine.ts';
 

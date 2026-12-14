@@ -1,3 +1,4 @@
+import { addPaletteTransferButtons } from './color-palette-transfer.ts';
 import { tLocale } from '../../kernel/locale.ts';
 import type { UnifiedClipboardService } from '../../services/clipboard-service.ts';
 import type { ColorPaletteStore, SavedColorPalette } from '../../services/color-palette-store.ts';
@@ -125,23 +126,8 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 		const palListEl = createHtmlEl(doc, 'div', 'zbf-a1-pal-list');
 		railScroll.appendChild(palListEl);
 		const railFoot = createHtmlEl(doc, 'div', 'zbf-a1-rail-foot');
-		const mkGhostBtn = (label: string, onClick: () => void) => {
-			const b = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
-			b.type = 'button'; b.className = 'zbf-a1-btn zbf-a1-btn-ghost'; b.textContent = label;
-			b.addEventListener('click', onClick);
-			return b;
-		};
-		const footLeft = createHtmlEl(doc, 'div', 'zbf-a1-top-controls');
-		footLeft.append(
-			mkGhostBtn(tLocale('备份 JSON', 'Backup', doc), () => {
-				copyWithStatus(store.exportSavedJson(), tLocale('已复制 JSON', 'Copied JSON', doc));
-			}),
-			mkGhostBtn(tLocale('导入', 'Import', doc), () => {
-				const raw = win.prompt?.(tLocale('粘贴导出的科研配色库 JSON：', 'Paste exported Palette Library JSON:', doc), '');
-				if (raw) void store.importSavedJson(raw).then((n) => setStatus(tLocale(`已导入 ${n} 组`, `Imported ${n}`, doc))).catch(() => setStatus(tLocale('JSON 无效', 'Invalid JSON', doc)));
-			}),
-		);
-		railFoot.appendChild(footLeft);
+		addPaletteTransferButtons(railFoot, win, store, copyWithStatus, setStatus);
+		const checkWrite = (ok: boolean) => { if (!ok) setStatus(tLocale('无法更新本地收藏', 'Could not update saved palettes', doc)); };
 		rail.append(railHead, railTop, railScroll, railFoot);
 		// 2. Main Workspace (Top Command Bar + Studio Canvas)
 		const mainWrap = createHtmlEl(doc, 'div', 'zbf-a1-main');
@@ -170,7 +156,9 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 			buildSeg<PaletteSortMode>([{ value: 'ratio', label: tLocale('手动', 'Manual', doc) }, { value: 'darkness', label: tLocale('明暗', 'Dark', doc) }], () => sortMode, (v) => { sortMode = v; }),
 			saveMenuCtl.output,
 		);
-		const toggle = mkGhostBtn(tLocale('色库', 'Library', doc), () => {
+		const toggle = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
+		toggle.type = 'button'; toggle.textContent = tLocale('色库', 'Library', doc);
+		toggle.addEventListener('click', () => {
 			const hide = rail.getAttribute('data-closed') !== 'true';
 			rail.setAttribute('data-closed', String(hide)); toggle.setAttribute('aria-expanded', String(!hide));
 		});
@@ -320,13 +308,17 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 			}
 			renderPaletteRailList(doc, win, palListEl, entries, selectedID, vision, {
 				onSelect: (id) => { selectedID = id; render(); },
-				onRename: (id, nextName) => { void store.renamePalette(id, nextName); },
-				onDelete: (id) => { void store.removePalette(id); },
+				onRename: (id, nextName) => { void store.renamePalette(id, nextName).then(checkWrite); },
+				onDelete: (id) => { void store.removePalette(id).then(checkWrite); },
 			});
 			renderStageOnly();
 		};
 		const unsub = store.onChange(() => { if (page.isConnected) render(); });
-		void store.ensureLoaded().then(() => { if (page.isConnected) render(); });
+		void store.ensureLoaded().then(() => {
+			if (!page.isConnected) return;
+			render();
+			if (store.readOnly) setStatus(tLocale('收藏文件无法安全读取，已暂停写入', 'Library read error. Writes paused.', doc));
+		});
 		render();
 		return () => { releaseCharts(page); saveMenuCtl.dispose(); unsub(); page.remove(); };
 	};

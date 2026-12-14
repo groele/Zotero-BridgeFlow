@@ -1,6 +1,6 @@
 import { isChineseLocale, tLocale } from '../../../kernel/locale.ts';
 import type { WordInsertResultPayload } from '../../../kernel/types.ts';
-import { formatInsertReceipt, formatPendingReceipt } from '../word-panel/word-cite-panel-model.ts';
+import { formatInsertReceipt, formatPendingReceipt } from '../../../services/word-receipts.ts';
 import { safeGetItemField } from '../../../services/item-resolution.ts';
 import type { LookupCandidate } from './citation-lookup-engine.ts';
 import { clearLookupResult, renderLookupTitle, setLookupL10n } from '../csl-preview/inspector-styles.ts';
