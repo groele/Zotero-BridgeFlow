@@ -7,7 +7,8 @@ import {
 } from '../src/services/reader-tab-navigation.ts';
 import { PluginKernel } from '../src/kernel/plugin-kernel.ts';
 import { WorkspaceStateStore } from '../src/domains/workspace/store/state-store.ts';
-import { ReaderAttachmentSwitcher } from '../src/domains/workspace/reader/reader-attachment-switcher.ts';
+import { ReaderAttachmentSwitcher } from '../src/domains/pdf-reader/switcher/reader-attachment-switcher.ts';
+import { createAttachmentStoreHandoff } from '../src/domains/workspace/reader/reader-switcher-handoff.ts';
 
 function makeDomNode(tag, id = '', className = '') {
 	const attrs = new Map();
@@ -351,7 +352,7 @@ test('v0.9.11 ReaderAttachmentSwitcher hands off group position and pin state at
 			origTrigger(action, type, ids, extra, sync);
 		};
 
-		const switcher = new ReaderAttachmentSwitcher(kernel, store);
+		const switcher = new ReaderAttachmentSwitcher(kernel, (owner, cur, target, parent) => createAttachmentStoreHandoff(store, owner, cur, target, parent));
 		const ok = await switcher.switchToAttachment(h.oldReader, 100, {
 			id: 102,
 			title: 'Supporting Info',
@@ -539,7 +540,7 @@ test('v1.1.4 clearWarmReaderDecks and switcher.stop() restore original prevOnClo
 			prefAdapter: { get: (k) => mem.get(k), set: (k, v) => mem.set(k, v), clear: (k) => mem.delete(k) },
 		});
 		const store = new WorkspaceStateStore(kernel.prefs);
-		const switcher = new ReaderAttachmentSwitcher(kernel, store);
+		const switcher = new ReaderAttachmentSwitcher(kernel, (owner, cur, target, parent) => createAttachmentStoreHandoff(store, owner, cur, target, parent));
 		switcher.start();
 
 		const switched = await switcher.switchToAttachment(hB.oldReader, 100, {

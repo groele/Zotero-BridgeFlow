@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nearestPreviewPage } from '../src/domains/inspector/pdf/pdf-viewport-manager.ts';
+import { nearestPreviewPage } from '../src/domains/pdf-reader/preview/pdf-viewport-manager.ts';
 import { WordIntegrationPoller } from '../src/domains/word-cite/ipc/word-poller.ts';
 
 test('Long PDF scroll locates the nearest page with bounded layout reads', () => {

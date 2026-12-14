@@ -19,6 +19,7 @@ const COLOR_STUDIO_WATCHED_PREFS: readonly PrefKey[] = [
 	'figureStudio.palette.algorithm',
 	'figureStudio.palette.excludeEdgeMix',
 	'figureStudio.palette.diskCache',
+	'figureStudio.showToolbarButton',
 ];
 
 let csGradSeq = 0;
@@ -190,6 +191,12 @@ export class ColorStudioDomainModule implements DomainModule {
 		const doc = win?.document;
 		if (!doc || !this.windows.has(win)) return;
 		const prev = this.windows.get(win);
+		if (!this.kernel.prefs.get('figureStudio.showToolbarButton')) {
+			prev?.remove();
+			doc.getElementById(COLOR_STUDIO_PALETTE_BTN_ID)?.remove();
+			this.windows.set(win, null);
+			return;
+		}
 		if (prev?.isConnected) return;
 		const toolbar = doc.getElementById('zotero-items-toolbar');
 		if (!toolbar) {

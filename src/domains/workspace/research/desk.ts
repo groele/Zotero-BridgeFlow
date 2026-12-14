@@ -118,8 +118,11 @@ export function openDesk(win:Window,kernel:PluginKernel,store:WorkspaceStateStor
 			});
 		}
 	}
+	let comparison: AbortSignal | undefined;
 	function compare(){
+		if (!kernel.prefs.get('workspace.research.compare') || !kernel.ports.has('pdf-reader')) return;
 		const signal=clear();
+		comparison=signal;
 		const rows=current().filter(r=>r.attachment && r.page);
 		if(!rows.length){el('p',body,t('先保存带附件和页码的证据。','Save evidence with a PDF and page first.'));return;}
 		const grid=el('article',body);
@@ -136,8 +139,8 @@ export function openDesk(win:Window,kernel:PluginKernel,store:WorkspaceStateStor
 				preview.replaceChildren();
 				const row=rows[picker.selectedIndex];
 				const pdf=api.find(row.attachment);
-				const render=kernel.ports.get('inspector')?.renderEvidencePage;
-				if(!pdf || pdf.parentItemID!==api.find(row.item)?.id || !render){el('p',preview,t('附件或检阅模块不可用','Attachment or Inspector unavailable'));return;}
+				const render=kernel.ports.get('pdf-reader')?.renderEvidencePage;
+				if(!pdf || pdf.parentItemID!==api.find(row.item)?.id || !render){el('p',preview,t('附件或 PDF 阅读模块不可用','Attachment or PDF Reader unavailable'));return;}
 				button(preview,t('打开原文','Open source'),()=>jump(row));
 				el('p',preview,row.excerpt);
 				const canvas=el('canvas',preview);
@@ -178,7 +181,15 @@ export function openDesk(win:Window,kernel:PluginKernel,store:WorkspaceStateStor
 	}
 	button(nav,t('证据矩阵','Evidence'),()=>matrix());
 	button(nav,t('采集与检索','Capture and search'),browse);
-	if(kernel.prefs.get('workspace.research.compare') && kernel.ports.get('inspector')) button(nav,t('图表与 SI 对照','Figures and SI'),compare);
+	const compareButton=button(nav,t('图表与 SI 对照','Figures and SI'),compare);
+	const syncComparison=()=>{
+		compareButton.hidden=!kernel.prefs.get('workspace.research.compare') || !kernel.ports.has('pdf-reader');
+		if(compareButton.hidden && comparison && !comparison.aborted) matrix();
+	};
+	syncComparison();
+	const offReader=kernel.bus.on('pdf-reader:availability',syncComparison);
+	const offCompare=kernel.prefs.observeKeys(['workspace.research.compare'],syncComparison);
+	ui.signal.addEventListener('abort',()=>{offReader();offCompare();},{once:true});
 	writingTools(ui,kernel,api,current,save,jump);
 	if(search || !db.rows.length)browse();else matrix();
 	return { close:ui.close, signal:ui.signal };

@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PluginKernel } from '../src/kernel/plugin-kernel.ts';
 import { WorkspaceStateStore } from '../src/domains/workspace/store/state-store.ts';
-import { ReaderAttachmentSwitcher } from '../src/domains/workspace/reader/reader-attachment-switcher.ts';
+import { ReaderAttachmentSwitcher } from '../src/domains/pdf-reader/switcher/reader-attachment-switcher.ts';
 import {
 	openSiblingAttachmentMenu,
 	READER_ATT_BACKDROP_ID,
 	READER_ATT_MENU_ID,
 	resolveSiblingAttachments,
-} from '../src/domains/workspace/reader/reader-attachment-switcher-ui.ts';
+} from '../src/domains/pdf-reader/switcher/reader-attachment-switcher-ui.ts';
 import {
 	clearSelectionPopupDoc,
 	decorateSelectionPopupDoc,
@@ -163,7 +163,7 @@ test('v0.9.0 ReaderAttachmentSwitcher strips HTML title markup, hides empty .sec
 		const kernel = new PluginKernel({ id: 'bridgeflow@groele', version: '0.9.0', rootURI: 'chrome://bf/' });
 		kernel.notifier.start();
 		const store = new WorkspaceStateStore(kernel.prefs);
-		const switcher = new ReaderAttachmentSwitcher(kernel, store);
+		const switcher = new ReaderAttachmentSwitcher(kernel);
 		switcher.start();
 
 		const reader = { itemID: 21, tabID: 'tab-21', _iframeWindow: { document: doc } };

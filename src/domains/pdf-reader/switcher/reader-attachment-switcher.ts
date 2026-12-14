@@ -1,18 +1,22 @@
 import { getEffectiveReaderTabID, getReaderDocument, scanPendingReaders } from '../../../services/host/host-queries.ts';
 import { clearWarmReaderDecks, prestageAttachmentInReaderTab, showAttachmentInReaderTab } from '../../../services/reader-tab-navigation.ts';
 import { collectOpenAttIDs, resolveOwnerWindow } from './reader-owner-window.ts';
-import {
-	createAttachmentStoreHandoff, expandAffectedAttachmentIDs, warmAttachmentItemReadOnly,
-} from './reader-switcher-handoff.ts';
+import { expandAffectedAttachmentIDs, warmAttachmentItemReadOnly } from './reader-switcher-utils.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import { isChineseLocale } from '../../../kernel/locale.ts';
 import type { Disposable } from '../../../kernel/types.ts';
-import type { WorkspaceStateStore } from '../store/state-store.ts';
 import {
 	buildSwitcherButtonDom, createSectionWrapper, ensureSwitcherStyleSheet, openSiblingAttachmentMenu,
 	READER_ATT_BACKDROP_ID, READER_ATT_BTN_CLASS, READER_ATT_MENU_ID, READER_ATT_STYLE_ID,
 	resolveSiblingAttachments, type SiblingAttachmentEntry,
 } from './reader-attachment-switcher-ui.ts';
+
+export type AttachmentHandoffFactory = (
+	owner: Window | null | undefined,
+	currentAttID: number,
+	targetAttID: number,
+	parentID: number,
+) => () => void;
 
 interface ReaderSlot {
 	reader: any;
@@ -28,7 +32,7 @@ interface ReaderSlot {
 
 export class ReaderAttachmentSwitcher {
 	private readonly kernel: PluginKernel;
-	private readonly store: WorkspaceStateStore;
+	private readonly createHandoff?: AttachmentHandoffFactory;
 	private readonly slots = new Map<Document, ReaderSlot>();
 	private readonly pendingReaders = new WeakSet<object>();
 	private readonly warmedAttachmentIDs = new Set<number>();
@@ -41,9 +45,9 @@ export class ReaderAttachmentSwitcher {
 	private closeActiveMenu: (() => void) | null = null;
 	private active = false;
 
-	constructor(kernel: PluginKernel, store: WorkspaceStateStore) {
+	constructor(kernel: PluginKernel, createHandoff?: AttachmentHandoffFactory) {
 		this.kernel = kernel;
-		this.store = store;
+		this.createHandoff = createHandoff;
 	}
 
 	start(): void {
@@ -140,8 +144,7 @@ export class ReaderAttachmentSwitcher {
 	}
 
 	private isEnabled(): boolean {
-		return Boolean(this.kernel.prefs.get('modules.pdfReader.enable'))
-			&& Boolean(this.kernel.prefs.get('workspace.enableReaderAttachmentSwitcher'));
+		return Boolean(this.kernel.prefs.get('workspace.enableReaderAttachmentSwitcher'));
 	}
 
 	private registerToolbarHook(): void {
@@ -278,7 +281,9 @@ export class ReaderAttachmentSwitcher {
 		const currentAttID = Number(reader?.itemID || 0);
 		if (!target?.readerCapable || target.id === currentAttID || !reader?.tabID) return false;
 		const owner = resolveOwnerWindow(reader);
-		const applyStoreHandoff = createAttachmentStoreHandoff(this.store, owner, currentAttID, target.id, parentID);
+		const applyStoreHandoff = this.createHandoff?.(owner, currentAttID, target.id, parentID)
+			?? this.kernel.ports.get('workspace')?.createAttachmentHandoff?.(owner, currentAttID, target.id, parentID)
+			?? (() => {});
 		const tabID = String(reader.tabID);
 		if (!await showAttachmentInReaderTab(owner, target.id, tabID, undefined, applyStoreHandoff, { keepWarm: true })) return false;
 		applyStoreHandoff();

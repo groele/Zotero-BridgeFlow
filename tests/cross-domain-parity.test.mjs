@@ -22,7 +22,7 @@ import {
 	pickCompareAttachment,
 	resolveAllPdfAttachments,
 	resolveSameItemPdfContext,
-} from '../src/domains/inspector/pdf/pdf-renderer.ts';
+} from '../src/domains/pdf-reader/preview/pdf-renderer.ts';
 
 function createMemoryPrefs(initial = {}) {
 	const store = new Map(Object.entries(initial));

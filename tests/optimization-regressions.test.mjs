@@ -269,7 +269,7 @@ test('openTextPromptModal deduplicates backdrops and closes on modal Escape', as
 });
 
 test('loadAttachmentPreviewDoc includes item-details owner in zbf:pdf-attachment-selected detail', async () => {
-	const { loadAttachmentPreviewDoc } = await import('../src/domains/inspector/pdf/pdf-viewport-manager.ts');
+	const { loadAttachmentPreviewDoc } = await import('../src/domains/pdf-reader/preview/pdf-viewport-manager.ts');
 	const ownerNode = { tagName: 'ITEM-DETAILS' };
 	const dispatched = [];
 	const state = {
@@ -467,11 +467,10 @@ test('ItemPanePositionCoordinator aborts async reorder when owner disconnects or
 });
 
 test('ReaderAttachmentSwitcher clears warmedAttachmentIDs on disable/stop and uses FIFO eviction at 200 entries', async () => {
-	const { ReaderAttachmentSwitcher } = await import('../src/domains/workspace/reader/reader-attachment-switcher.ts');
+	const { ReaderAttachmentSwitcher } = await import('../src/domains/pdf-reader/switcher/reader-attachment-switcher.ts');
 	const mem = createMemoryPrefs({ 'workspace.enableReaderAttachmentSwitcher': true });
 	const kernel = new PluginKernel({ prefAdapter: mem.adapter });
-	const store = new WorkspaceStateStore(kernel.prefs);
-	const switcher = new ReaderAttachmentSwitcher(kernel, store);
+	const switcher = new ReaderAttachmentSwitcher(kernel);
 	switcher.start();
 
 	const warmed = switcher.warmedAttachmentIDs;

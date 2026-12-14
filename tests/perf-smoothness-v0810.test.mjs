@@ -8,10 +8,11 @@ import { readItemRemarkWithFallback, clearExtraRemarkCache } from '../src/domain
 import { TitleHeatmapController } from '../src/domains/visual-notes/columns/title-heatmap.ts';
 import { summarizeItemAnnotationColors, collectItemAnnotations, parseColorSemantics } from '../src/services/annotation-utils.ts';
 import { WorkspaceDomainModule } from '../src/domains/workspace/module.ts';
-import { ReaderAttachmentSwitcher } from '../src/domains/workspace/reader/reader-attachment-switcher.ts';
-import { READER_ATT_BTN_CLASS, READER_ATT_MENU_ID } from '../src/domains/workspace/reader/reader-attachment-switcher-ui.ts';
+import { ReaderAttachmentSwitcher } from '../src/domains/pdf-reader/switcher/reader-attachment-switcher.ts';
+import { READER_ATT_BTN_CLASS, READER_ATT_MENU_ID } from '../src/domains/pdf-reader/switcher/reader-attachment-switcher-ui.ts';
+import { createAttachmentStoreHandoff } from '../src/domains/workspace/reader/reader-switcher-handoff.ts';
 import { WorkspaceStateStore } from '../src/domains/workspace/store/state-store.ts';
-import { resolveAllPdfAttachments, renderPageToCanvas } from '../src/domains/inspector/pdf/pdf-renderer.ts';
+import { resolveAllPdfAttachments, renderPageToCanvas } from '../src/domains/pdf-reader/preview/pdf-renderer.ts';
 
 function makeHostStubs(selectedID = 'zotero-pane') {
 	let refreshCalls = 0;
@@ -392,7 +393,7 @@ test('v0.8.10 ReaderAttachmentSwitcher hides for single attachment, lists siblin
 		const store = new WorkspaceStateStore(kernel.prefs);
 		const grp = store.createGroup('Papers');
 		store.assignToGroup('item:11', grp.id);
-		const switcher = new ReaderAttachmentSwitcher(kernel, store);
+		const switcher = new ReaderAttachmentSwitcher(kernel, (owner, cur, target, parent) => createAttachmentStoreHandoff(store, owner, cur, target, parent));
 		switcher.start();
 
 		const appendNodes = [];

@@ -20,6 +20,9 @@
   line-height: 1.5;
 }
 
+#zotero-prefpane-zotero-bridgeflow checkbox {
+  margin-inline: 0;
+}
 #zotero-prefpane-zotero-bridgeflow label,
 #zotero-prefpane-zotero-bridgeflow checkbox,
 #zotero-prefpane-zotero-bridgeflow menulist,
@@ -59,10 +62,10 @@
   margin: 0 0 12px; padding-bottom: 0;
 }
 #zotero-prefpane-zotero-bridgeflow .zbf-tab-btn {
-  flex: 1 1 auto; min-width: 0; white-space: nowrap; text-align: center;
+  flex: 0 0 auto; min-width: 0; white-space: nowrap; text-align: center;
   appearance: none; border: 0; border-bottom: 2px solid transparent;
   background: transparent; color: var(--zbf-p-muted);
-  padding: 7px 6px; margin-bottom: -1px; font-size: 13px; font-weight: 500;
+  padding: 7px 10px; margin-bottom: -1px; font-size: 13px; font-weight: 500;
   border-radius: 6px 6px 0 0; cursor: pointer;
   transition: color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
 }

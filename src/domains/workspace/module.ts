@@ -5,7 +5,7 @@ import type { CitationBadgeInfo, Disposable, DomainModule, OpenItemRequestPayloa
 import { invalidateResolvedItemCache } from '../../services/item-resolution.ts';
 import type { ServiceContainer } from '../../services/service-container.ts';
 import { createWorkspaceReadingNotesFacade, type SharedReadingNotesFacade } from '../../services/shared-reading-notes.ts';
-import { ReaderAttachmentSwitcher } from './reader/reader-attachment-switcher.ts';
+import { createAttachmentStoreHandoff } from './reader/reader-switcher-handoff.ts';
 import { WorkspaceSpotlightEngine } from './spotlight/spotlight-engine.ts';
 import { computeReaderNeighbors, ReaderNeighborPublisher } from './reader/reader-neighbors.ts';
 import { WorkspaceStateStore } from './store/state-store.ts';
@@ -45,7 +45,6 @@ export class WorkspaceDomainModule implements DomainModule {
 	public readonly store: WorkspaceStateStore;
 	public readonly tabs: WorkspaceTabController;
 	public readonly spotlight: WorkspaceSpotlightEngine;
-	public readonly attachmentSwitcher: ReaderAttachmentSwitcher;
 
 	private readonly kernel: PluginKernel;
 	private readonly neighbors: ReaderNeighborPublisher;
@@ -72,7 +71,6 @@ export class WorkspaceDomainModule implements DomainModule {
 		this.tabs = new WorkspaceTabController(kernel.prefs, this.store, services.clipboard, kernel.bus);
 		this.spotlight = new WorkspaceSpotlightEngine(kernel.prefs, this.store, this.tabs, kernel.commands);
 		this.neighbors = new ReaderNeighborPublisher(kernel.bus);
-		this.attachmentSwitcher = new ReaderAttachmentSwitcher(kernel, this.store);
 		this.readingNotesFacade = createWorkspaceReadingNotesFacade(this.store, () => this.refreshAllWindows());
 		services?.setFallbackReadingDataSource?.({
 			getReadingProgress: (itemID) => this.readingNotesFacade.getReadingProgress(itemID),
@@ -94,10 +92,10 @@ export class WorkspaceDomainModule implements DomainModule {
 			getGroupSummaries: () => this.getGroupSummaries(),
 			getReaderNeighbors: (win) => this.getReaderNeighbors(win),
 			registerSpotlightProvider: (provider) => this.registerSpotlightProvider(provider),
+			createAttachmentHandoff: (owner, cur, target, parent) => createAttachmentStoreHandoff(this.store, owner, cur, target, parent),
 		}));
 		this.disposables.add(this.store.onChange((change) => { if (change !== 'reading') this.queueRefresh(); }));
 		this.disposables.add(this.kernel.prefs.observeKeys([...WATCHED_WORKSPACE_PREFS], () => this.refreshAllWindows()));
-		this.disposables.add(this.kernel.prefs.observeKeys(['modules.pdfReader.enable', 'workspace.enableReaderAttachmentSwitcher', 'workspace.readerSwitcherIncludeSnapshots'], () => this.attachmentSwitcher.syncPref()));
 		this.disposables.add(this.kernel.bus.on('workspace:groups-query', () => {
 			if (this.active) this.emitGroupSummaries(true);
 		}));
@@ -134,7 +132,6 @@ export class WorkspaceDomainModule implements DomainModule {
 			}),
 		);
 
-		this.attachmentSwitcher.start();
 		for (const win of this.getMainWindows()) {
 			this.onMainWindowLoad(win);
 		}
@@ -163,7 +160,6 @@ export class WorkspaceDomainModule implements DomainModule {
 		this.store.readingCache.dispose();
 		this.store.notesCache.dispose();
 		this.store.diskCache.dispose();
-		this.attachmentSwitcher.stop();
 		this.neighbors.reset();
 		this.disposables.disposeAll();
 	}

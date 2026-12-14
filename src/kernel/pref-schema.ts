@@ -40,6 +40,7 @@ export const PREF_SCHEMA = {
 	'figureStudio.palette.algorithm': { defaultValue: 'oklab', enumValues: ['oklab', 'chroma-weighted'] },
 	'figureStudio.palette.diskCache': { defaultValue: false },
 	'figureStudio.palette.excludeEdgeMix': { defaultValue: true },
+	'figureStudio.showToolbarButton': { defaultValue: true },
 	'fusion.copyToLookupHistory': { defaultValue: true },
 	'fusion.sidebarCiteBadge': { defaultValue: true },
 	'fusion.spotlightCrossDomain': { defaultValue: true },
@@ -182,7 +183,7 @@ export const PREF_SCHEMA = {
 	'workspace.enableReloadTab': { defaultValue: true },
 	'workspace.document': { defaultValue: '', resettable: false },
 
-	// === Domain B: Inspector (CSL Preview, Citation Lookup, PDF Preview & Folder) ===
+	// === Domain B: Inspector (CSL Preview, Citation Lookup) ===
 	'inspector.cslPreview.enable': { defaultValue: true },
 	'inspector.cslPreview.citationstyle': { defaultValue: '' },
 	'inspector.cslPreview.recentStyles': { defaultValue: '', resettable: false },
@@ -204,6 +205,7 @@ export const PREF_SCHEMA = {
 	'inspector.lookup.cacheDirectory': { defaultValue: '' },
 	'inspector.lookup.cacheMaxEntries': { defaultValue: 2000, min: 100, max: 100000 },
 	'inspector.lookup.cacheTtlDays': { defaultValue: 90, min: 7, max: 3650 },
+	// === Domain F: PDF Reader (PDF Preview, Folder, Annotations — historical inspector.* keys preserved) ===
 	'inspector.pdfPreview.enable': { defaultValue: true },
 	'inspector.pdfPreview.position': {
 		defaultValue: 'zotero-editpane-related',

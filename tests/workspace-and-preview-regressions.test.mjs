@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WorkspaceDiskCache } from '../src/domains/workspace/store/workspace-disk-cache.ts';
 import { CslFormattingEngine } from '../src/services/csl-engine.ts';
-import { displayAttachmentName } from '../src/domains/inspector/pdf/pdf-folder-section.ts';
+import { displayAttachmentName } from '../src/domains/pdf-reader/preview/pdf-folder-section.ts';
 
 test('queued workspace writes preserve a fast revert and deduplicate adjacent identical states', async (t) => {
 	const writes = [];
@@ -37,7 +37,7 @@ test('filename labels decode valid sequences while retaining malformed escapes',
 	assert.equal(displayAttachmentName('Atomic%E2%80%90Scale%20A.pdf'), 'Atomic‐Scale A.pdf');
 	assert.equal(displayAttachmentName('10% - %FF.pdf'), '10% - %FF.pdf');
 });
-import { bindPreviewSidenavClick, PreviewFocus } from '../src/domains/inspector/pdf/pdf-preview-ui.ts';
+import { bindPreviewSidenavClick, PreviewFocus } from '../src/domains/pdf-reader/preview/pdf-preview-ui.ts';
 
 test('PDF icon selects only its own pane and opens a previously empty section', () => {
 	let click;

@@ -41,6 +41,10 @@ export class ReaderMarginController {
 	}
 	setDataSource(source?: VisualNotesDataSource): void { this.dataSource = source; }
 	isEnabled(): boolean { return Boolean(this.kernel.prefs.get('visualNotes.marginComments.enable')); }
+	private isRememberLastPdfEnabled(): boolean {
+		return Boolean(this.kernel.prefs.get('visualNotes.marginNotes.enable'))
+			&& Boolean(this.kernel.prefs.get('visualNotes.marginNotes.rememberLastPdf'));
+	}
 
 	start(): void {
 		if (this.active) return;
@@ -50,7 +54,7 @@ export class ReaderMarginController {
 		this.disposables.push(
 			installLastOpenedPdfHook(
 				this.kernel.runtime,
-				() => this.active && Boolean(this.kernel.prefs.get('visualNotes.marginNotes.enable')) && Boolean(this.kernel.prefs.get('visualNotes.marginNotes.rememberLastPdf')),
+				() => this.active && this.isRememberLastPdfEnabled(),
 				(parentItemID) => getLastOpenedAttachmentStore().getPreferredAttachmentID(parentItemID),
 			),
 		);
@@ -93,7 +97,7 @@ export class ReaderMarginController {
 			}
 			this.sessions.clear();
 		}
-		if (!marginOn && !minimapOn && !this.kernel.prefs.get('visualNotes.marginNotes.rememberLastPdf')) {
+		if (!marginOn && !minimapOn && !this.isRememberLastPdfEnabled()) {
 			this.pendingReaders.clear();
 			return;
 		}
@@ -201,18 +205,19 @@ export class ReaderMarginController {
 			if (!this.active || typeof event?.append !== 'function' || !event?.reader || event.reader.type !== 'pdf') return;
 			const zotero = (globalThis as any).Zotero;
 			const att = Number(event.reader.itemID) > 0 ? zotero?.Items?.get?.(Number(event.reader.itemID)) : null;
-			if (!att || !this.kernel.prefs.get('visualNotes.marginNotes.enable')) return;
 			const zh = isChineseLocale();
-			event.append(
-				{
+			if (this.isEnabled()) {
+				event.append({
 					label: zh ? 'BridgeFlow：显示 / 隐藏页边批注' : 'BridgeFlow: Toggle Margin Comments',
 					onCommand: () => { this.toggleForReader(event.reader); },
-				},
-				{
+				});
+			}
+			if (att && this.kernel.prefs.get('visualNotes.marginNotes.enable')) {
+				event.append({
 					label: zh ? 'BridgeFlow：生成加宽留白版 PDF（*.margin.pdf）' : 'BridgeFlow: Generate Widened Margin PDF (*.margin.pdf)',
 					onCommand: () => { void this.runGenerateWidenedPdf(att); },
-				},
-			);
+				});
+			}
 		};
 
 		try {
@@ -259,11 +264,11 @@ export class ReaderMarginController {
 	private scanReaders(): void {
 		const marginOn = this.isEnabled();
 		const minimapOn = Boolean(this.kernel.prefs.get('visualNotes.minimap.enable'));
-		const rememberOn = Boolean(this.kernel.prefs.get('visualNotes.marginNotes.rememberLastPdf'));
+		const rememberOn = this.isRememberLastPdfEnabled();
 		if (!marginOn && !minimapOn && !rememberOn) return;
 		scanPendingReaders(
 			this.pendingReaders,
-			() => this.active && (this.isEnabled() || Boolean(this.kernel.prefs.get('visualNotes.minimap.enable')) || Boolean(this.kernel.prefs.get('visualNotes.marginNotes.rememberLastPdf'))),
+			() => this.active && (this.isEnabled() || Boolean(this.kernel.prefs.get('visualNotes.minimap.enable')) || this.isRememberLastPdfEnabled()),
 			(doc) => Boolean(doc?.body),
 			(reader) => {
 				const surface = getReaderPdfSurface(reader);

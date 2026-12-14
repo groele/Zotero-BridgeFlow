@@ -18,6 +18,12 @@ export interface WorkspacePort {
 	getGroupSummaries(): readonly WorkspaceGroupSummary[];
 	getReaderNeighbors(win?: Window): ReaderNeighborsPayload | null;
 	registerSpotlightProvider(provider: SpotlightProvider): Disposable;
+	createAttachmentHandoff?(
+		owner: Window | null | undefined,
+		currentAttID: number,
+		targetAttID: number,
+		parentID: number,
+	): () => void;
 }
 
 export interface WordCitePort {
@@ -51,8 +57,11 @@ export interface InspectorLookupCandidate {
 	readonly item?: unknown;
 }
 
+export interface PdfReaderPort {
+	renderEvidencePage(attachmentID: number, page: number, canvas: HTMLCanvasElement, signal: AbortSignal): Promise<void>;
+}
+
 export interface InspectorPort {
-	renderEvidencePage?(attachmentID: number, page: number, canvas: HTMLCanvasElement, signal: AbortSignal): Promise<void>;
 	clearCache(target: 'memory' | 'disk' | 'all'): void;
 	lookupCitation?(
 		query: string,
@@ -66,6 +75,7 @@ export interface DomainPortMap {
 	'word-cite': WordCitePort;
 	'visual-notes': VisualNotesPort;
 	inspector: InspectorPort;
+	'pdf-reader': PdfReaderPort;
 }
 
 export type DomainPortId = keyof DomainPortMap;

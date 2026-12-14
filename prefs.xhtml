@@ -8,7 +8,7 @@
 			<html:div class="zbf-title-left">
 				<html:img class="zbf-brand-icon" alt=""/>
 				<html:h1 id="zbf-settings-title" data-l10n-id="zbf-prefs-title"/>
-				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"2.9.0"}'>v2.9.0</html:span>
+				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"2.9.1"}'>v2.9.1</html:span>
 			</html:div>
 			<html:span id="zbf-prefs-status" class="zbf-status-pill" role="status" aria-live="polite" data-l10n-id="zbf-prefs-status-ready"/>
 		</html:div>
@@ -58,10 +58,10 @@
 			<html:div class="zbf-card">
 				<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-fusion"/>
 				<html:div class="zbf-stack">
-					<checkbox preference="extensions.zotero.bridgeflow.fusion.copyToLookupHistory" native="true" data-l10n-id="zbf-pref-fusion-copy-history"/>
-					<checkbox preference="extensions.zotero.bridgeflow.fusion.sidebarCiteBadge" native="true" data-l10n-id="zbf-pref-fusion-sidebar-badge"/>
-					<checkbox preference="extensions.zotero.bridgeflow.fusion.spotlightCrossDomain" native="true" data-l10n-id="zbf-pref-fusion-spotlight"/>
-					<checkbox preference="extensions.zotero.bridgeflow.fusion.lookupJumpExistingTab" native="true" data-l10n-id="zbf-pref-fusion-lookup-jump"/>
+					<checkbox id="zbf-chk-fusion-copy-history" preference="extensions.zotero.bridgeflow.fusion.copyToLookupHistory" native="true" data-l10n-id="zbf-pref-fusion-copy-history"/>
+					<checkbox id="zbf-chk-fusion-sidebar-badge" preference="extensions.zotero.bridgeflow.fusion.sidebarCiteBadge" native="true" data-l10n-id="zbf-pref-fusion-sidebar-badge"/>
+					<checkbox id="zbf-chk-fusion-spotlight" preference="extensions.zotero.bridgeflow.fusion.spotlightCrossDomain" native="true" data-l10n-id="zbf-pref-fusion-spotlight"/>
+					<checkbox id="zbf-chk-fusion-lookup-jump" preference="extensions.zotero.bridgeflow.fusion.lookupJumpExistingTab" native="true" data-l10n-id="zbf-pref-fusion-lookup-jump"/>
 				</html:div>
 			</html:div>
 		</html:section>
@@ -442,7 +442,7 @@
 			</html:div>
 		</html:section>
 
-		<!-- Tab 4: Subsystem 3 - Inspector (CSL Preview, Reverse Lookup, PDF Preview & Folder) -->
+		<!-- Tab 4: Subsystem 3 - Inspector (CSL Preview and Reverse Lookup) -->
 		<html:section id="zbf-panel-inspector" class="zbf-panel" role="tabpanel" aria-labelledby="zbf-tab-inspector" data-zbf-panel="inspector" hidden="hidden">
 			<html:div id="zbf-off-inspector" class="zbf-disabled-banner" hidden="hidden">
 				<html:span data-l10n-id="zbf-off-notice"/>
@@ -515,69 +515,6 @@
 						<checkbox id="zbf-option-inspector-lookup-batchword" preference="extensions.zotero.bridgeflow.inspector.lookup.batchWord" native="true" data-l10n-id="zbf-option-inspector-lookup-batchword"/>
 						<checkbox id="zbf-option-inspector-lookup-explain" preference="extensions.zotero.bridgeflow.inspector.lookup.explain" native="true" data-l10n-id="zbf-option-inspector-lookup-explain"/>
 							<checkbox preference="extensions.zotero.bridgeflow.inspector.lookup.autoLocateExactMatch" native="true" data-l10n-id="zbf-pref-ins-lookup-autolocate"/>
-						</html:div>
-					</html:div>
-				</html:div>
-				<html:div id="zbf-group-pdf" class="zbf-panel-stack">
-					<html:div class="zbf-card">
-						<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-pdf-preview"/>
-						<html:div class="zbf-item-group">
-							<checkbox preference="extensions.zotero.bridgeflow.inspector.pdfPreview.enable" native="true" data-l10n-id="zbf-pref-ins-pdf-preview"/>
-							<html:div id="zbf-sub-pdf-preview" class="zbf-sub-stack">
-								<html:div class="zbf-inline-field">
-									<label data-l10n-id="zbf-pref-ins-pdf-position" control="zbf-sel-pdf-pos"/>
-									<menulist id="zbf-sel-pdf-pos" native="true" preference="extensions.zotero.bridgeflow.inspector.pdfPreview.position">
-										<menupopup>
-											<menuitem value="zotero-item-pane-header" data-l10n-id="zbf-opt-pos-top"/>
-											<menuitem value="zotero-editpane-item-box" data-l10n-id="zbf-opt-pos-info"/>
-											<menuitem value="zotero-editpane-related" data-l10n-id="zbf-opt-pos-bottom"/>
-										</menupopup>
-									</menulist>
-								</html:div>
-								<html:div class="zbf-inline-field">
-									<label data-l10n-id="zbf-pref-ins-pdf-mode" control="zbf-sel-pdfmode"/>
-									<menulist id="zbf-sel-pdfmode" native="true" preference="extensions.zotero.bridgeflow.inspector.pdfPreview.mode">
-										<menupopup>
-											<menuitem value="section" data-l10n-id="zbf-opt-pdf-section"/>
-											<menuitem value="full" data-l10n-id="zbf-opt-pdf-full"/>
-										</menupopup>
-									</menulist>
-								</html:div>
-								<html:div class="zbf-inline-field">
-									<label data-l10n-id="zbf-pref-ins-pdf-zoom" control="zbf-num-pdfzoom"/>
-									<html:input id="zbf-num-pdfzoom" class="zbf-num-input" type="number" min="60" max="200" value="100" data-zbf-pref="inspector.pdfPreview.defaultZoom"/>
-								</html:div>
-								<checkbox preference="extensions.zotero.bridgeflow.inspector.pdfPreview.doubleClickOpen" native="true" data-l10n-id="zbf-pref-ins-pdf-dbl"/>
-								<checkbox preference="extensions.zotero.bridgeflow.inspector.pdfPreview.showPageBadge" native="true" data-l10n-id="zbf-pref-ins-pdf-badge"/>
-								<checkbox preference="extensions.zotero.bridgeflow.inspector.pdfPreview.neighborCompareEnable" native="true" data-l10n-id="zbf-pref-ins-pdf-neighbor"/>
-								<html:div class="zbf-actions">
-									<button id="zbf-btn-pdf-reset-zoom" native="true" data-l10n-id="zbf-btn-pdf-reset-zoom"/>
-								</html:div>
-							</html:div>
-						</html:div>
-						<html:div class="zbf-item-group">
-							<checkbox preference="extensions.zotero.bridgeflow.inspector.pdfFolder.enable" native="true" data-l10n-id="zbf-pref-ins-pdf-folder"/>
-							<html:div id="zbf-sub-pdf-folder" class="zbf-sub-stack">
-								<html:div class="zbf-inline-field">
-									<label data-l10n-id="zbf-pref-ins-folder-position" control="zbf-sel-folder-pos"/>
-									<menulist id="zbf-sel-folder-pos" native="true" preference="extensions.zotero.bridgeflow.inspector.pdfFolder.position">
-										<menupopup>
-											<menuitem value="zotero-item-pane-header" data-l10n-id="zbf-opt-pos-top"/>
-											<menuitem value="zotero-editpane-item-box" data-l10n-id="zbf-opt-pos-info"/>
-											<menuitem value="zotero-editpane-related" data-l10n-id="zbf-opt-pos-bottom"/>
-										</menupopup>
-									</menulist>
-								</html:div>
-								<html:div class="zbf-inline-field">
-									<label data-l10n-id="zbf-pref-ins-folder-mode" control="zbf-sel-foldermode"/>
-									<menulist id="zbf-sel-foldermode" native="true" preference="extensions.zotero.bridgeflow.inspector.pdfFolder.openMode">
-										<menupopup>
-											<menuitem value="reveal" data-l10n-id="zbf-opt-folder-reveal"/>
-											<menuitem value="folder" data-l10n-id="zbf-opt-folder-open"/>
-										</menupopup>
-									</menulist>
-								</html:div>
-							</html:div>
 						</html:div>
 					</html:div>
 				</html:div>
@@ -761,7 +698,7 @@
 			</html:div>
 		</html:section>
 
-		<!-- Tab 7: Subsystem 6 - PDF Reader Enhancements, Annotations & Figures -->
+		<!-- Tab 7: Subsystem 6 - PDF Preview, Folder, Reading, Annotations and Figures -->
 		<html:section id="zbf-panel-pdfreader" class="zbf-panel" role="tabpanel" aria-labelledby="zbf-tab-pdfreader" data-zbf-panel="pdfreader" hidden="hidden">
 			<html:div id="zbf-off-pdfreader" class="zbf-disabled-banner" hidden="hidden">
 				<html:span data-l10n-id="zbf-off-notice"/>
@@ -769,13 +706,74 @@
 			</html:div>
 			<html:div id="zbf-group-pdfreader" class="zbf-panel-stack">
 				<html:div class="zbf-card">
+					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-pdf-preview"/>
+					<html:div class="zbf-item-group">
+						<checkbox preference="extensions.zotero.bridgeflow.inspector.pdfPreview.enable" native="true" data-l10n-id="zbf-pref-ins-pdf-preview"/>
+						<html:div id="zbf-sub-pdf-preview" class="zbf-sub-stack">
+							<html:div class="zbf-inline-field">
+								<label data-l10n-id="zbf-pref-ins-pdf-position" control="zbf-sel-pdf-pos"/>
+								<menulist id="zbf-sel-pdf-pos" native="true" preference="extensions.zotero.bridgeflow.inspector.pdfPreview.position">
+									<menupopup>
+										<menuitem value="zotero-item-pane-header" data-l10n-id="zbf-opt-pos-top"/>
+										<menuitem value="zotero-editpane-item-box" data-l10n-id="zbf-opt-pos-info"/>
+										<menuitem value="zotero-editpane-related" data-l10n-id="zbf-opt-pos-bottom"/>
+									</menupopup>
+								</menulist>
+							</html:div>
+							<html:div class="zbf-inline-field">
+								<label data-l10n-id="zbf-pref-ins-pdf-mode" control="zbf-sel-pdfmode"/>
+								<menulist id="zbf-sel-pdfmode" native="true" preference="extensions.zotero.bridgeflow.inspector.pdfPreview.mode">
+									<menupopup>
+										<menuitem value="section" data-l10n-id="zbf-opt-pdf-section"/>
+										<menuitem value="full" data-l10n-id="zbf-opt-pdf-full"/>
+									</menupopup>
+								</menulist>
+							</html:div>
+							<html:div class="zbf-inline-field">
+								<label data-l10n-id="zbf-pref-ins-pdf-zoom" control="zbf-num-pdfzoom"/>
+								<html:input id="zbf-num-pdfzoom" class="zbf-num-input" type="number" min="60" max="200" value="100" data-zbf-pref="inspector.pdfPreview.defaultZoom"/>
+							</html:div>
+							<checkbox preference="extensions.zotero.bridgeflow.inspector.pdfPreview.doubleClickOpen" native="true" data-l10n-id="zbf-pref-ins-pdf-dbl"/>
+							<checkbox preference="extensions.zotero.bridgeflow.inspector.pdfPreview.showPageBadge" native="true" data-l10n-id="zbf-pref-ins-pdf-badge"/>
+							<checkbox id="zbf-chk-pdf-neighbor" preference="extensions.zotero.bridgeflow.inspector.pdfPreview.neighborCompareEnable" native="true" data-l10n-id="zbf-pref-ins-pdf-neighbor"/>
+							<html:div class="zbf-actions">
+								<button id="zbf-btn-pdf-reset-zoom" native="true" data-l10n-id="zbf-btn-pdf-reset-zoom"/>
+							</html:div>
+						</html:div>
+					</html:div>
+					<html:div class="zbf-item-group">
+						<checkbox preference="extensions.zotero.bridgeflow.inspector.pdfFolder.enable" native="true" data-l10n-id="zbf-pref-ins-pdf-folder"/>
+						<html:div id="zbf-sub-pdf-folder" class="zbf-sub-stack">
+							<html:div class="zbf-inline-field">
+								<label data-l10n-id="zbf-pref-ins-folder-position" control="zbf-sel-folder-pos"/>
+								<menulist id="zbf-sel-folder-pos" native="true" preference="extensions.zotero.bridgeflow.inspector.pdfFolder.position">
+									<menupopup>
+										<menuitem value="zotero-item-pane-header" data-l10n-id="zbf-opt-pos-top"/>
+										<menuitem value="zotero-editpane-item-box" data-l10n-id="zbf-opt-pos-info"/>
+										<menuitem value="zotero-editpane-related" data-l10n-id="zbf-opt-pos-bottom"/>
+									</menupopup>
+								</menulist>
+							</html:div>
+							<html:div class="zbf-inline-field">
+								<label data-l10n-id="zbf-pref-ins-folder-mode" control="zbf-sel-foldermode"/>
+								<menulist id="zbf-sel-foldermode" native="true" preference="extensions.zotero.bridgeflow.inspector.pdfFolder.openMode">
+									<menupopup>
+										<menuitem value="reveal" data-l10n-id="zbf-opt-folder-reveal"/>
+										<menuitem value="folder" data-l10n-id="zbf-opt-folder-open"/>
+									</menupopup>
+								</menulist>
+							</html:div>
+						</html:div>
+					</html:div>
+				</html:div>
+				<html:div class="zbf-card">
 					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-fs-figures"/>
 					<html:div class="zbf-item-group">
 						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.figureInspector.enable" native="true" data-l10n-id="zbf-pref-vn-fig-inspector"/>
 						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-fig-inspector"/>
 					</html:div>
 					<html:div class="zbf-item-group">
-						<checkbox preference="extensions.zotero.bridgeflow.workspace.enableReaderAttachmentSwitcher" native="true" data-l10n-id="zbf-pref-ws-reader-att-switcher"/>
+						<checkbox id="zbf-chk-reader-att-switcher" preference="extensions.zotero.bridgeflow.workspace.enableReaderAttachmentSwitcher" native="true" data-l10n-id="zbf-pref-ws-reader-att-switcher"/>
 						<html:div id="zbf-sub-reader-switcher-cfg" class="zbf-sub-stack">
 							<checkbox preference="extensions.zotero.bridgeflow.workspace.readerSwitcherIncludeSnapshots" native="true" data-l10n-id="zbf-pref-ws-att-snapshots"/>
 							<checkbox id="zbf-chk-ws-att-filename" preference="extensions.zotero.bridgeflow.workspace.readerSwitcherUseFilename" native="true" data-l10n-id="zbf-pref-ws-att-filename"/>
@@ -876,6 +874,9 @@
 							<checkbox preference="extensions.zotero.bridgeflow.figureStudio.palette.diskCache" native="true" data-l10n-id="zbf-pref-fs-cache"/>
 							<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-fs-cache"/>
 						</html:div>
+					</html:div>
+					<html:div class="zbf-item-group">
+						<checkbox preference="extensions.zotero.bridgeflow.figureStudio.showToolbarButton" native="true" data-l10n-id="zbf-pref-fs-toolbar"/>
 						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-fs-saved"/>
 						<html:div class="zbf-actions">
 							<button id="zbf-btn-open-palette-studio" native="true" data-l10n-id="zbf-btn-open-palette-studio"/>

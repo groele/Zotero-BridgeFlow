@@ -7,8 +7,8 @@ import { RemarkColumnController } from '../src/domains/visual-notes/columns/libr
 import { InfoBriefNoteController } from '../src/domains/visual-notes/reader/info-brief-note.ts';
 import { WorkspaceStateStore } from '../src/domains/workspace/store/state-store.ts';
 import { readRemarkFromExtra, syncItemRemarkToExtra, upsertRemarkInExtra } from '../src/services/item-remark-sync.ts';
-import { createCompareBar, syncCompareBar } from '../src/domains/inspector/pdf/pdf-preview-ui.ts';
-import { attachNeighborCompareButtons, syncNeighborCompareButtons } from '../src/domains/inspector/pdf/pdf-compare-helpers.ts';
+import { createCompareBar, syncCompareBar } from '../src/domains/pdf-reader/preview/pdf-preview-ui.ts';
+import { attachNeighborCompareButtons, syncNeighborCompareButtons } from '../src/domains/pdf-reader/preview/pdf-compare-helpers.ts';
 import { UnifiedPrefService } from '../src/kernel/pref-service.ts';
 import { BridgeFlowApp } from '../src/index.ts';
 

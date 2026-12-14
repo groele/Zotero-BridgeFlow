@@ -97,6 +97,7 @@ export function buildPdfPreviewShell(deps: PreviewShellDeps): {
 		compareUI.bar,
 		signal,
 		(side: NeighborSide) => {
+			if (!deps.getAllowNeighbor()) return;
 			if (neighborCtrl.activeSide === side) {
 				neighborCtrl.activeSide = null;
 				neighborCtrl.activeReaderTabID = null;
@@ -113,6 +114,7 @@ export function buildPdfPreviewShell(deps: PreviewShellDeps): {
 			void activateNeighborComparison(stateRef, neighborCtrl, side, deps.getLatestNeighbors(), deps.onRenderError);
 		},
 		(tabID: string) => {
+			if (!deps.getAllowNeighbor()) return;
 			const neighbors = deps.getLatestNeighbors();
 			const ref = neighbors?.openReaders?.find((r) => r.tabID === tabID);
 			if (ref) void activateOpenReaderComparison(stateRef, neighborCtrl, ref, neighbors, deps.onRenderError, null);

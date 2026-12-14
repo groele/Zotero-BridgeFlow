@@ -201,3 +201,4 @@ pref("extensions.zotero.bridgeflow.wordCite.column.scope", true);
 pref("extensions.zotero.bridgeflow.inspector.lookup.batch", true);
 pref("extensions.zotero.bridgeflow.inspector.lookup.batchWord", true);
 pref("extensions.zotero.bridgeflow.inspector.lookup.explain", true);
+pref("extensions.zotero.bridgeflow.figureStudio.showToolbarButton", true);

@@ -5,6 +5,10 @@ import type { PrefKey } from '../../kernel/pref-schema.ts';
 import type { DomainModule } from '../../kernel/types.ts';
 import { clearFigureIndexCache } from '../../services/pdf-figures/figure-index-extract.ts';
 import type { ServiceContainer } from '../../services/service-container.ts';
+import { renderEvidencePage } from './preview/evidence-preview.ts';
+import { PdfPreviewSectionController } from './preview/pdf-preview-section.ts';
+import { PdfFolderSectionController } from './preview/pdf-folder-section.ts';
+import { ReaderAttachmentSwitcher } from './switcher/reader-attachment-switcher.ts';
 import { ReaderAnnotationTools } from './annotation-tools.ts';
 import { ReaderFigureInspectorController } from './figure-inspector-controller.ts';
 import { ReaderMarginController } from './margin-controller.ts';
@@ -22,6 +26,9 @@ const PDF_READER_WATCHED_PREFS: readonly PrefKey[] = [
 	'visualNotes.figurePin.enable',
 	'visualNotes.marginNotes.enable',
 	'visualNotes.marginNotes.avoidWidenedRight',
+	'visualNotes.marginNotes.rememberLastPdf',
+	'workspace.enableReaderAttachmentSwitcher',
+	'workspace.readerSwitcherIncludeSnapshots',
 ];
 
 export class PdfReaderDomainModule implements DomainModule {
@@ -30,20 +37,38 @@ export class PdfReaderDomainModule implements DomainModule {
 	public readonly annotationTools: ReaderAnnotationTools;
 	public readonly marginController: ReaderMarginController;
 	public readonly figureInspector: ReaderFigureInspectorController;
+	public readonly attachmentSwitcher: ReaderAttachmentSwitcher;
 
 	private readonly kernel: PluginKernel;
+	private readonly services: ServiceContainer;
+	private readonly preview: PdfPreviewSectionController;
+	private readonly folder: PdfFolderSectionController;
 	private readonly disposables = new DisposableStack();
 	private active = false;
 
 	constructor(kernel: PluginKernel, services: ServiceContainer) {
 		this.kernel = kernel;
+		this.services = services;
+		this.preview = new PdfPreviewSectionController(kernel, services);
+		this.folder = new PdfFolderSectionController(kernel, services);
 		this.annotationTools = new ReaderAnnotationTools(kernel, services?.clipboard);
 		this.marginController = new ReaderMarginController(kernel, services?.clipboard, services?.csl);
 		this.marginController.setDataSource(services?.getFallbackReadingDataSource?.());
 		this.figureInspector = new ReaderFigureInspectorController(kernel);
+		this.attachmentSwitcher = new ReaderAttachmentSwitcher(kernel);
 	}
 
 	isActive(): boolean { return this.active; }
+
+	// The historical inspector.pdf* keys and Zotero pane IDs preserve user settings and layout.
+	private syncPdfSections(): void {
+		if (!this.active) return;
+		if (this.kernel.prefs.get('inspector.pdfPreview.enable')) this.preview.register();
+		else this.preview.unregister();
+		if (this.kernel.prefs.get('inspector.pdfFolder.enable')) this.folder.register();
+		else this.folder.unregister();
+		this.services.panePositions.queueAll();
+	}
 
 	start(): void {
 		if (this.active) return;
@@ -52,6 +77,17 @@ export class PdfReaderDomainModule implements DomainModule {
 		this.annotationTools.register();
 		this.marginController.start();
 		this.figureInspector.start();
+		this.attachmentSwitcher.start();
+		this.syncPdfSections();
+		this.disposables.add(this.kernel.prefs.observeKeys(
+			['inspector.pdfPreview.enable', 'inspector.pdfFolder.enable'], () => this.syncPdfSections(),
+		));
+		this.disposables.add(this.kernel.prefs.observeKeys(
+			['inspector.pdfPreview.position', 'inspector.pdfFolder.position'], () => this.services.panePositions.queueAll(),
+		));
+		// Evidence comparison uses its own workspace switch, independent of the item pane.
+		this.disposables.add(this.kernel.ports.register('pdf-reader', { renderEvidencePage }));
+		this.kernel.bus.emit('pdf-reader:availability', { active: true });
 
 		this.disposables.add(this.kernel.prefs.observeKeys([...PDF_READER_WATCHED_PREFS], (key) => {
 			if (!this.active) return;
@@ -62,6 +98,8 @@ export class PdfReaderDomainModule implements DomainModule {
 				this.annotationTools.citationPreview.sync();
 			} else if (key === 'visualNotes.figureInspector.enable') {
 				this.figureInspector.sync();
+			} else if (key === 'workspace.enableReaderAttachmentSwitcher' || key === 'workspace.readerSwitcherIncludeSnapshots') {
+				this.attachmentSwitcher.syncPref();
 			} else {
 				this.marginController.sync();
 			}
@@ -99,10 +137,14 @@ export class PdfReaderDomainModule implements DomainModule {
 	stop(): void {
 		if (!this.active) return;
 		this.active = false;
+		this.disposables.disposeAll();
+		this.kernel.bus.emit('pdf-reader:availability', { active: false });
+		this.preview.unregister();
+		this.folder.unregister();
 		this.annotationTools.unregister();
 		this.marginController.stop();
 		this.figureInspector.stop();
+		this.attachmentSwitcher.stop();
 		clearFigureIndexCache();
-		this.disposables.disposeAll();
 	}
 }

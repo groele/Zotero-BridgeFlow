@@ -165,6 +165,7 @@ export interface BridgeFlowEventMap {
 	'word:select-collection-request': { readonly sessionID?: string; readonly win?: Window };
 	'word:recover-orphans-request': { readonly sessionID?: string; readonly keys?: readonly string[]; readonly requestId?: string; readonly source?: 'panel' | 'spotlight'; readonly win?: Window };
 	'word:recover-orphans-result': WordRecoverOrphansResultPayload;
+	'pdf-reader:availability': { readonly active: boolean };
 	'inspector:clear-cache': { readonly target: 'memory' | 'disk' | 'all' };
 }
 

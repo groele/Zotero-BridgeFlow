@@ -344,7 +344,7 @@ check('Zero direct DOM CJK assignments in hardened UI modules', () => {
 	const guardedPrefixes = [
 		'domains/inspector/csl-preview/',
 		'domains/inspector/lookup/citation-lookup-section.ts',
-		'domains/inspector/pdf/pdf-compare-helpers.ts',
+		'domains/pdf-reader/preview/pdf-compare-helpers.ts',
 		'domains/workspace/spotlight/',
 		'domains/workspace/topbar/workspace-popover.ts',
 		'domains/workspace/tabs/tab-context-menu.ts',

@@ -51,6 +51,7 @@ import {
 	mountColorPaletteButton,
 } from '../src/domains/color-studio/color-palette-panel.ts';
 import { ReaderColorPaletteController } from '../src/domains/color-studio/color-palette-controller.ts';
+import { ServiceContainer } from '../src/services/service-container.ts';
 import { PluginKernel } from '../src/kernel/plugin-kernel.ts';
 
 function buildPixelBuffer(blocks) {
@@ -582,7 +583,8 @@ test('ColorStudioDomainModule (7th) and PdfReaderDomainModule (6th) operate as i
 			registerObserver(k, fn) { observers.set(k, fn); return k; }, unregisterObserver(k) { observers.delete(k); },
 		},
 	});
-	const pdfMod = new PdfReaderDomainModule(kernel, {});
+	const services = new ServiceContainer(kernel);
+	const pdfMod = new PdfReaderDomainModule(kernel, services);
 	const colorMod = new ColorStudioDomainModule(kernel, {});
 	assert.equal(pdfMod.id, 'pdf-reader');
 	assert.equal(colorMod.id, 'color-studio');
@@ -599,6 +601,7 @@ test('ColorStudioDomainModule (7th) and PdfReaderDomainModule (6th) operate as i
 	assert.equal(pdfMod.isActive(), false);
 	assert.ok(doc.getElementById(COLOR_STUDIO_PALETTE_BTN_ID), 'Stopping PDF Reader must not remove Color Studio toolbar icon');
 	colorMod.stop();
+	services.dispose();
 	assert.equal(doc.getElementById(COLOR_STUDIO_PALETTE_BTN_ID), null);
 	kernel.shutdown();
 });

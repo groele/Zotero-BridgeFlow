@@ -93,7 +93,17 @@ export class PdfPreviewSectionController {
 						st.root.setAttribute('data-show-badge', showBadge ? 'true' : 'false');
 						if (changedKey === 'inspector.pdfPreview.defaultZoom') st.zoom = defaultZoom;
 						const ctrl = this.neighborControls.get(b);
+						const resetNeighbor = !allowNeighbor && Boolean(ctrl?.activeSide || ctrl?.activeReaderTabID);
+						if (resetNeighbor && ctrl) {
+							ctrl.activeSide = null;
+							ctrl.activeReaderTabID = null;
+						}
 						if (ctrl) syncNeighborCompareButtons(ctrl, st.compareUI.bar, st.compare.tabType, st.attachments.length, allowNeighbor ? this.latestNeighbors : null);
+						if (resetNeighbor) {
+							st.attIdsKey = '';
+							this.renderSection({ body: b, item: st.item, tabType: st.compare.tabType });
+							continue;
+						}
 						syncPreviewControls(st);
 						invalidateVisibleSlots(st, this.onRenderError);
 					}
@@ -132,7 +142,7 @@ export class PdfPreviewSectionController {
 	}
 
 	private readonly onRenderError = (err: unknown): void => {
-		this.kernel.logger.error('inspector:pdf-preview', err);
+		this.kernel.logger.error('pdf-reader:pdf-preview', err);
 	};
 
 	private readonly isDblClickOpen = (): boolean => this.kernel.prefs.get('inspector.pdfPreview.doubleClickOpen');
@@ -154,7 +164,7 @@ export class PdfPreviewSectionController {
 
 		const { state, zoomOutBtn, zoomInBtn, modeBtn } = buildPdfPreviewShell({
 			doc, win, body, customSection, collapsible, tabType,
-			fullActive: this.focus.isActive(body),
+			fullActive: this.focus.isActive(body) || this.kernel.prefs.get('inspector.pdfPreview.mode') === 'full',
 			defaultZoom: Math.round(this.kernel.prefs.get('inspector.pdfPreview.defaultZoom')) / 100,
 			signal: controller.signal,
 			setSectionSummary,

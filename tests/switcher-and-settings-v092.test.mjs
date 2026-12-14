@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PluginKernel } from '../src/kernel/plugin-kernel.ts';
 import { WorkspaceStateStore } from '../src/domains/workspace/store/state-store.ts';
-import { ReaderAttachmentSwitcher } from '../src/domains/workspace/reader/reader-attachment-switcher.ts';
+import { ReaderAttachmentSwitcher } from '../src/domains/pdf-reader/switcher/reader-attachment-switcher.ts';
 import {
 	openSiblingAttachmentMenu,
 	READER_ATT_MENU_ID,
 	resolveSiblingAttachments,
-} from '../src/domains/workspace/reader/reader-attachment-switcher-ui.ts';
+} from '../src/domains/pdf-reader/switcher/reader-attachment-switcher-ui.ts';
+import { createAttachmentStoreHandoff } from '../src/domains/workspace/reader/reader-switcher-handoff.ts';
 import { WorkspaceHoverCard } from '../src/domains/workspace/sidebar/hover-card.ts';
 import { updatePreferenceDependencies } from '../src/prefs/dependencies.ts';
 
@@ -251,7 +252,7 @@ test('v0.9.2 ReaderAttachmentSwitcher menu survives host <browser class="reader"
 	const store = new WorkspaceStateStore(kernel.prefs);
 	const grp = store.createGroup('My Group');
 	store.assignToGroup('item:101', grp.id);
-	const switcher = new ReaderAttachmentSwitcher(kernel, store);
+	const switcher = new ReaderAttachmentSwitcher(kernel, (owner, cur, target, parent) => createAttachmentStoreHandoff(store, owner, cur, target, parent));
 	const readerObj = { itemID: 101, tabID: 'tab-101', _window: { Zotero_Tabs: { _tabs: nativeTabs, close: (id) => closedTabIDs.push(id), select: () => {} } } };
 	const ok = await switcher.switchToAttachment(readerObj, 100, withSnap.items[1]);
 	assert.equal(ok, true);

@@ -1,4 +1,3 @@
-import { renderEvidencePage } from './pdf/evidence-preview.ts';
 import { DisposableStack } from '../../kernel/disposable.ts';
 import { tLocale } from '../../kernel/locale.ts';
 import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
@@ -8,8 +7,6 @@ import { CitationLookupEngine, type LookupCandidate } from './lookup/citation-lo
 import { CitationLookupSectionController } from './lookup/citation-lookup-section.ts';
 import { openCitationLookupInWindow } from './lookup/citation-lookup-ui.ts';
 import { CslPreviewSectionController } from './csl-preview/csl-preview-section.ts';
-import { PdfFolderSectionController } from './pdf/pdf-folder-section.ts';
-import { PdfPreviewSectionController } from './pdf/pdf-preview-section.ts';
 
 export class InspectorDomainModule implements DomainModule {
 	public readonly id = 'inspector' as const;
@@ -18,8 +15,6 @@ export class InspectorDomainModule implements DomainModule {
 
 	private readonly cslPreview: CslPreviewSectionController;
 	private readonly lookupSection: CitationLookupSectionController;
-	private readonly pdfPreview: PdfPreviewSectionController;
-	private readonly pdfFolder: PdfFolderSectionController;
 	private readonly disposables = new DisposableStack();
 	private active = false;
 
@@ -32,8 +27,6 @@ export class InspectorDomainModule implements DomainModule {
 		this.lookupEngine = new CitationLookupEngine(services.history);
 		this.cslPreview = new CslPreviewSectionController(kernel, services);
 		this.lookupSection = new CitationLookupSectionController(kernel, services, this.lookupEngine);
-		this.pdfPreview = new PdfPreviewSectionController(kernel, services);
-		this.pdfFolder = new PdfFolderSectionController(kernel, services);
 	}
 
 	isActive(): boolean {
@@ -51,8 +44,6 @@ export class InspectorDomainModule implements DomainModule {
 				[
 					'inspector.cslPreview.enable',
 					'inspector.lookup.enable',
-					'inspector.pdfPreview.enable',
-					'inspector.pdfFolder.enable',
 				],
 				() => this.syncSections(),
 			),
@@ -62,8 +53,6 @@ export class InspectorDomainModule implements DomainModule {
 			this.kernel.prefs.observeKeys(
 				[
 					'inspector.cslPreview.position',
-					'inspector.pdfPreview.position',
-					'inspector.pdfFolder.position',
 				],
 				() => this.services.panePositions.queueAll(),
 			),
@@ -88,7 +77,6 @@ export class InspectorDomainModule implements DomainModule {
 
 		this.disposables.add(
 			this.kernel.ports.register('inspector', {
-				renderEvidencePage,
 				clearCache: (target) => this.clearCache(target),
 				lookupCitation: async (query, options) => {
 					const outcome = await this.lookupEngine.resolveRich(query, options);
@@ -163,8 +151,6 @@ export class InspectorDomainModule implements DomainModule {
 		this.lookupEngine.clearCache();
 		this.cslPreview.unregister();
 		this.lookupSection.unregister();
-		this.pdfPreview.unregister();
-		this.pdfFolder.unregister();
 		this.disposables.disposeAll();
 	}
 
@@ -176,12 +162,6 @@ export class InspectorDomainModule implements DomainModule {
 		this.lookupSection.setAnchorSectionID(this.cslPreview.sectionID);
 		if (this.kernel.prefs.get('inspector.lookup.enable')) this.lookupSection.register();
 		else this.lookupSection.unregister();
-
-		if (this.kernel.prefs.get('inspector.pdfPreview.enable')) this.pdfPreview.register();
-		else this.pdfPreview.unregister();
-
-		if (this.kernel.prefs.get('inspector.pdfFolder.enable')) this.pdfFolder.register();
-		else this.pdfFolder.unregister();
 
 		this.services.panePositions.queueAll();
 	}
