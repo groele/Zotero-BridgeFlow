@@ -105,13 +105,17 @@ export class ReaderFigureInspectorController {
 	}
 
 	attachReader(reader: object, toolbarAppend?: (...els: Element[]) => void, eventDoc?: Document): void {
+		try { this.attachToDocument(reader, toolbarAppend, eventDoc); }
+		catch (err) { this.kernel.logger.error('figure-inspector:attach', err); }
+	}
+	private attachToDocument(reader: object, toolbarAppend?: (...els: Element[]) => void, eventDoc?: Document): void {
 		if (!this.active || !this.isEnabled() || isReaderClosedOrUninitialized(reader)) return;
 		const typed = reader as ReaderLike;
 		if (typed.type && typed.type !== 'pdf') return;
-		const chromeDoc = ensureXrayDocument(getReaderDocument(reader) ?? eventDoc);
+		const chromeDoc = ensureXrayDocument(eventDoc ?? getReaderDocument(reader));
 		const prev = this.attached.get(reader);
 		if (prev) {
-			if (prev.btn?.isConnected) {
+			if (prev.btn?.isConnected && (!chromeDoc || prev.btn.ownerDocument === chromeDoc)) {
 				if (chromeDoc) this.ensureInSidebarTablist(chromeDoc, prev.btn);
 				return;
 			}
@@ -122,7 +126,6 @@ export class ReaderFigureInspectorController {
 		const entry = this.bindReaderChrome(reader, chromeDoc, toolbarAppend);
 		this.attached.set(reader, entry);
 	}
-
 	private ensureInSidebarTablist(chromeDoc: Document, btn: HTMLButtonElement): void {
 		const tablist = findReaderSidebarTablist(chromeDoc);
 		if (!tablist || btn.parentElement === tablist) return;
@@ -132,7 +135,6 @@ export class ReaderFigureInspectorController {
 		tablist.appendChild(btn);
 		if (oldSec?.classList?.contains?.('section') && oldSec.childElementCount === 0) oldSec.remove();
 	}
-
 	private resolvePdfContext(reader: object): {
 		attachmentID: number;
 		viewWin: PdfViewerAppWindow | null;
@@ -145,7 +147,6 @@ export class ReaderFigureInspectorController {
 		const pdfDoc = unwrapXray(rawApp?.pdfDocument ?? null);
 		return { attachmentID: surface.attachmentID, viewWin, pdfDoc };
 	}
-
 	private async waitForPdfContext(reader: object, signal: AbortSignal): Promise<{
 		attachmentID: number;
 		viewWin: PdfViewerAppWindow | null;
@@ -159,7 +160,6 @@ export class ReaderFigureInspectorController {
 		}
 		return this.resolvePdfContext(reader);
 	}
-
 	private bindReaderChrome(
 		reader: object,
 		chromeDoc: Document,
@@ -310,7 +310,6 @@ export class ReaderFigureInspectorController {
 			},
 		};
 	}
-
 	private registerToolbarHook(): void {
 		if (this.unregisterToolbar || !this.kernel.notifier) return;
 		const readerApi = (globalThis as {
@@ -335,7 +334,6 @@ export class ReaderFigureInspectorController {
 			this.unregisterToolbar = null;
 		}
 	}
-
 	private scanOpenReaders(): void {
 		scanPendingReaders(
 			this.pendingReaders,
@@ -346,7 +344,6 @@ export class ReaderFigureInspectorController {
 			},
 		);
 	}
-
 	private pruneClosed(): void {
 		for (const [reader, entry] of [...this.attached.entries()]) {
 			if (isReaderClosedOrUninitialized(reader)) {

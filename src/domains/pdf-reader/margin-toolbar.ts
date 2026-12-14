@@ -1,4 +1,5 @@
 import { tLocale } from '../../kernel/locale.ts';
+import { cloneIntoWindow, ensureXrayDocument, resolveReaderOwnerWindow } from '../../services/host/host-queries.ts';
 import { buildMarginToolbarButton } from './margin-styles.ts';
 import { READER_ATT_BTN_CLASS } from './switcher/reader-attachment-switcher-styles.ts';
 
@@ -7,6 +8,8 @@ interface ToolbarSlot {
 	button: HTMLButtonElement;
 	section?: HTMLElement;
 	observer?: MutationObserver;
+	options?: MutationObserverInit;
+	parentOptions?: MutationObserverInit;
 	watched?: Element;
 }
 
@@ -16,10 +19,23 @@ export class MarginToolbar {
 	private readonly slots = new Map<object, ToolbarSlot>();
 	private readonly toggle: (reader: object) => boolean;
 
-	constructor(toggle: (reader: object) => boolean) { this.toggle = toggle; }
+	private readonly report: (err: unknown) => void;
+
+	constructor(toggle: (reader: object) => boolean, report: (err: unknown) => void = () => {}) {
+		this.report = report;
+		this.toggle = toggle;
+	}
 
 	mount(reader: object, doc: Document, visible: boolean, append?: (node: HTMLElement) => void): void {
-		if (!doc?.createElementNS || !doc.querySelector) return;
+		// Zotero dispatches toolbar callbacks sequentially, without a per-listener catch.
+		// Even a stale iframe must not prevent subsequent PDF tools from registering.
+		try {
+			const chromeDoc = ensureXrayDocument(doc);
+			if (chromeDoc) this.bind(reader, chromeDoc, visible, append);
+		} catch (err) { this.report(err); }
+	}
+
+	private bind(reader: object, doc: Document, visible: boolean, append?: (node: HTMLElement) => void): void {
 		let slot = this.slots.get(reader);
 		if (slot && slot.doc !== doc) { this.remove(reader); slot = undefined; }
 		if (!slot) {
@@ -32,13 +48,7 @@ export class MarginToolbar {
 			button.setAttribute('aria-label', tip);
 			slot = { doc, button };
 			this.slots.set(reader, slot);
-			const Observer = doc.defaultView?.MutationObserver;
-			if (Observer) {
-				const current = slot;
-				slot.observer = new Observer(() => {
-					if (this.slots.get(reader) === current && !button.isConnected) this.attach(current);
-				});
-			}
+			this.watch(reader, slot);
 		}
 		this.setVisible(reader, visible);
 		if (append) {
@@ -57,6 +67,25 @@ export class MarginToolbar {
 		button.setAttribute('aria-pressed', String(visible));
 	}
 
+	private watch(reader: object, slot: ToolbarSlot): void {
+		try {
+			// The reader content window cannot read a privileged options dictionary
+			// across compartments. Prefer Zotero's chrome window like the sidebar tools.
+			const owner = resolveReaderOwnerWindow(reader) as (Window & typeof globalThis) | null;
+			const win = owner?.MutationObserver ? owner : slot.doc.defaultView;
+			if (!win?.MutationObserver) return;
+			const options = { childList: true, subtree: true };
+			slot.options = win === owner ? options : cloneIntoWindow(options, win);
+			slot.parentOptions = win === owner ? { childList: true } : cloneIntoWindow({ childList: true }, win);
+			slot.observer = new win.MutationObserver(() => {
+				if (this.slots.get(reader) !== slot) return;
+				try {
+					if (!slot.button.isConnected) this.attach(slot);
+				} catch (err) { this.report(err); }
+			});
+		} catch (err) { this.report(err); }
+	}
+
 	private attach(slot: ToolbarSlot, nativeRender = false): void {
 		const { doc, button, observer } = slot;
 		const toolbar = doc.querySelector('.toolbar');
@@ -64,10 +93,15 @@ export class MarginToolbar {
 		// Observe the outer reader toolbar only. The PDF viewer lives in another iframe.
 		const target = toolbar ?? doc.body;
 		if (target && observer && slot.watched !== target) {
-			observer.disconnect();
-			observer.observe(target, { childList: true, subtree: true });
-			if (toolbar?.parentElement) observer.observe(toolbar.parentElement, { childList: true });
-			slot.watched = target;
+			try {
+				observer.disconnect();
+				observer.observe(target, slot.options);
+				if (toolbar?.parentElement) observer.observe(toolbar.parentElement, slot.parentOptions);
+				slot.watched = target;
+			} catch (err) {
+				// The button still works without live tracking. Tab activation retries it.
+				this.report(err);
+			}
 		}
 		if (nativeRender || button.isConnected || !container) return;
 		slot.section?.remove();
@@ -83,9 +117,8 @@ export class MarginToolbar {
 		const slot = this.slots.get(reader);
 		if (!slot) return;
 		this.slots.delete(reader);
-		slot.observer?.disconnect();
-		slot.button.remove();
-		slot.section?.remove();
+		try { slot.observer?.disconnect(); } catch (err) { this.report(err); }
+		try { slot.button.remove(); slot.section?.remove(); } catch (err) { this.report(err); }
 	}
 
 	clear(): void {

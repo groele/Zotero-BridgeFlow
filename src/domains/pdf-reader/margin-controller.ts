@@ -29,7 +29,9 @@ export class ReaderMarginController {
 	private readonly csl?: CslFormattingEngine;
 	private readonly sessions = new Map<object, ReaderMarginSession>();
 	private readonly minimaps = new Map<object, ReaderMinimapController>();
-	private readonly toolbar = new MarginToolbar(reader => this.toggleForReader(reader));
+	private readonly toolbar = new MarginToolbar(
+		reader => this.toggleForReader(reader), err => this.kernel.logger.error('pdf-reader:margin-toolbar', err),
+	);
 	private readonly figurePins = new FigurePinManager();
 	private readonly pendingReaders = new Set<object>();
 	private readonly disposables: Disposable[] = [];

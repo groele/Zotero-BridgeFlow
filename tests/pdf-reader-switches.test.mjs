@@ -270,3 +270,68 @@ test('Restored PDF gets a single margin toggle before the version switcher, incl
 	assert.equal(native.attrs['aria-pressed'], 'false');
 	controls.clear();
 });
+
+function makeToolbarDocument(MutationObserver) {
+	const toolbar = { querySelector: () => null };
+	return {
+		defaultView: { MutationObserver },
+		querySelector: () => toolbar,
+		createElementNS() {
+			return {
+				appendChild() {}, setAttribute() {}, addEventListener() {},
+				remove() { this.removed = true; },
+			};
+		},
+	};
+}
+
+test('Margin tracking uses the reader owner window and retires old document observers', async () => {
+	const { MarginToolbar } = await import('../src/domains/pdf-reader/margin-toolbar.ts');
+	const observations = [], errors = [];
+	let disconnected = 0;
+	class OwnerObserver {
+		observe(target, options) { observations.push([target, options]); }
+		disconnect() { disconnected++; }
+	}
+	class ContentObserver {
+		constructor() { throw new Error('wrong compartment'); }
+	}
+	const reader = { _window: { MutationObserver: OwnerObserver } };
+	const controls = new MarginToolbar(() => true, e => errors.push(e));
+	const a = makeToolbarDocument(ContentObserver), b = makeToolbarDocument(ContentObserver);
+	let first;
+	controls.mount(reader, a, true, el => { first = el; });
+	controls.mount(reader, a, true, () => {});
+	assert.deepEqual(observations, [[a.querySelector(), { childList: true, subtree: true }]]);
+	const beforeSwap = disconnected;
+	controls.mount(reader, b, true, () => {});
+	assert.ok(first.removed);
+	assert.ok(disconnected > beforeSwap);
+	assert.equal(observations[1][0], b.querySelector());
+	controls.clear();
+	assert.deepEqual(errors, []);
+});
+
+test('A rejected margin observer or dead toolbar cannot abort later renderToolbar listeners', async () => {
+	const { MarginToolbar } = await import('../src/domains/pdf-reader/margin-toolbar.ts');
+	const errors = [], calls = [];
+	const failure = new TypeError('MutationObserver.observe: invalid options');
+	const doc = makeToolbarDocument(class {
+		disconnect() {}
+		observe() { throw failure; }
+	});
+	const reader = {};
+	const controls = new MarginToolbar(() => true, e => errors.push(e));
+	// Match Zotero's sequential dispatch without a try/catch between listeners.
+	for (const listener of [
+		() => controls.mount(reader, doc, true, el => calls.push(el.id)),
+		() => calls.push('figures'),
+		() => calls.push('palette'),
+	]) listener();
+	assert.deepEqual(calls, ['zbf-margin-comments-toggle', 'figures', 'palette']);
+	assert.deepEqual(errors, [failure]);
+	const dead = new Error('dead toolbar');
+	controls.mount(reader, doc, true, () => { throw dead; });
+	assert.equal(errors.at(-1), dead);
+	controls.clear();
+});

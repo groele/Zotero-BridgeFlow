@@ -103,19 +103,22 @@ export class ReaderColorPaletteController {
 	}
 
 	attachReader(reader: object, toolbarAppend?: (...els: Element[]) => void, eventDoc?: Document): void {
+		try { this.attachToDocument(reader, toolbarAppend, eventDoc); }
+		catch (err) { this.kernel.logger.error('color-palette:attach', err); }
+	}
+	private attachToDocument(reader: object, toolbarAppend?: (...els: Element[]) => void, eventDoc?: Document): void {
 		if (!this.active || !this.isEnabled() || isReaderClosedOrUninitialized(reader)) return;
 		const typed = reader as ReaderLike;
 		if (typed.type && typed.type !== 'pdf') return;
-		const chromeDoc = ensureXrayDocument(getReaderDocument(reader) ?? eventDoc);
+		const chromeDoc = ensureXrayDocument(eventDoc ?? getReaderDocument(reader));
 		const prev = this.attached.get(reader);
 		if (prev) {
-			if (prev.btn?.isConnected) { if (chromeDoc) this.ensureInSidebarTablist(chromeDoc, prev.btn); return; }
+			if (prev.btn?.isConnected && (!chromeDoc || prev.btn.ownerDocument === chromeDoc)) { if (chromeDoc) this.ensureInSidebarTablist(chromeDoc, prev.btn); return; }
 			prev.dispose(); this.attached.delete(reader);
 		}
 		if (!chromeDoc) return;
 		this.attached.set(reader, this.bindReaderChrome(reader, chromeDoc, toolbarAppend));
 	}
-
 	private ensureInSidebarTablist(chromeDoc: Document, btn: HTMLButtonElement): void {
 		const tablist = findReaderSidebarTablist(chromeDoc);
 		if (!tablist || btn.parentElement === tablist) return;
@@ -123,7 +126,6 @@ export class ReaderColorPaletteController {
 		btn.setAttribute('role', 'tab'); btn.tabIndex = -1; tablist.appendChild(btn);
 		if (oldSec?.classList?.contains?.('section') && oldSec.childElementCount === 0) oldSec.remove();
 	}
-
 	private copyColorText(code: string, chromeDoc: Document): boolean {
 		const clean = String(code || '').trim();
 		if (!clean) return false;
@@ -134,7 +136,6 @@ export class ReaderColorPaletteController {
 		if (typeof navClip?.writeText === 'function') { void navClip.writeText(clean).catch(() => {}); return true; }
 		return false;
 	}
-
 	private resolvePdfContext(reader: object): PdfCtx {
 		const surface = getReaderPdfSurface(reader);
 		if (!surface) return { attachmentID: 0, viewWin: null, pdfDoc: null };
@@ -143,7 +144,6 @@ export class ReaderColorPaletteController {
 		const pdfDoc = unwrapXray(rawApp?.pdfDocument ?? null);
 		return { attachmentID: surface.attachmentID, viewWin, pdfDoc };
 	}
-
 	private async waitForPdfContext(reader: object, signal: AbortSignal): Promise<PdfCtx> {
 		for (let i = 0; i < 40; i++) {
 			if (signal.aborted) return { attachmentID: 0, viewWin: null, pdfDoc: null };
@@ -153,7 +153,6 @@ export class ReaderColorPaletteController {
 		}
 		return this.resolvePdfContext(reader);
 	}
-
 	private resolvePaperMeta(attachmentID: number): { attachmentID: number; itemID: number; paperTitle: string } {
 		if (!(attachmentID > 0)) return { attachmentID: 0, itemID: 0, paperTitle: '' };
 		try {
@@ -164,12 +163,10 @@ export class ReaderColorPaletteController {
 			return { attachmentID, itemID: parentID || attachmentID, paperTitle: String(parent?.getField?.('title') || att?.getField?.('title') || '').trim() };
 		} catch { return { attachmentID, itemID: attachmentID, paperTitle: '' }; }
 	}
-
 	private buildFallbackPageEntries(pdfDoc: PdfIndexDocLike, chromeDoc: Document): PdfFigureEntry[] {
 		const total = Math.min(Math.max(0, Number(pdfDoc.numPages || 0)), 12);
 		return Array.from({ length: total }, (_, i) => ({ id: `page:${i + 1}`, kind: 'figure' as const, label: tLocale(`第 ${i + 1} 页`, `Page ${i + 1}`, chromeDoc), caption: '', pageNumber: i + 1 }));
 	}
-
 	private bindReaderChrome(
 		reader: object,
 		chromeDoc: Document,
@@ -321,7 +318,6 @@ export class ReaderColorPaletteController {
 			},
 		};
 	}
-
 	private registerToolbarHook(): void {
 		if (this.unregisterToolbar || !this.kernel.notifier) return;
 		const readerApi = (globalThis as {
@@ -340,7 +336,6 @@ export class ReaderColorPaletteController {
 			this.unregisterToolbar = () => { try { readerApi.unregisterEventListener?.('renderToolbar', handler); } catch { /* ignore */ } };
 		} catch { this.unregisterToolbar = null; }
 	}
-
 	private scanOpenReaders(): void {
 		scanPendingReaders(
 			this.pendingReaders,
@@ -349,7 +344,6 @@ export class ReaderColorPaletteController {
 			(reader) => { this.attachReader(reader); },
 		);
 	}
-
 	private pruneClosed(): void {
 		for (const [reader, entry] of [...this.attached.entries()]) {
 			if (isReaderClosedOrUninitialized(reader)) { entry.dispose(); this.attached.delete(reader); }
