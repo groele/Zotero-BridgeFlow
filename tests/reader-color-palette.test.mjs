@@ -488,8 +488,14 @@ test('Cross-paper ColorPaletteStore, Palette Library modal, and main toolbar pal
 	assert.ok(proof.children[0].className.includes('zbf-a1-scope-box'));
 	assert.equal(proof.querySelectorAll('.zbf-a1-scope-svg').length, 1);
 	assert.equal(proof.querySelectorAll('.zbf-a1-check').length, 2);
+	assert.equal(proof.querySelectorAll('.zbf-a1-dm-cell').length, 0, 'Two swatches already have a single pair check');
 	assert.equal(proof.querySelectorAll('.zbf-a1-rec-card').length, 0);
 	assert.ok(page.querySelector('.zbf-a1-insp'), 'The editor owns the recommendations');
+	assert.equal(page.querySelector('.zbf-a1-mode-number').textContent, '01');
+	page.querySelector('[data-insp-tab="global"]').click();
+	assert.equal(page.querySelector('[data-insp-tab="global"]').getAttribute('aria-pressed'), 'true');
+	page.querySelector('[data-insp-tab="single"]').click();
+	assert.equal(page.querySelector('[data-insp-tab="single"]').tabIndex, 0);
 	assert.equal(page.querySelectorAll('.zbf-a1-var-btn').length, 5);
 	assert.equal(page.querySelectorAll('.zbf-a1-de-pill').length, 1);
 	assert.equal(page.querySelectorAll('.zbf-a1-chart-slot').length, 2, 'A single proof surface shows spectra and cluster scatter');
@@ -675,4 +681,87 @@ test('Direct OKLCH editing limits chroma while preserving requested lightness an
 	}
 	assert.deepEqual(fitOklchToSrgb(0, .24, 95), { r: 0, g: 0, b: 0 });
 	assert.deepEqual(fitOklchToSrgb(1, .24, 95), { r: 255, g: 255, b: 255 });
+});
+
+test('Perception plots keep coincident samples addressable and protect read-only proofs', async () => {
+	const { buildPerceptualSpace } = await import('../src/domains/color-studio/color-palette-proof.ts');
+	const { doc } = makeMockDoc();
+	const colors = Array.from({ length: 8 }, (_, i) => createSwatchFromRgb(i * 32, i * 32, i * 32, .125, 100));
+	const selected = [];
+	const options = {
+		active: 0, vision: 'normal', darkPlot: false, showOriginal: false,
+		onSelect: (pos) => selected.push(pos), onUpdateColor() {}, onApplyFixes() {},
+	};
+	const render = (extra = {}) => buildPerceptualSpace(doc, colors, { ...options, ...extra });
+	const area = render();
+	const wheel = area.querySelector('.zbf-a1-scope-svg');
+	const positions = wheel.querySelectorAll('text').map((node) => [+node.getAttribute('x'), +node.getAttribute('y')]);
+	assert.equal(positions.length, 8);
+	for (const [i, [x, y]] of positions.entries()) {
+		for (const [a, b] of positions.slice(i + 1)) assert.ok(Math.abs(x - a) >= 24 || Math.abs(y - b) >= 20);
+	}
+	assert.equal(area.querySelectorAll('.zbf-a1-light-key').length, 8);
+	assert.equal(area.querySelectorAll('.zbf-a1-dm-cell').length, 28);
+	assert.equal(area.querySelectorAll('.zbf-a1-dm-cell').filter(c => c.tabIndex === 0).length, 1);
+	area.querySelector('[data-pair="0-4"]').click();
+	render({ active: 4 }).querySelector('[data-pair="0-4"]').click();
+	assert.deepEqual(selected, [4, 0]);
+	for (const state of [{ showOriginal: true }, { vision: 'grayscale' }, { locked: colors.map(() => true) }]) {
+		const proof = render(state);
+		assert.equal(proof.querySelectorAll('.zbf-a1-fix-btn').length, 0);
+		assert.equal(proof.querySelectorAll('[data-drag]').length, 0);
+	}
+});
+
+test('Perception contrasts use the actual paper and a fix leaves the original unchanged', async () => {
+	const { analyzePerceptualMetrics, computeBoostedContrastSwatch, oklchToSwatch } =
+		await import('../src/domains/color-studio/color-palette-perceptual.ts');
+	const black = oklchToSwatch(0, 0, 0, .5);
+	const white = oklchToSwatch(1, 0, 0, .5);
+	const analyze = (dark) => analyzePerceptualMetrics([black, white], 'normal', dark);
+	assert.equal(analyze(false).weakest, 1);
+	assert.equal(analyze(true).weakest, 0);
+	assert.equal(analyze(false).entries[0].cr, 21);
+	for (const dark of [false, true]) {
+		const next = computeBoostedContrastSwatch(dark ? black : white, dark);
+		assert.ok(analyzePerceptualMetrics([next], 'normal', dark).contrast >= 3.2);
+	}
+	assert.deepEqual([black.hex, white.hex], ['#000000', '#FFFFFF']);
+});
+
+test('Perceptual deck metrics, pairwise ΔE separation, and contrast boost improve palette safety', async () => {
+	const { createSwatchFromRgb } = await import('../src/domains/color-studio/color-palette-extract.ts');
+	const {
+		analyzePerceptualMetrics,
+		computeBoostedContrastSwatch,
+		computeSeparatedPairSwatches,
+	} = await import('../src/domains/color-studio/color-palette-perceptual.ts');
+
+	const swatches = [
+		createSwatchFromRgb(92, 15, 11, 0.2, 100),
+		createSwatchFromRgb(109, 123, 232, 0.2, 100),
+		createSwatchFromRgb(91, 152, 196, 0.2, 100),
+		createSwatchFromRgb(0, 168, 126, 0.2, 100),
+	];
+	const before = analyzePerceptualMetrics(swatches, 'normal', false);
+	assert.ok(before.closest, 'computes closest pair');
+	assert.ok(before.visionMin.normal > 0 && before.visionMin.deuteranopia > 0);
+	assert.ok(before.contrast < 3.1, 'teal swatch starts below 3.1:1 on white');
+
+	const boosted = computeBoostedContrastSwatch(swatches[before.weakest], false, 3.2);
+	const afterBoost = analyzePerceptualMetrics(
+		swatches.map((s, i) => (i === before.weakest ? boosted : s)),
+		'normal',
+		false,
+	);
+	assert.ok(afterBoost.entries[before.weakest].cr >= 3.2, `expected boosted swatch contrast >= 3.2, got ${afterBoost.entries[before.weakest].cr}`);
+	assert.ok(afterBoost.contrast > before.contrast, 'palette minimum contrast improves after boosting weakest swatch');
+
+	const separated = computeSeparatedPairSwatches(swatches, before.closest.a, before.closest.b, [true, false, false, false]);
+	assert.ok(separated.length >= 1, 'produces unlocked separation updates');
+	assert.equal(separated.some((u) => u.pos === 0), false, 'respects locked swatch');
+	const nextColors = [...swatches];
+	for (const u of separated) nextColors[u.pos] = u.swatch;
+	const afterSep = analyzePerceptualMetrics(nextColors, 'normal', false);
+	assert.ok(afterSep.matrix[before.closest.a][before.closest.b] > before.closest.distance, 'increases OKLab distance for separated pair');
 });

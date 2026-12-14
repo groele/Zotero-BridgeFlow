@@ -307,23 +307,34 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 		onRedo: input.onRedo,
 		onResetGlobal: input.onResetGlobal,
 	});
+	const updatePosColor = (pos: number, nextSwatch: PaletteColorSwatch, preview: boolean) => {
+		const target = ordered[pos];
+		if (!target || target.locked) return;
+		if (preview) { const colors = [...effectiveSwatches]; colors[pos] = nextSwatch; paintPreview(colors, pos); return; }
+		bake(); input.working[target.index].swatch = nextSwatch; input.onMutateWorking(true, target.index);
+	};
+	const applyFixes = (updates: ReadonlyArray<{ pos: number; swatch: PaletteColorSwatch }>) => {
+		bake();
+		for (const u of updates) { const t = ordered[u.pos]; if (t && !t.locked) input.working[t.index].swatch = u.swatch; }
+		input.onMutateWorking(true, updates.length ? ordered[updates[updates.length - 1].pos]?.index : undefined);
+	};
+	const lockedFlags = ordered.map((x) => x.locked);
+	const scopeCallbacks = {
+		locked: lockedFlags, onSelect: (pos: number) => input.onSelectSwatch(ordered[pos].index),
+		onUpdateColor: updatePosColor, onApplyFixes: applyFixes, onCancel: () => paintPreview(effectiveSwatches),
+	};
 	const rightPanel = buildPublicationProofingPanel(doc, effectiveSwatches, {
-		original: input.original, active: ordered.indexOf(activeEntry),
-		onSelect: (pos) => input.onSelectSwatch(ordered[pos].index),
-		vision: input.vision,
-		showOriginal: input.showOriginal,
-		darkPlot: input.darkPlot,
-		onToggleDarkPlot: input.onToggleDarkPlot,
-		onCompare: input.onCompare,
+		original: input.original, active: ordered.indexOf(activeEntry), vision: input.vision,
+		showOriginal: input.showOriginal, darkPlot: input.darkPlot,
+		onToggleDarkPlot: input.onToggleDarkPlot, onCompare: input.onCompare, ...scopeCallbacks,
 	});
 	grid.append(leftPanel, rightPanel);
 	stage.appendChild(grid);
 	pillarsWrap.scrollLeft = scroll;
 	if (focused >= 0) stage.querySelectorAll<HTMLInputElement>('.zbf-a1-grad-range')[focused]?.focus({ preventScroll: true });
-	function paintPreview(colors: PaletteColorSwatch[]) {
+	function paintPreview(colors: PaletteColorSwatch[], active = ordered.indexOf(activeEntry)) {
 		if (!input!.showOriginal) rightPanel.querySelector('.zbf-a1-scope-box')?.replaceWith(
-			buildPerceptualSpace(doc, colors, { ...input!, active: ordered.indexOf(activeEntry),
-				onSelect: (pos) => input!.onSelectSwatch(ordered[pos].index) }));
+			buildPerceptualSpace(doc, colors, { ...input!, active, ...scopeCallbacks }));
 		const keys = rightPanel.querySelectorAll<HTMLElement>('.zbf-a1-key');
 		const slots = rightPanel.querySelectorAll<HTMLElement>('[data-original="false"]');
 		const pillars = pillarsWrap.querySelectorAll<HTMLElement>('.zbf-a1-pillar');

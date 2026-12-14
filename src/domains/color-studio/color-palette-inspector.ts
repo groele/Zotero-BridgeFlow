@@ -120,18 +120,38 @@ function makeGradSlider(
 export function buildSelectedColorInspector(doc: Document, input: StudioInspectorInput): HTMLElement {
 	const card = createHtmlEl(doc, 'section', 'zbf-a1-panel-card zbf-a1-insp');
 	const head = createHtmlEl(doc, 'div', 'zbf-a1-panel-head');
-	const tabSeg = createHtmlEl(doc, 'div', 'zbf-a1-seg');
+	const tabSeg = createHtmlEl(doc, 'div', 'zbf-a1-insp-modes');
+	tabSeg.setAttribute('role', 'group');
+	tabSeg.setAttribute('aria-label', tLocale('调色范围', 'Editing scope', doc));
+	const switchMode = (id: InspectorModeTab, keyboard: boolean) => {
+		if (input.tab !== id) input.onSwitchTab(id);
+		if (keyboard) doc.querySelector<HTMLElement>(`#zbf-palette-lib-page [data-insp-tab="${id}"]`)?.focus({ preventScroll: true });
+	};
 	const mkTab = (id: InspectorModeTab, label: string) => {
 		const b = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
-		b.type = 'button'; b.className = 'zbf-a1-seg-btn'; b.textContent = label;
+		b.type = 'button';
 		b.setAttribute('data-insp-tab', id);
 		b.setAttribute('aria-pressed', String(input.tab === id));
-		b.addEventListener('click', () => { if (input.tab !== id) input.onSwitchTab(id); });
+		b.tabIndex = input.tab === id ? 0 : -1;
+		if (id === 'global') b.appendChild(createStudioIcon(doc, 'tune', 15));
+		b.appendChild(createHtmlEl(doc, 'span', '', label));
+		if (id === 'single') {
+			const ref = createHtmlEl(doc, 'span', 'zbf-a1-mode-number', String(input.index + 1).padStart(2, '0'));
+			b.appendChild(ref);
+		}
+		b.addEventListener('click', (ev) => switchMode(id, ev.detail === 0));
+		b.addEventListener('keydown', (ev) => {
+			if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+			if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(ev.key)) return;
+			ev.preventDefault();
+			ev.stopPropagation();
+			switchMode(ev.key === 'Home' ? 'single' : ev.key === 'End' ? 'global' : id === 'single' ? 'global' : 'single', true);
+		});
 		return b;
 	};
 	tabSeg.append(
-		mkTab('single', tLocale(`单色精修 #${input.index + 1}`, `Swatch #${input.index + 1}`, doc)),
-		mkTab('global', tLocale('全局调色', 'Global & Algorithm', doc)),
+		mkTab('single', tLocale('单色精修', 'Swatch', doc)),
+		mkTab('global', tLocale('全局调色', 'Global', doc)),
 	);
 	head.appendChild(tabSeg);
 
@@ -150,12 +170,15 @@ export function buildSelectedColorInspector(doc: Document, input: StudioInspecto
 		const lockBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 		lockBtn.type = 'button'; lockBtn.className = 'zbf-a1-icon-btn';
 		lockBtn.title = locked ? tLocale('解锁该色', 'Unlock', doc) : tLocale('锁定该色', 'Lock', doc);
-		lockBtn.appendChild(createStudioIcon(doc, locked ? 'lock' : 'unlock', 13));
+		lockBtn.setAttribute('aria-label', lockBtn.title);
+		lockBtn.setAttribute('aria-pressed', String(locked));
+		lockBtn.appendChild(createStudioIcon(doc, locked ? 'lock' : 'unlock', 15));
 		lockBtn.addEventListener('click', input.onToggleLock);
 		const copyBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 		copyBtn.type = 'button'; copyBtn.className = 'zbf-a1-icon-btn';
 		copyBtn.title = tLocale('复制色号', 'Copy color code', doc);
-		copyBtn.appendChild(createStudioIcon(doc, 'copy', 13));
+		copyBtn.setAttribute('aria-label', copyBtn.title);
+		copyBtn.appendChild(createStudioIcon(doc, 'copy', 15));
 		copyBtn.addEventListener('click', () => {
 			const code = formatColorCode(swatch, format);
 			input.onCopy(code, tLocale(`已复制 ${code}`, `Copied ${code}`, doc));

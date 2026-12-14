@@ -4,7 +4,13 @@ import { mountResponsiveScientificChart, type ProofChart } from './color-palette
 import { relativeLuminance, type PaletteColorSwatch } from './color-palette-extract.ts';
 import { autoFixCvdPalette, evaluatePaletteDiagnostics, harmonizePalette, matchJournalPalette } from './color-palette-recommend.ts';
 import { oklabDistance, simulateColorVision, type VisionSimulationMode } from './color-palette-science.ts';
-import { buildOklabVectorscopeSvg } from './color-palette-vectorscope.ts';
+import {
+	analyzePerceptualMetrics,
+	buildDeltaEMatrix,
+	computeBoostedContrastSwatch,
+	computeSeparatedPairSwatches,
+} from './color-palette-perceptual.ts';
+import { buildLightnessPlot, buildOklabVectorscopeSvg, updateVectorscopeChord } from './color-palette-vectorscope.ts';
 import { createHtmlEl } from './color-palette-view.ts';
 
 interface ProofOptions {
@@ -13,7 +19,11 @@ interface ProofOptions {
 	readonly darkPlot: boolean;
 	readonly original: readonly PaletteColorSwatch[];
 	readonly active: number;
+	readonly locked?: readonly boolean[];
 	readonly onSelect: (pos: number) => void;
+	readonly onCancel?: () => void;
+	readonly onUpdateColor?: (pos: number, next: PaletteColorSwatch, preview: boolean) => void;
+	readonly onApplyFixes?: (updates: ReadonlyArray<{ pos: number; swatch: PaletteColorSwatch }>) => void;
 	readonly onToggleDarkPlot: () => void;
 	readonly onCompare: () => void;
 }
@@ -65,44 +75,113 @@ function legend(doc: Document, colors: readonly PaletteColorSwatch[], opts: Proo
 	return row;
 }
 
-export function buildPerceptualSpace(doc: Document, colors: readonly PaletteColorSwatch[], opts: Pick<ProofOptions, 'active' | 'vision' | 'darkPlot' | 'showOriginal' | 'onSelect'>) {
+export function buildPerceptualSpace(
+	doc: Document,
+	colors: readonly PaletteColorSwatch[],
+	opts: Pick<ProofOptions, 'active' | 'vision' | 'darkPlot' | 'showOriginal' | 'locked' | 'onSelect' | 'onCancel' | 'onUpdateColor' | 'onApplyFixes'>,
+) {
 	const area = createHtmlEl(doc, 'section', 'zbf-a1-scope-box');
-	const plot = createHtmlEl(doc, 'div', 'zbf-a1-scope-plot');
+	const metrics = analyzePerceptualMetrics(colors, opts.vision, opts.darkPlot);
+	const active = opts.showOriginal ? -1 : opts.active;
+	const current = metrics.entries[active];
+	const editable = !opts.showOriginal && opts.vision === 'normal';
+	const plotOptions = { ...opts, active, onUpdateColor: editable ? opts.onUpdateColor : undefined };
+	const wheel = createHtmlEl(doc, 'div', 'zbf-a1-wheel');
 	const head = createHtmlEl(doc, 'div', 'zbf-a1-sec-head');
-	head.append(createHtmlEl(doc, 'span', '', tLocale('OKLab 色相与色度', 'OKLab hue & chroma', doc)),
-		createHtmlEl(doc, 'span', '', tLocale('感知明度 L（%）', 'Lightness L (%)', doc)));
-	plot.title = tLocale('角度表示色相，半径表示色度 C（虚线环为 0.1、0.2、0.3）。点击圆点选色。', 'Angle shows hue, radius shows chroma C (0.1, 0.2, 0.3 rings). Click a point to edit.', doc);
-	plot.append(head, buildOklabVectorscopeSvg(doc, colors, opts.showOriginal ? -1 : opts.active, opts.vision, opts.onSelect));
-	const { simulated, closest, weakest, contrast } = diagnoseProof(colors, opts.vision, opts.darkPlot);
+	head.append(
+		createHtmlEl(doc, 'span', '', tLocale('OKLab 色相与色度', 'OKLab hue & chroma', doc)),
+		createHtmlEl(doc, 'span', 'zbf-a1-scope-sub', current ? '#' + current.id : ''),
+	);
+	const scopeSvg = buildOklabVectorscopeSvg(doc, metrics, plotOptions);
+	const stats = current
+		? `C ${current.C.toFixed(3)}   H ${current.C < .001 ? '—' : Math.round(current.h) % 360 + '°'}`
+		: `C̄ ${metrics.avgC.toFixed(2)}   ΔH ${metrics.hueCoverage}°`;
+	wheel.append(head, scopeSvg, createHtmlEl(doc, 'div', 'zbf-a1-wheel-readout', stats));
+	wheel.title = tLocale('角度表示色相，半径表示色度。虚线轮廓是所选明度的 sRGB 色域。', 'Angle shows hue, radius shows chroma. The outline marks the sRGB gamut at the selected lightness.', doc);
+	const light = createHtmlEl(doc, 'div', 'zbf-a1-light-box');
+	const lightHead = createHtmlEl(doc, 'div', 'zbf-a1-sec-head');
+	lightHead.append(
+		createHtmlEl(doc, 'span', '', tLocale('感知明度 L% 与图底对比', 'Lightness L% & contrast', doc)),
+		createHtmlEl(doc, 'span', 'zbf-a1-scope-sub', `ΔL ${Math.round(metrics.lSpan * 100)}%`),
+	);
+	light.append(lightHead, buildLightnessPlot(doc, metrics, plotOptions));
+	for (const source of [wheel, light]) {
+		const peer = source === light ? wheel : light;
+		source.querySelectorAll('[data-pos]').forEach((el) => {
+			const highlight = (on: boolean) => {
+				peer.querySelector('[data-pos="' + el.getAttribute('data-pos') + '"]')?.setAttribute('data-paired', String(on));
+			};
+			el.addEventListener('pointerenter', () => highlight(true));
+			el.addEventListener('pointerleave', () => highlight(false));
+		});
+	}
+	const matrixBox = metrics.entries.length <= 2 ? null : buildDeltaEMatrix(doc, metrics, {
+		active, disabled: opts.showOriginal, onSelect: opts.onSelect,
+		onHoverPair: (pair) => {
+			updateVectorscopeChord(scopeSvg, pair);
+			for (const part of [wheel, light]) part.querySelectorAll('[data-pos]').forEach((el) => {
+				el.setAttribute('data-paired', String(pair?.includes(Number(el.getAttribute('data-pos'))) ?? false));
+			});
+		},
+	});
+
+	const { entries, closest, weakest, contrast } = metrics;
 	const checks = createHtmlEl(doc, 'div', 'zbf-a1-checks');
 	checks.appendChild(createHtmlEl(doc, 'div', 'zbf-a1-sec-head', opts.showOriginal
-		? tLocale('原稿分析', 'Original analysis', doc) : tLocale('最近色对与最低对比', 'Closest pair & lowest contrast', doc)));
+		? tLocale('原稿分析', 'Original analysis', doc) : tLocale('配色检查', 'Palette checks', doc)));
 	const samples = (indices: number[]) => {
 		const strip = createHtmlEl(doc, 'span', 'zbf-a1-samples');
 		for (const i of indices) {
 			const sample = createHtmlEl(doc, 'span', '');
-			sample.style.setProperty('background-color', simulated[i].hex);
+			sample.style.setProperty('background-color', entries[i]?.sim.hex || '#888');
 			strip.appendChild(sample);
 		}
 		return strip;
 	};
 	if (closest) {
 		const { a, b, distance } = closest;
+		const row = createHtmlEl(doc, 'div', 'zbf-a1-check-row');
+		row.appendChild(createHtmlEl(doc, 'span', 'zbf-a1-check-title', tLocale('最近色对', 'Closest pair', doc)));
 		const pair = button(doc, 'check', '', () => opts.onSelect(opts.active === a ? b : a));
 		pair.append(samples([a, b]), createHtmlEl(doc, 'span', '', number(a) + ' / ' + number(b)),
 			createHtmlEl(doc, 'strong', '', 'ΔE ' + distance.toFixed(3)));
 		pair.title = tLocale('当前视图的最小 OKLab 色差，点击交替检查这两色', 'Minimum OKLab distance in this view. Click to alternate between the two colors.', doc);
-		pair.setAttribute('data-warn', String(distance < .08));
-		checks.appendChild(pair);
+		pair.setAttribute('data-warn', String(distance < 0.08));
+		pair.addEventListener('pointerenter', () => updateVectorscopeChord(scopeSvg, [a, b]));
+		pair.addEventListener('pointerleave', () => updateVectorscopeChord(scopeSvg, null));
+		row.appendChild(pair);
+		if (editable && opts.onApplyFixes && distance < 0.08 && !(opts.locked?.[a] && opts.locked?.[b])) {
+			const fix = button(doc, 'fix-btn', tLocale('拉开色差', 'Separate', doc), () => {
+				const updates = computeSeparatedPairSwatches(colors, a, b, opts.locked);
+				if (updates.length) opts.onApplyFixes!(updates);
+			});
+			fix.title = tLocale('在 OKLab 空间自动拉开该碰撞色对', 'Separate colliding pair in OKLab space', doc);
+			row.appendChild(fix);
+		}
+		checks.appendChild(row);
 	}
+	const crRow = createHtmlEl(doc, 'div', 'zbf-a1-check-row');
+	crRow.appendChild(createHtmlEl(doc, 'span', 'zbf-a1-check-title', tLocale('最低图底对比', 'Lowest contrast', doc)));
 	const cr = button(doc, 'check', '', () => opts.onSelect(weakest));
-	cr.append(samples([weakest]), createHtmlEl(doc, 'span', '', number(weakest) + tLocale(' 对图底', ' vs. bg', doc)),
+	cr.append(samples([weakest]), createHtmlEl(doc, 'span', '', number(weakest) + (opts.darkPlot ? tLocale(' 深色底', ' dark', doc) : tLocale(' 白底', ' white', doc))),
 		createHtmlEl(doc, 'strong', '', contrast.toFixed(1) + ':1'));
 	cr.title = tLocale('点击检查与当前图底对比最弱的颜色', 'Inspect the weakest contrast against the plot background', doc);
 	cr.setAttribute('data-warn', String(contrast < 3));
-	checks.appendChild(cr);
+	crRow.appendChild(cr);
+	if (editable && opts.onApplyFixes && contrast < 3 && !opts.locked?.[weakest] && colors[weakest]) {
+		const fix = button(doc, 'fix-btn', tLocale('提升至 3.2∶1', 'Boost to 3.2∶1', doc), () => {
+			opts.onApplyFixes!([{ pos: weakest, swatch: computeBoostedContrastSwatch(colors[weakest], opts.darkPlot, 3.2) }]);
+		});
+		fix.title = tLocale('调整明度使该色对当前图底对比度达到 3.2:1', 'Adjust lightness to reach 3.2:1 contrast against canvas', doc);
+		crRow.appendChild(fix);
+	}
+	checks.appendChild(crRow);
 	if (opts.showOriginal) checks.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-	area.append(plot, checks);
+	if (matrixBox) area.append(wheel, light, matrixBox, checks);
+	else {
+		area.setAttribute('data-compact', 'true');
+		area.append(wheel, light, checks);
+	}
 	return area;
 }
 

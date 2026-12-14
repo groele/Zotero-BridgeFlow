@@ -16,9 +16,11 @@ export type StudioIconName =
 	| 'redo'
 	| 'link'
 	| 'sidebar'
+	| 'tune'
 	| 'edit';
 
 const ICON_PATHS: Record<StudioIconName, readonly string[]> = {
+	tune: ['M2 5h3m3 0h6M2 11h6m3 0h3', 'M8 5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0M11 11a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0'],
 	sidebar: ['M2 2.5h12v11H2Z', 'M6 2.5v11'],
 	lock: [
 		'M4.5 7V5a3.5 3.5 0 0 1 7 0v2',

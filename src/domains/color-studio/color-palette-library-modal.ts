@@ -171,14 +171,15 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 		stageEl.addEventListener('keydown', (ev) => {
 			if (ev.defaultPrevented || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
 			const target = ev.target as HTMLElement;
-			if (!target.matches('.zbf-a1-key,.zbf-a1-pillar') || !['ArrowLeft', 'ArrowRight'].includes(ev.key)) return;
+			if (!target.matches('.zbf-a1-key,.zbf-a1-pillar,.zbf-a1-light-key') || !['ArrowLeft', 'ArrowRight'].includes(ev.key)) return;
 			const ordered = getEffectiveOrdered(working, lShift, sShift, sortMode, hShift, algorithm);
-			const pos = ordered.findIndex((entry) => entry.index === selectedSwatchIdx);
+			const light = target.matches('.zbf-a1-light-key');
+			const pos = light ? Number(target.getAttribute('data-pos')) : ordered.findIndex((entry) => entry.index === selectedSwatchIdx);
 			const next = (pos + ordered.length + (ev.key === 'ArrowRight' ? 1 : -1)) % ordered.length;
 			if (!ordered[next]) return;
 			ev.preventDefault(); ev.stopPropagation();
 			selectedSwatchIdx = ordered[next].index; inspectorTab = 'single'; renderStageOnly();
-			stageEl.querySelector<HTMLElement>('.zbf-a1-pillar[data-active="true"]')?.focus();
+			stageEl.querySelector<HTMLElement>(light ? '.zbf-a1-light-key[aria-pressed="true"]' : '.zbf-a1-pillar[data-active="true"]')?.focus({ preventScroll: true });
 		});
 		statusEl.setAttribute('role', 'status'); mainWrap.append(topbar, stageEl, statusEl);
 		page.append(rail, mainWrap);

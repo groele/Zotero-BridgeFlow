@@ -1,3 +1,5 @@
+import { PERCEPTION_CSS } from './color-palette-perception-styles.ts';
+
 export const PALETTE_LIBRARY_STYLE_ID = 'zbf-palette-library-style';
 
 export const PALETTE_LIBRARY_CSS = `
@@ -127,6 +129,22 @@ export const PALETTE_LIBRARY_CSS = `
 .zbf-a1-panel-body{padding:10px 12px;display:flex;flex-direction:column;gap:9px;flex:1 0 auto}
 
 /* 7. Left Studio Inspector & Custom Precision Sliders (No Native Blue Pentagons) */
+.zbf-a1-insp>.zbf-a1-panel-head{display:grid;grid-template-columns:minmax(0,1fr) 58px;gap:12px;padding:9px 12px;border:0}
+.zbf-a1-insp-modes{display:grid;grid-template-columns:1.1fr 1fr;gap:3px;padding:3px;border-radius:8px;background:var(--zbf-track)}
+.zbf-a1-insp-modes button{
+  appearance:none;display:flex;align-items:center;justify-content:center;gap:6px;height:28px;min-width:0;
+  margin:0;padding:0 6px;border:0;border-radius:5px;background:transparent;color:var(--zbf-muted);
+  font:inherit;font-size:12.5px;line-height:1.3;font-weight:500;cursor:pointer;white-space:nowrap;
+}
+.zbf-a1-insp-modes button:hover{color:var(--zbf-ink);background:var(--zbf-hover)}
+.zbf-a1-insp-modes button[aria-pressed=true]{color:var(--zbf-ink);font-weight:600;background:var(--zbf-card-bg);box-shadow:0 1px 3px #121d301a,0 0 0 1px var(--zbf-line)}
+.zbf-a1-mode-number{min-width:22px;padding:0 3px;border-radius:4px;font:600 11.5px/17px Consolas,monospace;color:var(--zbf-muted)}
+[aria-pressed=true]>.zbf-a1-mode-number,.zbf-a1-insp .zbf-a1-icon-btn[aria-pressed=true]{color:var(--zbf-accent);background:var(--zbf-accent-soft)}
+.zbf-a1-insp>.zbf-a1-panel-head button:focus-visible{outline:2px solid var(--zbf-accent);outline-offset:1px}
+.zbf-a1-insp .zbf-a1-tuner-acts{justify-content:flex-end;gap:2px}
+.zbf-a1-insp .zbf-a1-tuner-acts .zbf-a1-icon-btn{width:28px;height:28px;border-radius:6px}
+.zbf-a1-insp .zbf-a1-tuner-acts .zbf-a1-link-act{min-height:28px;font-size:12px;padding:0 5px}
+.zbf-a1-insp>.zbf-a1-panel-body{padding-block-start:5px}
 .zbf-a1-insp-top{display:flex;align-items:center;gap:10px}
 .zbf-a1-insp-swatch{width:44px;height:44px;border-radius:8px;flex-shrink:0;border:1px solid rgba(0,0,0,0.12);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.2)}
 .zbf-a1-insp-fields{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
@@ -170,21 +188,7 @@ export const PALETTE_LIBRARY_CSS = `
 .zbf-a1-de-dot{width:10px;height:10px;border-radius:2.5px;border:1px solid rgba(0,0,0,0.12);flex-shrink:0}
 .zbf-a1-de-idx{color:var(--zbf-muted)}
 .zbf-a1-de-val{font-weight:700}
-.zbf-a1-scope-svg g[role="button"]{cursor:pointer}
-.zbf-a1-scope-svg g:is(:hover,:focus-visible) circle:first-of-type{stroke:var(--zbf-accent);stroke-opacity:1;stroke-width:2px}
-.zbf-a1-scope-box{display:grid;grid-template-columns:minmax(0,1fr) minmax(204px,31%);align-items:center;padding:12px 16px 10px;gap:18px;border-bottom:1px solid var(--zbf-line)}
-.zbf-a1-scope-plot{min-width:0;max-width:520px;width:100%;justify-self:center}
-.zbf-a1-scope-plot .zbf-a1-sec-head{display:grid;grid-template-columns:32% 1fr;text-align:center;gap:8px}
-.zbf-a1-scope-box .zbf-a1-checks{border-inline-start:1px solid var(--zbf-line);padding-inline-start:14px;display:grid;gap:9px}
-.zbf-a1-scope-box .zbf-a1-check{min-height:30px;justify-content:center;background:var(--zbf-subtle-bg)}
-.zbf-a1-scope-box .zbf-a1-check:enabled:hover{box-shadow:inset 0 0 0 1px var(--zbf-accent)}
-.zbf-a1-scope-box .zbf-a1-check:disabled{cursor:default;opacity:1}
-@container proof (max-width:600px){
- .zbf-a1-scope-box{grid-template-columns:1fr;gap:4px}
- .zbf-a1-scope-box .zbf-a1-checks{display:flex;justify-content:center;border:none;padding:0}
- .zbf-a1-checks .zbf-a1-sec-head{display:none}
-}
-.zbf-a1-scope-svg{display:block;width:100%;border-radius:6px}
+${PERCEPTION_CSS}
 .zbf-a1-ramp-row{display:flex;gap:6px}
 .zbf-a1-purge-btn{border-color:rgba(180,83,9,0.4);color:var(--zbf-warn);background:rgba(180,83,9,0.06)}
 
@@ -244,7 +248,7 @@ export const PALETTE_LIBRARY_CSS = `
 .zbf-a1-panel-title small{margin-inline-start:9px;color:var(--zbf-muted);font-size:11px;font-weight:400}
 .zbf-a1-plot-bg-btn::before{content:"";width:12px;height:12px;border-radius:50%;border:1px solid var(--zbf-line-strong);background:linear-gradient(90deg,#111622 50%,#fff 50%)}
 .zbf-a1-compare[aria-pressed="true"],.zbf-a1-legend strong{background:var(--zbf-accent-soft);color:var(--zbf-accent)}
-.zbf-a1-legend,.zbf-a1-keys,.zbf-a1-checks{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.zbf-a1-legend,.zbf-a1-keys{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
 .zbf-a1-legend{justify-content:space-between;gap:6px}
 .zbf-a1-key,.zbf-a1-check{appearance:none;margin:0;border:0;background:transparent;display:inline-flex;align-items:center;gap:5px;cursor:pointer;padding:4px 6px;border-radius:5px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--zbf-muted)}
 .zbf-a1-key::before{content:"";width:13px;height:13px;border-radius:3px;background:var(--sample);box-shadow:inset 0 0 0 1px #0002}
@@ -262,7 +266,6 @@ export const PALETTE_LIBRARY_CSS = `
  .zbf-a1-pillars{min-height:92px}
  .zbf-a1-stage{padding-block:8px;gap:8px}
  .zbf-a1-panel-head{min-height:40px;padding-block:5px}
- .zbf-a1-scope-svg{height:108px}
  .zbf-a1-insp .zbf-a1-panel-body{gap:7px;padding-block:8px}
  .zbf-a1-sliders{gap:6px}
  .zbf-a1-health{padding-block:5px}
@@ -285,10 +288,7 @@ export const PALETTE_LIBRARY_CSS = `
 .zbf-a1-value-field:hover{border-color:var(--zbf-accent)}
 .zbf-a1-samples{display:inline-flex;overflow:hidden;border-radius:4px;width:30px;height:18px;box-shadow:0 0 0 1px var(--zbf-line);flex:none}
 .zbf-a1-samples span{flex:1}
-.zbf-a1-scope-box .zbf-a1-check{justify-content:flex-start;gap:8px;padding:6px 8px;color:var(--zbf-ink);white-space:nowrap}
-.zbf-a1-check strong{font:600 12px Consolas,monospace;margin-inline-start:auto}
-.zbf-a1-check[data-warn="true"] strong{color:var(--zbf-warn)}
-.zbf-a1-scope-box .zbf-a1-checks{gap:7px}
+
 .zbf-a1-proof>.zbf-a1-panel-head{padding-block:7px;background:var(--zbf-subtle-bg)}
 .zbf-a1-legend{justify-content:center}
 .zbf-a1-pillar:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
@@ -304,7 +304,6 @@ export const PALETTE_LIBRARY_CSS = `
 .zbf-a1-pillar-code{max-width:100%}
 .zbf-a1-pillar-bottom{margin-top:5px}
 .zbf-a1-menu-item:focus-visible{outline:2px solid var(--zbf-accent);outline-offset:-2px}
-.zbf-a1-scope-plot .zbf-a1-sec-head{grid-template-columns:30% 1fr}
 .zbf-a1-stage-paper:not([title]){cursor:default;text-decoration:none;color:var(--zbf-muted)}
 .zbf-a1-rail-head{min-height:54px;padding-block:9px}
 .zbf-a1-rail-scroll{padding:8px}
