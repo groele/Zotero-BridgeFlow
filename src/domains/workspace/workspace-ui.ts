@@ -202,7 +202,9 @@ export class WorkspaceWindowUI {
 		if (!this.doc || !this.lifetime) return;
 		const tabBar = this.doc.getElementById('tab-bar-container');
 		if (!tabBar) return;
-		tabBar.addEventListener('contextmenu', (ev: Event) => {
+		tabBar.addEventListener('contextmenu', (ev: MouseEvent) => {
+			// Leave ordinary clicks and shortcuts owned by other listeners alone.
+			if (!ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.defaultPrevented || ev.cancelBubble) return;
 			if (
 				this.destroyed
 				|| !this.prefs.get('workspace.enableHorizontalGroups')
@@ -213,12 +215,14 @@ export class WorkspaceWindowUI {
 			if (target.closest('#zbf-inline, #zbf-toolbar-actions')) return;
 			const nativeTabEl = target.closest('.tabs-wrapper .tab, .pinned-tabs .tab') as HTMLElement | null;
 			if (!nativeTabEl) return;
-			const tracked = resolveNativeTabFromElement(this.win, nativeTabEl, this.tabs.buildTrackedTabs(this.win));
-			if (!tracked) return;
+			try {
+				const tracked = resolveNativeTabFromElement(this.win, nativeTabEl, this.tabs.buildTrackedTabs(this.win));
+				if (!tracked || !this.tabMenu?.openTabMenu(nativeTabEl, tracked, ev)) return;
+			} catch {
+				return; // Let Zotero handle the original event if the enhanced menu failed.
+			}
 			ev.preventDefault();
 			ev.stopPropagation();
-			ev.stopImmediatePropagation?.();
-			this.tabMenu?.openTabMenu(nativeTabEl, tracked, ev as MouseEvent);
 		}, { capture: true, signal: this.lifetime.signal });
 	}
 

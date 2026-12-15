@@ -324,7 +324,7 @@ export function renderGalleryCardElement(opts: {
 	el.addEventListener('click', (ev) => opts.onSelect(card, el, ev));
 	el.addEventListener('dblclick', (ev) => opts.onOpenReader(card, ev));
 	el.addEventListener('contextmenu', (ev) => {
-		if (!opts.onContextMenu) return;
+		if (ev.defaultPrevented || !opts.onContextMenu) return;
 		ev.preventDefault();
 		ev.stopPropagation();
 		opts.onContextMenu(card, el, ev);

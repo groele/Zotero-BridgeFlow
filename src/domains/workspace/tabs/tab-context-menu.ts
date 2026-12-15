@@ -34,9 +34,9 @@ export class WorkspaceTabContextMenu {
 
 	private t(zh: string, en: string): string { return tLocale(zh, en, this.win.document); }
 
-	openTabMenu(anchor: HTMLElement, tab: TrackedTab, event?: MouseEvent): void {
+	openTabMenu(anchor: HTMLElement, tab: TrackedTab, event?: MouseEvent): boolean {
 		this.hoverCard?.hide();
-		if (tab.virtual) { this.openVirtualMenu(anchor, tab, event); return; }
+		if (tab.virtual) { return this.openVirtualMenu(anchor, tab, event); }
 		this.close();
 		this.activeMenu = openContextMenu(this.win, anchor, event, 232, (menu) => {
 			if (this.prefs.get('workspace.enablePinnedTabs')) {
@@ -144,9 +144,10 @@ export class WorkspaceTabContextMenu {
 				}, { icon: 'undo', badge: String(recentClosed.length) });
 			}
 		});
+		return Boolean(this.activeMenu);
 	}
 
-	openVirtualMenu(anchor: HTMLElement, tab: TrackedTab, event?: MouseEvent): void {
+	openVirtualMenu(anchor: HTMLElement, tab: TrackedTab, event?: MouseEvent): boolean {
 		this.hoverCard?.hide();
 		this.close();
 		this.activeMenu = openContextMenu(this.win, anchor, event, 215, (menu) => {
@@ -168,6 +169,7 @@ export class WorkspaceTabContextMenu {
 				this.onRefresh();
 			}, { icon: 'trash', danger: true });
 		});
+		return Boolean(this.activeMenu);
 	}
 
 	openGroupMenu(anchor: HTMLElement, group: TabGroup, event?: MouseEvent): void {

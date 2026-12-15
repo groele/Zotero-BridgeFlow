@@ -45,7 +45,7 @@ export function renderLookupEmptyGuide(
 	actions.className = 'viewflow-lookup-actions';
 	const pasteBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 	pasteBtn.type = 'button';
-	setLookupL10n(pasteBtn, 'zbf-lookup-guide-paste', tLocale('粘贴剪贴板并反查', 'Paste & Lookup', doc));
+	setLookupL10n(pasteBtn, 'zbf-lookup-guide-paste', tLocale('转到输入框粘贴引文', 'Go to search box to paste', doc));
 	pasteBtn.onclick = () => cb.onPasteAndSearch();
 
 	const sampleBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
@@ -101,7 +101,7 @@ export function renderLookupNotFoundGuide(opts: {
 	quickRow.className = 'viewflow-lookup-actions';
 	const retryPasteBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 	retryPasteBtn.type = 'button';
-	setLookupL10n(retryPasteBtn, 'zbf-lookup-guide-paste', tLocale('粘贴剪贴板并反查', 'Paste & Lookup', doc));
+	setLookupL10n(retryPasteBtn, 'zbf-lookup-guide-paste', tLocale('转到输入框粘贴引文', 'Go to search box to paste', doc));
 	retryPasteBtn.onclick = () => onPasteAndSearch();
 
 	const clearBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;

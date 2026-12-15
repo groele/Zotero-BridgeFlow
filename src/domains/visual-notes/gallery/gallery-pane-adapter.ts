@@ -298,10 +298,14 @@ export async function selectZoteroGalleryItems(win: Window, ids: readonly number
 	} catch { /* ignore */ }
 }
 
-export async function openZoteroItemContextMenu(win: Window, event: MouseEvent): Promise<void> {
+export async function openZoteroItemContextMenu(win: Window, event: MouseEvent, expected?: ReadonlySet<number>): Promise<void> {
 	const pane = (win as any)?.ZoteroPane;
 	if (!pane) return;
 	try {
+		if (expected && typeof pane.getSelectedItems === 'function') {
+			const ids = pane.getSelectedItems(true) as number[];
+			if (ids.length !== expected.size || ids.some(id => !expected.has(id))) return;
+		}
 		if (typeof pane.onItemsContextMenuOpen === 'function') {
 			await pane.onItemsContextMenuOpen.call(pane, event);
 			return;

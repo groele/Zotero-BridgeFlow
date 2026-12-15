@@ -1,0 +1,29 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { openZoteroItemContextMenu } from '../src/domains/visual-notes/gallery/gallery-pane-adapter.ts';
+import { Win32BridgeService } from '../src/services/win32-bridge.ts';
+
+test('Standard bundle excludes native libraries and direct clipboard reads', () => {
+	for (const name of ['zoterobridgeflow.js', 'zoterobridgeflow_prefs.js']) {
+		assert.doesNotMatch(readFileSync(name, 'utf8'), /ctypes\.sys\.mjs|user32\.dll|kernel32\.dll|getClipboardText|clipboard\.getData|clipboard\.readText/i);
+	}
+	const bridge = new Win32BridgeService();
+	assert.equal(bridge.supportsNativeWin32(), false);
+	assert.equal(bridge.probeCursorWordDropTarget().status, 'unknown');
+	assert.equal(bridge.verifyDroppedWordTarget(), false);
+});
+
+test('Gallery forwards the original event once only for the matching host selection', async () => {
+	const events = [];
+	const win = { ZoteroPane: {
+		getSelectedItems: ids => ids ? [3, 2] : [],
+		onItemsContextMenuOpen: event => events.push(event),
+	} };
+	const event = {};
+	await openZoteroItemContextMenu(win, event, new Set([2, 4]));
+	assert.equal(events.length, 0);
+	await openZoteroItemContextMenu(win, event, new Set([2, 3]));
+	assert.equal(events.length, 1);
+	assert.equal(events[0], event);
+});

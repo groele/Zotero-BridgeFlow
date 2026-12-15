@@ -115,15 +115,16 @@ export class GalleryBoardController {
 		}
 	}
 
-	private applyGallerySelection(st: WindowGalleryState, nextIDs: number[], anchorID?: number, focusCard = false): void {
+	private applyGallerySelection(st: WindowGalleryState, nextIDs: number[], anchorID?: number, focusCard = false): Promise<void> {
 		st.selectedIDs = new Set(nextIDs);
 		if (anchorID) st.anchorItemID = anchorID;
 		this.syncSelectionAttributes(st);
-		void selectZoteroGalleryItems(st.win, nextIDs);
+		const pending = selectZoteroGalleryItems(st.win, nextIDs);
 		if (focusCard && anchorID) {
 			const cardEl = st.layout?.ensureItemVisible(anchorID);
 			cardEl?.focus?.({ preventScroll: true });
 		}
+		return pending;
 	}
 
 	private disposeViewport(st: WindowGalleryState): void {

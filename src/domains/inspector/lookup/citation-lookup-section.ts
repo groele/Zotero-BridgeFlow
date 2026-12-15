@@ -8,7 +8,7 @@ import { normalizePanePosition } from '../../../services/pane-positioner.ts';
 import type { ServiceContainer } from '../../../services/service-container.ts';
 import type { CitationLookupEngine, LookupCandidate } from './citation-lookup-engine.ts';
 import {
-	readSystemClipboardText, renderLookupCandidatesList, renderLookupItemCard,
+	renderLookupCandidatesList, renderLookupItemCard,
 } from './citation-lookup-ui.ts';
 import { executeBatchLookup, splitBatchLookupLines } from './citation-batch-lookup.ts';
 import { openLookupItemPdf, renderLookupEmptyGuide, renderLookupNotFoundGuide } from './citation-lookup-empty.ts';
@@ -128,7 +128,7 @@ export class CitationLookupSectionController {
 
 		const clipBtn = doc.createElementNS('http://www.w3.org/1999/xhtml', 'button') as HTMLButtonElement;
 		clipBtn.type = 'button';
-		setLookupL10n(clipBtn, 'zbf-lookup-clipboard', '读取剪贴板');
+		setLookupL10n(clipBtn, 'zbf-lookup-clipboard', '粘贴到输入框');
 		btnRow.append(searchBtn, clipBtn);
 
 		const statusDiv = doc.createElementNS('http://www.w3.org/1999/xhtml', 'div') as HTMLDivElement;
@@ -339,14 +339,7 @@ export class CitationLookupSectionController {
 			}
 		};
 		clipBtn.onclick = () => {
-			const clipText = readSystemClipboardText();
-			if (clipText) {
-				input.value = clipText;
-				syncClear();
-				void executeLookup(clipText);
-				return;
-			}
-			setLookupL10n(statusDiv, 'zbf-lookup-status-clipboard-fallback', '无法直接读取剪贴板，请手动在输入框中粘贴 (Ctrl+V)。');
+			setLookupL10n(statusDiv, 'zbf-lookup-status-clipboard-fallback', '无法直接粘贴到输入框，请手动在输入框中粘贴 (Ctrl+V)。');
 			input.focus();
 		};
 	}

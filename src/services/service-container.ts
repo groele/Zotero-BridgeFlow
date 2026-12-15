@@ -1,3 +1,5 @@
+import { NativeWordWindows } from './native-word-windows.ts';
+declare const __NATIVE_WORD_WINDOWS__: boolean;
 import { tLocale } from '../kernel/locale.ts';
 import type { PluginKernel } from '../kernel/plugin-kernel.ts';
 import { CitationHistoryStore } from './citation-history-store.ts';
@@ -39,7 +41,8 @@ export class ServiceContainer {
 		this.reminders = new MetadataRemindersDiskCache();
 		this.itemPanes = new ItemPaneRegistryService();
 		this.panePositions = new ItemPanePositionCoordinator();
-		this.win32 = new Win32BridgeService();
+		this.win32 = typeof __NATIVE_WORD_WINDOWS__ !== 'undefined' && __NATIVE_WORD_WINDOWS__
+			? new NativeWordWindows() : new Win32BridgeService();
 		this.briefNoteUndo = getSharedBriefNoteUndoBuffer();
 	}
 

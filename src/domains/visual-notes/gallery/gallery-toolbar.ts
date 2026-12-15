@@ -21,7 +21,7 @@ export interface GalleryCardFactoryDeps {
 	getLayout: () => GalleryVirtualLayoutController | null;
 	getFallbackOrder: () => number[];
 	shouldRefreshOnRated: () => boolean;
-	applySelection: (nextIDs: number[], anchorID?: number, focusCard?: boolean) => void;
+	applySelection: (nextIDs: number[], anchorID?: number, focusCard?: boolean) => Promise<void>;
 	onMutated: (itemIDs?: readonly number[]) => void;
 	onRerenderKeepBar: () => void;
 }
@@ -58,11 +58,12 @@ export function createGalleryCardElementFactory(deps: GalleryCardFactoryDeps) {
 					deps.applySelection([picked.itemID], picked.itemID);
 				}
 			},
-			onContextMenu: (picked, _el, ev) => {
+			onContextMenu: async (picked, _el, ev) => {
 				if (!deps.getSelectedIDs().has(picked.itemID)) {
-					deps.applySelection([picked.itemID], picked.itemID);
+					await deps.applySelection([picked.itemID], picked.itemID);
 				}
-				void openZoteroItemContextMenu(deps.win, ev);
+				if (!deps.getSelectedIDs().has(picked.itemID) || deps.win.closed) return;
+				await openZoteroItemContextMenu(deps.win, ev, deps.getSelectedIDs());
 			},
 			onOpenReader: (picked, ev) => {
 				void openZoteroGalleryItem(deps.win, picked.item, ev, (itemID) => {

@@ -161,15 +161,24 @@ export function openContextMenu(
 				popup.remove?.();
 			}
 		});
-		popupset.append(popup);
-		build(buildXulMenuSection(win, doc, popup));
+		try {
+			popupset.append(popup);
+			build(buildXulMenuSection(win, doc, popup));
 
-		const hasScreen = Boolean(event && (event.screenX > 0 || event.screenY > 0));
-		if (hasScreen && typeof popup.openPopupAtScreen === 'function') {
-			popup.openPopupAtScreen(event!.screenX, event!.screenY, true);
-		} else if (typeof popup.openPopup === 'function') {
-			popup.openPopup(anchor, 'after_start', 0, 0, true, false);
-		} else {
+			const hasScreen = Boolean(event && (event.screenX > 0 || event.screenY > 0));
+			if (hasScreen && typeof popup.openPopupAtScreen === 'function') {
+				popup.openPopupAtScreen(event!.screenX, event!.screenY, true);
+			} else if (typeof popup.openPopup === 'function') {
+				popup.openPopup(anchor, 'after_start', 0, 0, true, false);
+			} else {
+				cleanup();
+				return null;
+			}
+			if (closed || popup.state === 'closed') {
+				cleanup();
+				return null;
+			}
+		} catch {
 			cleanup();
 			return null;
 		}
@@ -231,7 +240,7 @@ export function openContextMenu(
 		},
 	});
 
-	build(buildHtmlSection(pop));
+	try { build(buildHtmlSection(pop)); } catch { cleanup(); return null; }
 
 	boundOutside = (e: Event) => {
 		if (!pop.contains(e.target as Node)) cleanup();

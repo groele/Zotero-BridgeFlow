@@ -191,29 +191,6 @@ export function renderLookupCandidatesList(
 	renderPage(0);
 }
 
-export function readSystemClipboardText(): string {
-	try {
-		const hostServices = (globalThis as any).Services;
-		const hostCc = (globalThis as any).Cc;
-		const hostCi = (globalThis as any).Ci;
-		if (hostServices?.clipboard && hostCc && hostCi) {
-			const trans = hostCc['@mozilla.org/widget/transferable;1'].createInstance(hostCi.nsITransferable);
-			trans.init?.(null);
-			trans.addDataFlavor('text/plain');
-			hostServices.clipboard.getData(trans, hostCi.nsIClipboard.kGlobalClipboard);
-			const holder: { value?: { data?: string } } = {};
-			trans.getTransferData('text/plain', holder);
-			const txt = String(holder.value?.data || '').trim();
-			if (txt) return txt;
-		}
-	} catch { /* fallback below */ }
-	try {
-		return String((globalThis as any).Zotero?.Utilities?.Internal?.getClipboardText?.() || '').trim();
-	} catch {
-		return '';
-	}
-}
-
 function pickVisibleElement<T extends HTMLElement>(doc: Document, selector: string): T | null {
 	const list = Array.from(doc.querySelectorAll?.(selector) || []) as T[];
 	if (!list.length) return doc.querySelector(selector) as T | null;

@@ -192,6 +192,16 @@ test('WorkspaceTabContextMenu uses native XUL menupopup via mainPopupSet and cle
 
 	popup.dispatchEvent({ type: 'popuphidden', target: popup });
 	assert.equal(popupSet.children.length, 0);
+	const create = doc.createXULElement;
+	for (const fail of [el => { el.state = 'closed'; }, () => { throw Error('blocked'); }]) {
+		doc.createXULElement = tag => {
+			const el = create(tag);
+			if (tag === 'menupopup') el.openPopupAtScreen = () => fail(el);
+			return el;
+		};
+		assert.equal(menu.openTabMenu(anchor, tab, { screenX: 20, screenY: 20 }), false);
+		assert.equal(popupSet.children.length, 0);
+	}
 });
 
 test('WorkspaceTabContextMenu falls back to HTML popup when mainPopupSet is absent and closes on Escape', () => {
@@ -345,7 +355,7 @@ test('WorkspaceWindowUI binds native tab contextmenu in capture phase and skips 
 
 	const ui = new WorkspaceWindowUI(win, prefs, store, tabs, { query: () => [] });
 	let openedCount = 0;
-	ui.tabMenu.openTabMenu = () => { openedCount += 1; };
+	ui.tabMenu.openTabMenu = () => { openedCount += 1; return true; };
 
 	assert.equal(typeof capturedListener, 'function');
 	assert.equal(capturedOpts?.capture, true, 'must intercept in capture phase before native Zotero popup opens');
@@ -359,7 +369,7 @@ test('WorkspaceWindowUI binds native tab contextmenu in capture phase and skips 
 		const calls = { prevent: 0, stop: 0, stopImm: 0 };
 		return {
 			ev: {
-				target: nativeTabEl,
+				target: nativeTabEl, altKey: true,
 				preventDefault() { calls.prevent += 1; },
 				stopPropagation() { calls.stop += 1; },
 				stopImmediatePropagation() { calls.stopImm += 1; },
@@ -374,12 +384,24 @@ test('WorkspaceWindowUI binds native tab contextmenu in capture phase and skips 
 	assert.equal(openedCount, 0);
 	assert.deepEqual(first.calls, { prevent: 0, stop: 0, stopImm: 0 });
 
-	// 2. Top horizontal bar enabled -> suppress native menu completely and open BridgeFlow menu once
+	// Ordinary clicks and already claimed gestures must reach their owners.
 	prefValues['workspace.enableHorizontalGroups'] = true;
+	for (const flags of [{ altKey: false }, { defaultPrevented: true }, { cancelBubble: true }, { ctrlKey: true }]) {
+		const { ev, calls } = makeContextEvent();
+		capturedListener(Object.assign(ev, flags));
+		assert.deepEqual(calls, { prevent: 0, stop: 0, stopImm: 0 });
+	}
+	assert.equal(openedCount, 0);
 	const second = makeContextEvent();
 	capturedListener(second.ev);
 	assert.equal(openedCount, 1);
-	assert.deepEqual(second.calls, { prevent: 1, stop: 1, stopImm: 1 });
+	assert.deepEqual(second.calls, { prevent: 1, stop: 1, stopImm: 0 });
+	for (const open of [() => false, () => { throw Error('popup unavailable'); }]) {
+		ui.tabMenu.openTabMenu = open;
+		const { ev, calls } = makeContextEvent();
+		capturedListener(ev);
+		assert.deepEqual(calls, { prevent: 0, stop: 0, stopImm: 0 });
+	}
 
 	ui.destroy();
 });
