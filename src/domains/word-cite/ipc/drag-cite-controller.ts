@@ -1,8 +1,9 @@
+import { prepareLibraryDrag, isCurrentDrag, type LibraryDrag } from './drag-selection.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import { tLocale } from '../../../kernel/locale.ts';
 import type { Disposable } from '../../../kernel/types.ts';
 import type { Win32BridgeService } from '../../../services/win32-bridge.ts';
-import { insertItemsIntoWord, resolveWordCitationIDs, type WordInsertResult } from './word-inserter.ts';
+import { insertItemsIntoWord, type WordInsertResult } from './word-inserter.ts';
 
 /**
  * Word citation inserter:
@@ -12,8 +13,11 @@ import { insertItemsIntoWord, resolveWordCitationIDs, type WordInsertResult } fr
 export class DragCiteController {
 	private readonly windowDisposers = new Map<Window, Disposable>();
 	private readonly pendingTimers = new Map<Window, ReturnType<typeof setTimeout>>();
-	private readonly activeDrags = new Map<Window, { items: any[]; startedAt: number }>();
+	private readonly activeDrags = new Map<Window, LibraryDrag>();
 
+	private inserting = false;
+	private generation = 0;
+	private dragGeneration = 0;
 	private readonly kernel: PluginKernel;
 	private readonly win32: Win32BridgeService;
 	private readonly onInserted: (session?: unknown) => void;
@@ -49,25 +53,14 @@ export class DragCiteController {
 				'onDragStart',
 				'itemsView',
 				(orig) => (event: any, ...rest: unknown[]) => {
-					const row = rest[0];
 					this.activeDrags.delete(win);
-					this.win32.clearLastDroppedWordTarget();
-					const dragEnabled = this.kernel.prefs.get('wordCite.dragCite.enable');
-					const selection = itemsView.selection;
-					if (dragEnabled && typeof row === 'number' && Number.isInteger(row) && selection && !selection.isSelected?.(row)) {
-						selection.select?.(row);
-					}
+					// Zotero selects the source row before setting zotero/item.
 					const res = orig.call(itemsView, event, ...rest);
-					if (res === false || !dragEnabled) return res;
-
-					const selected = (win as any).ZoteroPane?.getSelectedItems?.() || [];
-					if (!resolveWordCitationIDs(selected).length) return res;
-
-					this.activeDrags.set(win, { items: selected.slice(), startedAt: Date.now() });
-					try {
-						event?.dataTransfer?.clearData?.('text/html');
-						event?.dataTransfer?.setData?.('text/plain', '');
-					} catch { /* ignore */ }
+					if (res === false || !event?.dataTransfer || event.altKey || event.defaultPrevented
+						|| !this.kernel.prefs.get('wordCite.dragCite.enable')) return res;
+					const drag = prepareLibraryDrag(event, itemsView.getSelectedItems?.()
+						?? (win as any).ZoteroPane?.getSelectedItems?.() ?? []);
+					if (drag) this.activeDrags.set(win, drag);
 					return res;
 				},
 			);
@@ -75,19 +68,20 @@ export class DragCiteController {
 
 			const doc = win.document;
 			if (doc?.addEventListener) {
-				const onDragEnd = (ev: Event) => {
+				const Abort = (win as Window & typeof globalThis).AbortController ?? AbortController;
+				const lifetime = new Abort();
+				const options = { capture: true, signal: lifetime.signal };
+				const clear = () => { this.activeDrags.delete(win); };
+				doc.addEventListener('dragstart', clear, options);
+				doc.addEventListener('drop', clear, options);
+				doc.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') clear(); }, options);
+				doc.addEventListener('dragend', (ev) => {
 					const active = this.activeDrags.get(win);
-					this.activeDrags.delete(win);
-					const items = active?.items;
-					const startedAt = active?.startedAt ?? 0;
-					if (!items?.length || !this.kernel.prefs.get('wordCite.dragCite.enable')) return;
-					const dt = (ev as DragEvent).dataTransfer as (DataTransfer & { mozUserCancelled?: boolean }) | null;
-					if (dt?.mozUserCancelled) return;
-					if (startedAt > 0 && Date.now() - startedAt > 60_000) return;
-					void this.handleDropEnd(items);
-				};
-				doc.addEventListener('dragend', onDragEnd, true);
-				disposers.push(() => doc.removeEventListener('dragend', onDragEnd, true));
+					clear();
+					if (!active || !this.kernel.prefs.get('wordCite.dragCite.enable') || !isCurrentDrag(ev, active)) return;
+					void this.runInsert(active.items, true, undefined, lifetime.signal);
+				}, options);
+				disposers.push(() => lifetime.abort());
 			}
 		}
 
@@ -113,57 +107,104 @@ export class DragCiteController {
 
 	async handleDropEnd(items: readonly any[]): Promise<WordInsertResult> {
 		if (!this.kernel.prefs.get('wordCite.dragCite.enable')) return 'unavailable';
-		const probe = this.win32.probeCursorWordDropTarget();
-		if (probe.status !== 'word-confirmed') {
-			if (probe.status === 'unknown') {
-				this.notifyHint(tLocale(
-					'未检测到 Microsoft Word 窗口目标，请确认将文献拖拽至 Word 文档编辑区内。',
-					'Microsoft Word window not detected. Please drop the item inside a Word document editor.',
-				));
-			}
-			return 'non-word';
+		return this.runInsert(items, true);
+	}
+
+	private async runInsert(
+		source: readonly any[] | (() => Promise<readonly any[]>),
+		drop: boolean, onInserted?: (sessionID: string) => void, sourceWindow?: AbortSignal,
+	): Promise<WordInsertResult> {
+		if (!this.kernel.prefs.get('modules.wordCite.enable')) return 'unavailable';
+		if (this.inserting) {
+			if (!onInserted) this.reportFailure('busy');
+			return 'busy';
 		}
-		const result = await insertItemsIntoWord(this.kernel, this.win32, items, {
-			verifyCursor: true,
-			onCommitted: this.onInserted,
-		});
+		this.inserting = true;
+		const generation = this.generation;
+		const dragGeneration = this.dragGeneration;
+		const isCurrent = () => !sourceWindow?.aborted && generation === this.generation && this.kernel.prefs.get('modules.wordCite.enable')
+			&& (!drop || (dragGeneration === this.dragGeneration && this.kernel.prefs.get('wordCite.dragCite.enable')));
+		try {
+			if (drop) {
+				const probe = this.win32.probeCursorWordDropTarget();
+				if (probe.status !== 'word-confirmed') {
+					if (probe.status === 'unknown') this.reportFailure('non-word');
+					if (probe.status === 'outside-editor') this.notifyHint(tLocale(
+						'请将文献拖到 Word 文档正文编辑区内，或使用插入引文按钮。',
+						'Drop the reference in the Word editing area or use Insert Citation.',
+					));
+					return 'non-word';
+				}
+			}
+			const items = typeof source === 'function' ? await source() : source;
+			if (!isCurrent()) return 'cancelled';
+			const result = await insertItemsIntoWord(this.kernel, this.win32, items, {
+				verifyCursor: drop, isCurrent,
+				onCommitted: (session) => {
+					this.onInserted(session);
+					onInserted?.((session as { sessionID?: string } | undefined)?.sessionID || '');
+				},
+			});
+			if (!onInserted && isCurrent()) this.reportFailure(result);
+			return result;
+		} catch (error) {
+			this.kernel.logger.error('word-cite:insert', error);
+			if (isCurrent() && !onInserted) this.reportFailure('unavailable');
+			return 'unavailable';
+		} finally {
+			this.inserting = false;
+			if (drop) this.win32.clearLastDroppedWordTarget();
+		}
+	}
+
+	private reportFailure(result: WordInsertResult): void {
 		if (result === 'non-word') this.notifyHint(tLocale(
-			'无法唯一确认拖放目标是当前 Word 稿件，已停止插入。',
-			'Could not uniquely confirm the drop target as the active Word document. Insertion stopped.',
+			'已停止插入。请将目标文档置于前台，并检查是否打开了同名文档或运行了多个 Word 进程。',
+			'Insertion stopped. Bring the target document to the front and check for duplicate names or multiple Word processes.',
+		));
+		else if (result === 'busy') this.notifyHint(tLocale(
+			'Word 正在处理另一项引用操作，请稍候再试。',
+			'Word is processing another citation. Please try again shortly.',
+		));
+		else if (result === 'field-conflict') this.notifyHint(tLocale(
+			'光标位于无法编辑的域中，请将光标移到正文后重试。',
+			'The cursor is in a field that cannot be edited. Move it to the document body and retry.',
+		));
+		else if (result === 'invalid-selection') this.notifyHint(tLocale(
+			'所选文献不可用或已发生变化，请重新选择后重试。',
+			'The selected items are unavailable or have changed. Select them again and retry.',
+		));
+		else if (result === 'unavailable') this.notifyHint(tLocale(
+			'无法连接 Word 引用服务，请确认文档已打开且 Zotero Word 插件可用。',
+			'Could not connect to Word citation integration. Check the document and Zotero Word add-in.',
 		));
 		else if (result === 'uncertain-write') this.notifyHint(tLocale(
 			'Word 可能已写入引文，重试前请检查光标处的引文。',
 			'Word may have written the citation. Check the citation at the cursor before retrying.',
 		));
-		return result;
 	}
 
-	async insertItems(items: readonly any[], onInserted?: (sessionID: string) => void): Promise<WordInsertResult> {
-		if (!this.kernel.prefs.get('modules.wordCite.enable')) return 'unavailable';
-		const result = await insertItemsIntoWord(this.kernel, this.win32, items, {
-			verifyCursor: false,
-			onCommitted: (session) => {
-				this.onInserted?.(session);
-				onInserted?.((session as { sessionID?: string } | undefined)?.sessionID || '');
-			},
-		});
-		if (result === 'unavailable' && !onInserted) {
-			this.notifyHint(tLocale(
-				'插入 Word 引文失败：请先打开 Microsoft Word 文档并将光标置于正文需要插入引文的位置。',
-				'Failed to insert Word citation: please open a Microsoft Word document and place the cursor where you want to cite.',
-			));
-		}
-		return result;
+	insertItems(
+		items: readonly any[] | (() => Promise<readonly any[]>), onInserted?: (sessionID: string) => void,
+	): Promise<WordInsertResult> {
+		return this.runInsert(items, false, onInserted);
+	}
+
+	cancelDrags(): void {
+		this.dragGeneration++;
+		this.activeDrags.clear();
+		this.win32.clearLastDroppedWordTarget();
 	}
 
 	disposeAll(): void {
+		this.generation++;
+		this.cancelDrags();
 		for (const [win, timer] of this.pendingTimers.entries()) {
 			try { win.clearTimeout?.(timer); } catch { /* ignore */ }
 		}
 		this.pendingTimers.clear();
 		for (const disposer of this.windowDisposers.values()) disposer();
 		this.windowDisposers.clear();
-		this.activeDrags.clear();
 	}
 
 	private notifyHint(message: string): void {

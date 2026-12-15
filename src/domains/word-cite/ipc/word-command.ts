@@ -10,6 +10,7 @@ export async function runWordCommand(
 	kernel: PluginKernel,
 	command: 'addEditCitation' | 'refresh',
 	run: (original: () => unknown, session: any) => Promise<unknown>,
+	beforeActiveDocument?: () => void,
 ): Promise<WordCommandResult> {
 	const host = (globalThis as any).Zotero;
 	const integration = host?.Integration;
@@ -27,6 +28,7 @@ export async function runWordCommand(
 	const disposers: Disposable[] = [];
 	let application: any;
 	let document: unknown;
+	let claimed = false;
 	let result: WordCommandResult = 'unavailable';
 	const isCancelled = (error: unknown): boolean => {
 		const UserCancelled = host.Exception?.UserCancelled;
@@ -44,7 +46,10 @@ export async function runWordCommand(
 						// Zotero 10.0.8's adapter passes null to a getDocument implementation
 						// that calls .indexOf() before reaching the native active-document fallback.
 						disposers.push(kernel.runtime.patch(app, 'getActiveDocument', 'WinWord adapter', () =>
-							async () => app.getDocument(''),
+							async () => {
+								beforeActiveDocument?.();
+								return app.getDocument('');
+							},
 						));
 					}
 				}
@@ -55,6 +60,8 @@ export async function runWordCommand(
 			async function (this: any, ...args: unknown[]) {
 				const invoke = () => Reflect.apply(original, this, args);
 				if (!application || this._app !== application) return invoke();
+				if (claimed) throw new Error('Word command already handled');
+				claimed = true;
 				document = this._doc;
 				try {
 					const value = await run(invoke, this._session);

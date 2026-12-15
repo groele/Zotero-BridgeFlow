@@ -14,6 +14,7 @@ const PANE_POSITIONS = Object.keys(PANE_POSITION_ANCHORS) as PanePositionValue[]
 export interface PositionOwner extends Element {
 	getPanes(): HTMLElement[];
 	skipRender?: boolean;
+	_disableScrollHandler?: boolean;
 	sidenav?: {
 		container: PositionOwner;
 		querySelectorAll(selector: string): NodeListOf<HTMLElement>;
@@ -147,8 +148,12 @@ export class ItemPanePositionCoordinator {
 	private async applyAll(owner: PositionOwner): Promise<void> {
 		if (!this.isActiveOwner(owner)) return;
 		// Reordering restores Zotero's previous scroll position. Defer it while the
-		// user is viewing a full-height PDF, including queued work from item render.
+		// user is viewing a full-height PDF or while Zotero is mid-smooth-scroll.
 		if (owner.skipRender || owner.querySelector?.('[data-ztf-pdf-full-section]')) return;
+		if (owner._disableScrollHandler) {
+			setTimeout(() => { if (this.isActiveOwner(owner)) this.queue(owner); }, 120);
+			return;
+		}
 		const paneIDs = this.getPaneIDs(owner);
 		const targets = Array.from(this.targets.values()).filter(spec => paneIDs.includes(spec.sectionID));
 		if (!targets.length) return;

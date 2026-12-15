@@ -9,6 +9,8 @@ interface Point { address(): unknown }
 interface PointFactory { (): Point; ptr: unknown }
 interface NativeLibrary { declare(name: string, ...types: unknown[]): unknown; close(): void }
 interface NativeCtypes {
+	uintptr_t: unknown;
+	cast(pointer: NativePointer, type: unknown): { value: { toString(): string } };
 	StructType: new (name: string, fields: unknown[]) => PointFactory;
 	long: unknown; int32_t: unknown; voidptr_t: { ptr: unknown }; uint32_t: ScalarFactory;
 	jschar: BufferFactory; winapi_abi: unknown; open(name: string): NativeLibrary;
@@ -23,6 +25,7 @@ interface NativeWin32Api {
 	getForegroundWindow(): NativePointer;
 	findWindowEx(parent: null, previous: NativePointer | null, name: string, title: null): NativePointer;
 	isWindowVisible(window: NativePointer): number;
+	getClassName(window: NativePointer, buffer: NativeBuffer, size: number): number;
 	getWindowText(window: NativePointer, buffer: NativeBuffer, size: number): number;
 	pathBuffer: NativeBuffer; titleBuffer: NativeBuffer;
 }
@@ -33,6 +36,62 @@ interface NativeWin32Api {
  */
 export class NativeWordWindows extends Win32BridgeService {
 	private cached: NativeWin32Api | null = null;
+	private retryAfter = 0;
+	private dropWindow: string | null = null;
+	private dropProcess = 0;
+	private commandStarted = false;
+
+	override clearLastDroppedWordTarget(): void {
+		super.clearLastDroppedWordTarget();
+		this.dropWindow = null;
+		this.dropProcess = 0;
+		this.commandStarted = false;
+	}
+
+	private windowKey(api: NativeWin32Api, hwnd: NativePointer): string {
+		// Preserve the full pointer value on 64-bit hosts.
+		return api.ctypes.cast(hwnd, api.ctypes.uintptr_t).value.toString();
+	}
+
+	protected override targetLifetimeMs(): number {
+		// Cold Word initialization may exceed 15 s. Only an already confirmed request gets more time.
+		return this.commandStarted ? 60_000 : super.targetLifetimeMs();
+	}
+
+	override beginDropCommand(): boolean {
+		if (this.commandStarted || !this.verifyDroppedWordTarget()) return false;
+		this.commandStarted = true;
+		return true;
+	}
+
+	override verifyDroppedWordTarget(): boolean {
+		if (!this.dropWindow || !this.lastDroppedWordWindow) return false;
+		try {
+			if (!super.verifyDroppedWordTarget()) return false;
+			const api = this.getApi();
+			const fg = api.getForegroundWindow();
+			if (!fg || fg.isNull()) return false;
+			const root = api.getAncestor(fg, 2);
+			const active = root && !root.isNull() ? root : fg;
+			const pid = api.ctypes.uint32_t();
+			return this.windowKey(api, active) === this.dropWindow
+				&& Boolean(api.getWindowThreadProcessId(active, pid.address())) && pid.value === this.dropProcess;
+		} catch { return false; }
+	}
+
+	private isEditor(api: NativeWin32Api, hwnd: NativePointer): boolean {
+		// Reject the ribbon, status bar, navigation pane and floating dialogs.
+		let current = hwnd;
+		for (let i = 0; i < 8 && current && !current.isNull(); i++) {
+			if (!api.getClassName(current, api.titleBuffer, api.titleBuffer.length)) return false;
+			const name = api.titleBuffer.readString();
+			if (name === '_WwG') return true;
+			if (name === 'OpusApp') break;
+			current = api.getAncestor(current, 1);
+		}
+		return false;
+	}
+
 	override supportsNativeWin32(): boolean {
 		const host = (globalThis as any).Zotero;
 		if (!host) return true;
@@ -56,17 +115,30 @@ export class NativeWordWindows extends Win32BridgeService {
 		if (!this.supportsNativeWin32()) return { foregroundTitle: '', visibleTitles: [] };
 		try {
 			const api = this.getApi();
-			const foregroundTitle = this.readForegroundWordTitle(api);
+			// Share successful process checks only within this synchronous snapshot.
+			const verified = new Set<number>();
+			const foregroundTitle = this.readForegroundWordTitle(api, verified);
 			const visibleTitles: string[] = [];
+			let foundTarget = false;
 			let current: NativePointer | null = null;
 			for (let i = 0; i < 256; i++) {
 				current = api.findWindowEx(null, current, 'OpusApp', null);
-				if (!current || current.isNull()) break;
-				if (!api.isWindowVisible(current) || !this.isWinWordWindow(api, current)) continue;
+				if (!current || current.isNull()) {
+					// The active-document adapter cannot choose between separate Word processes.
+					if (this.dropWindow && (!foundTarget || verified.size !== 1 || !verified.has(this.dropProcess))) {
+						return { foregroundTitle, visibleTitles: [] };
+					}
+					return { foregroundTitle, visibleTitles };
+				}
+				if (!api.isWindowVisible(current)) continue;
+				if (!this.isWinWordWindow(api, current, verified)) return { foregroundTitle, visibleTitles: [] };
 				const title = this.readWindowTitle(api, current);
-				if (title) visibleTitles.push(title);
+				if (!title) return { foregroundTitle, visibleTitles: [] };
+				if (this.dropWindow && this.windowKey(api, current) === this.dropWindow) foundTarget = true;
+				visibleTitles.push(title);
 			}
-			return { foregroundTitle, visibleTitles };
+			// An incomplete list cannot prove that a title is unique.
+			return { foregroundTitle, visibleTitles: [] };
 		} catch {
 			return { foregroundTitle: '', visibleTitles: [] };
 		}
@@ -83,11 +155,16 @@ export class NativeWordWindows extends Win32BridgeService {
 			if (!hwnd || hwnd.isNull()) return { status: 'unknown', windowTitle: '' };
 			const root = api.getAncestor(hwnd, 2);
 			const target = root && !root.isNull() ? root : hwnd;
-			if (!this.isWinWordWindow(api, target)) {
-				return { status: 'non-word', windowTitle: this.readWindowTitle(api, target) };
+			const verified = new Set<number>();
+			if (!this.isWinWordWindow(api, target, verified)) {
+				return { status: 'non-word', windowTitle: '' };
 			}
+			if (!this.isEditor(api, hwnd)) return { status: 'outside-editor', windowTitle: '' };
 			const title = this.readWindowTitle(api, target);
-			if (title) this.lastDroppedWordWindow = { title, at: Date.now() };
+			if (!title) return { status: 'unknown', windowTitle: '' };
+			this.dropProcess = [...verified][0];
+			this.dropWindow = this.windowKey(api, target);
+			this.lastDroppedWordWindow = { title, at: Date.now() };
 			return { status: 'word-confirmed', windowTitle: title };
 		} catch {
 			return { status: 'unknown', windowTitle: '' };
@@ -96,6 +173,7 @@ export class NativeWordWindows extends Win32BridgeService {
 
 	override dispose(): void {
 		super.dispose();
+		this.retryAfter = 0;
 		if (!this.cached) return;
 		const { user32, kernel32 } = this.cached;
 		this.cached = null;
@@ -105,6 +183,14 @@ export class NativeWordWindows extends Win32BridgeService {
 
 	private getApi(): NativeWin32Api {
 		if (this.cached) return this.cached;
+		if (Date.now() < this.retryAfter) throw new Error('Native Word window service temporarily unavailable');
+		try { return this.openApi(); } catch (error) {
+			this.retryAfter = Date.now() + 2000;
+			throw error;
+		}
+	}
+
+	private openApi(): NativeWin32Api {
 		const ctypes = (globalThis as any).ChromeUtils
 			.importESModule('resource://gre/modules/ctypes.sys.mjs')
 			.ctypes as NativeCtypes & { char16_t?: BufferFactory };
@@ -129,6 +215,7 @@ export class NativeWordWindows extends Win32BridgeService {
 				getForegroundWindow: user32.declare('GetForegroundWindow', ctypes.winapi_abi, ctypes.voidptr_t),
 				findWindowEx: user32.declare('FindWindowExW', ctypes.winapi_abi, ctypes.voidptr_t, ctypes.voidptr_t, ctypes.voidptr_t, wchar.ptr, ctypes.voidptr_t),
 				isWindowVisible: user32.declare('IsWindowVisible', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t),
+				getClassName: user32.declare('GetClassNameW', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t, wchar.ptr, ctypes.int32_t),
 				getWindowText: user32.declare('GetWindowTextW', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t, wchar.ptr, ctypes.int32_t),
 				pathBuffer: wchar.array(32768)(),
 				titleBuffer: wchar.array(1024)(),
@@ -144,20 +231,23 @@ export class NativeWordWindows extends Win32BridgeService {
 	private readWindowTitle(api: NativeWin32Api, hwnd: NativePointer | null): string {
 		if (!hwnd || hwnd.isNull()) return '';
 		const len = api.getWindowText(hwnd, api.titleBuffer, api.titleBuffer.length);
-		return len > 0 ? api.titleBuffer.readString() : '';
+		return len > 0 && len < api.titleBuffer.length - 1 ? api.titleBuffer.readString() : '';
 	}
 
-	private isWinWordWindow(api: NativeWin32Api, hwnd: NativePointer | null): boolean {
+	private isWinWordWindow(api: NativeWin32Api, hwnd: NativePointer | null, verified?: Set<number>): boolean {
 		if (!hwnd || hwnd.isNull()) return false;
 		let handle: NativePointer | undefined;
 		try {
 			const pid = api.ctypes.uint32_t();
 			if (!api.getWindowThreadProcessId(hwnd, pid.address()) || !pid.value) return false;
+			if (verified?.has(pid.value)) return true;
 			handle = api.openProcess(0x1000, false, pid.value);
 			if (handle.isNull()) return false;
 			const len = api.ctypes.uint32_t(api.pathBuffer.length);
 			if (!api.queryFullProcessImageName(handle, 0, api.pathBuffer, len.address())) return false;
-			return api.pathBuffer.readString().split(/[\\/]/).pop()?.toLowerCase() === 'winword.exe';
+			const word = api.pathBuffer.readString().split(/[\\/]/).pop()?.toLowerCase() === 'winword.exe';
+			if (word) verified?.add(pid.value);
+			return word;
 		} catch {
 			return false;
 		} finally {
@@ -167,11 +257,11 @@ export class NativeWordWindows extends Win32BridgeService {
 		}
 	}
 
-	private readForegroundWordTitle(api: NativeWin32Api): string {
+	private readForegroundWordTitle(api: NativeWin32Api, verified?: Set<number>): string {
 		const fg = api.getForegroundWindow();
 		if (!fg || fg.isNull()) return '';
 		const root = api.getAncestor(fg, 2);
 		const target = root && !root.isNull() ? root : fg;
-		return this.isWinWordWindow(api, target) ? this.readWindowTitle(api, target) : '';
+		return this.isWinWordWindow(api, target, verified) ? this.readWindowTitle(api, target) : '';
 	}
 }

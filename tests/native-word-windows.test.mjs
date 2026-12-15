@@ -20,3 +20,119 @@ test('Native probe fails closed, clears stale targets, and releases partially op
   bridge.dispose();
  } finally { globalThis.Zotero = previousZotero; globalThis.ChromeUtils = previousChrome; }
 });
+
+test('Failed native initialization is retried after cooldown and disposal resets it', () => {
+ const beforeHost = globalThis.Zotero, beforeChrome = globalThis.ChromeUtils;
+ let attempts = 0;
+ try {
+  globalThis.Zotero = { isWin: true };
+  globalThis.ChromeUtils = { importESModule() { attempts++; throw Error('unavailable'); } };
+  const bridge = new NativeWordWindows();
+  assert.equal(bridge.probeForegroundWordTitle(), '');
+  assert.equal(bridge.probeForegroundWordTitle(), '');
+  assert.equal(attempts, 1);
+  bridge.dispose();
+  assert.equal(bridge.probeForegroundWordTitle(), '');
+  assert.equal(attempts, 2);
+ } finally { globalThis.Zotero = beforeHost; globalThis.ChromeUtils = beforeChrome; }
+});
+
+test('Incomplete window enumeration and truncated titles cannot establish uniqueness', () => {
+ const previous = globalThis.Zotero;
+ try {
+  globalThis.Zotero = { isWin: true };
+  const bridge = new NativeWordWindows();
+  const pointer = { isNull: () => false };
+  const buffer = { length: 1024, readString: () => 'Paper.docx - Word' };
+  bridge.getApi = () => ({ findWindowEx: () => pointer, isWindowVisible: () => 1,
+   getWindowText: () => 1023, titleBuffer: buffer });
+  bridge.readForegroundWordTitle = () => 'Paper.docx - Word';
+  bridge.isWinWordWindow = () => true;
+  assert.deepEqual(bridge.probeWordWindowTitles().visibleTitles, []);
+  assert.equal(bridge.readWindowTitle(bridge.getApi(), pointer), '');
+  const api = bridge.getApi();
+  api.getWindowText = () => 17;
+  bridge.getApi = () => api;
+  assert.deepEqual(bridge.probeWordWindowTitles().visibleTitles, [], 'enumeration never ended');
+  bridge.setLastDroppedWordTargetForTest('Paper.docx - Word');
+  assert.equal(bridge.verifyDroppedWordTarget(), false);
+ } finally { globalThis.Zotero = previous; }
+});
+
+function windows() {
+	const root = { key: '9007199254740992', pid: 42, name: 'OpusApp', title: 'Paper.docx - Word', isNull: () => false };
+	const editor = { ...root, key: '123', name: '_WwG', parent: root };
+	const second = { ...root, key: '9007199254740993', title: 'Notes.docx - Word' };
+	const state = { opened: 0, closed: 0, root, editor, second, visible: [root, second], active: root, cursor: editor };
+	const api = {
+		ctypes: { cast: ptr => ({ value: ptr.key }), uint32_t: value => ({ value, address() { return this; } }) },
+		POINT: () => ({ address() { return this; } }),
+		getCursorPos: () => 1, windowFromPoint: () => state.cursor,
+		getAncestor: (ptr, flag) => flag === 2 ? ptr.parent || ptr : ptr.parent,
+		getForegroundWindow: () => state.active,
+		getWindowThreadProcessId(ptr, pid) { pid.value = ptr.pid; return 1; },
+		getWindowText(ptr, buf) { buf.value = ptr.title; return ptr.title.length; },
+		getClassName(ptr, buf) { buf.value = ptr.name; return ptr.name.length; },
+		isWindowVisible: () => 1,
+		findWindowEx: (_parent, prev) => state.visible[state.visible.indexOf(prev) + 1],
+		openProcess() { state.opened++; return root; }, closeHandle() { state.closed++; },
+		queryFullProcessImageName: () => 1,
+		pathBuffer: { length: 32768, readString: () => 'C:/Office/WINWORD.EXE' },
+		titleBuffer: { length: 1024, readString() { return this.value; } },
+	};
+	const bridge = new NativeWordWindows();
+	bridge.supportsNativeWin32 = () => true;
+	bridge.getApi = () => api;
+	return { state, bridge };
+}
+
+test('Only editing areas qualify and each process handle is closed once per snapshot', () => {
+	const { state, bridge } = windows();
+	state.cursor = { ...state.editor, name: 'Ribbon' };
+	assert.equal(bridge.probeCursorWordDropTarget().status, 'outside-editor');
+	state.cursor = state.editor;
+	assert.equal(bridge.probeCursorWordDropTarget().status, 'word-confirmed');
+	const before = state.opened;
+	assert.equal(bridge.beginDropCommand(), true);
+	assert.equal(state.opened - before, 1);
+	assert.equal(bridge.beginDropCommand(), false, 'cannot reuse the same drop');
+	assert.equal(bridge.verifyDroppedWordTarget(), true);
+	assert.equal(state.opened - before, 2, 'process cache must not outlive one scan');
+	assert.equal(state.closed, state.opened);
+	bridge.clearLastDroppedWordTarget();
+	assert.equal(bridge.verifyDroppedWordTarget(), false);
+});
+
+test('Window replacement, duplicate titles, second processes and missing targets all stop writes', () => {
+	const { state, bridge } = windows();
+	assert.equal(bridge.probeCursorWordDropTarget().status, 'word-confirmed');
+	assert.equal(bridge.beginDropCommand(), true);
+	state.second.title = 'PAPER.DOCX - Word';
+	assert.equal(bridge.verifyDroppedWordTarget(), false);
+	state.visible = [state.second];
+	assert.equal(bridge.verifyDroppedWordTarget(), false);
+	state.active = state.second;
+	assert.equal(bridge.verifyDroppedWordTarget(), false, 'same title and process, different 64-bit handle');
+	state.visible = [state.root, state.second];
+	state.active = state.root;
+	state.second.title = 'Notes.docx - Word';
+	state.second.pid++;
+	assert.equal(bridge.verifyDroppedWordTarget(), false);
+	state.visible = [state.root];
+	state.root.pid++;
+	assert.equal(bridge.verifyDroppedWordTarget(), false);
+	assert.equal(state.closed, state.opened);
+});
+
+test('Only a confirmed command may outlive the initial 15 second drop window', () => {
+	const { bridge } = windows();
+	bridge.probeCursorWordDropTarget();
+	bridge.lastDroppedWordWindow.at -= 20000;
+	assert.equal(bridge.beginDropCommand(), false);
+	bridge.probeCursorWordDropTarget();
+	assert.equal(bridge.beginDropCommand(), true);
+	bridge.lastDroppedWordWindow.at -= 20000;
+	assert.equal(bridge.verifyDroppedWordTarget(), true);
+	bridge.lastDroppedWordWindow.at -= 41000;
+	assert.equal(bridge.verifyDroppedWordTarget(), false);
+});

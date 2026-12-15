@@ -82,6 +82,9 @@ export class WordCiteDomainModule implements DomainModule {
 		void this.collections.purgeStaleCollections();
 		if (this.kernel.prefs.get('wordCite.column.enable')) this.column.register();
 		this.poller.start();
+		this.disposables.add(this.kernel.prefs.observeKeys(['wordCite.dragCite.enable'], () => {
+			this.dragCite.cancelDrags();
+		}));
 		this.disposables.add(this.kernel.prefs.observeKeys(['wordCite.column.showChildren','wordCite.column.scope'], () => {
 			if (!this.kernel.prefs.get('wordCite.column.scope')) this.column.setScope('');
 			this.poller.scheduleItemsViewRefresh();

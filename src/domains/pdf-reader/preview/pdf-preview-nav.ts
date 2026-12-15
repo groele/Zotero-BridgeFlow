@@ -146,7 +146,7 @@ export function buildPdfPreviewShell(deps: PreviewShellDeps): {
 	body.append(root);
 
 	stateRef = {
-		doc, win, body, root, customSection, collapsible, setSectionSummary,
+		doc, win, body, root, owner: body.closest?.('item-details') || customSection?.closest?.('item-details') || null, customSection, collapsible, setSectionSummary,
 		item: null, ownerID: 0, attIdsKey: '', attachment: null, attachments: [], pageByAttachment: new Map<number, number>(),
 		pdfDoc: null, loading: false, generation: 0, fullActive, zoom: defaultZoom,
 		currentPage: 0, numPages: 0, lastWidth: 0, resizeTimer: null, loadTimer: null, lastSwitchAt: 0, resizeObserver: null,

@@ -20,6 +20,7 @@ export interface PreviewState {
 	win: Window;
 	body: HTMLElement;
 	root: HTMLDivElement;
+	owner?: Element | null;
 	customSection: Element | null;
 	collapsible: Element | null;
 	setSectionSummary?: (summary: string) => void;

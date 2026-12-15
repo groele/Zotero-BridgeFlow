@@ -1,4 +1,4 @@
-export type DropTargetResult = 'word-confirmed' | 'non-word' | 'unknown';
+export type DropTargetResult = 'word-confirmed' | 'non-word' | 'outside-editor' | 'unknown';
 
 export function normalizeWordTitleForMatch(rawTitle: string): string {
 	const cleaned = String(rawTitle || '')
@@ -42,14 +42,18 @@ export class Win32BridgeService {
 		this.lastDroppedWordWindow = title ? { title, at } : null;
 	}
 
+	beginDropCommand(): boolean { return this.verifyDroppedWordTarget(); }
+
+	protected targetLifetimeMs(): number { return 15_000; }
+
 	verifyDroppedWordTarget(overrideActiveTitle?: string): boolean {
 		const recorded = this.lastDroppedWordWindow;
-		if (!recorded?.title || Date.now() < recorded.at || Date.now() - recorded.at > 15_000) return false;
-		const expected = normalizeWordTitleForMatch(recorded.title);
+		if (!recorded?.title || Date.now() < recorded.at || Date.now() - recorded.at > this.targetLifetimeMs()) return false;
+		const expected = normalizeWordTitleForMatch(recorded.title).toLowerCase();
 		if (!expected) return false;
-		if (overrideActiveTitle !== undefined) return normalizeWordTitleForMatch(overrideActiveTitle) === expected;
+		if (overrideActiveTitle !== undefined) return normalizeWordTitleForMatch(overrideActiveTitle).toLowerCase() === expected;
 		const { foregroundTitle, visibleTitles } = this.probeWordWindowTitles();
-		if (normalizeWordTitleForMatch(foregroundTitle) !== expected) return false;
-		return visibleTitles.filter(title => normalizeWordTitleForMatch(title) === expected).length === 1;
+		if (normalizeWordTitleForMatch(foregroundTitle).toLowerCase() !== expected) return false;
+		return visibleTitles.filter(title => normalizeWordTitleForMatch(title).toLowerCase() === expected).length === 1;
 	}
 }

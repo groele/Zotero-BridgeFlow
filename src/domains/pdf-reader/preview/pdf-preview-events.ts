@@ -87,6 +87,13 @@ export function bindPreviewToolbar(
 		const card = (event.target as Element | null)?.closest?.('[data-page-number]');
 		void openPdfInReader(state.attachment, state.win, Number(card?.getAttribute?.('data-page-number')) || state.currentPage || 1, state.compare.tabType === 'reader');
 	}, opts);
+	state.root.addEventListener('keydown', (event: KeyboardEvent) => {
+		if (event.key !== 'Escape' || !state.fullActive) return;
+		if ((event.target as Element | null)?.classList?.contains('ztf-pdf-page-input')) return;
+		event.preventDefault?.();
+		event.stopPropagation?.();
+		actions.onToggleFullMode(state);
+	}, opts);
 	state.viewportEl.addEventListener('keydown', (event: KeyboardEvent) => {
 		if (!state.numPages) return;
 		const k = event.key;

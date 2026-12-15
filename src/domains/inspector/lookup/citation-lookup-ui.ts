@@ -199,8 +199,17 @@ function pickVisibleElement<T extends HTMLElement>(doc: Document, selector: stri
 
 export function openCitationLookupInWindow(doc: Document | null | undefined, query: string): boolean {
 	if (!doc) return false;
-	const navBtn = pickVisibleElement<HTMLElement>(doc, '[data-pane*="bridgeflow-citation-lookup"]');
-	if (navBtn && typeof navBtn.click === 'function') navBtn.click();
+	const navBtn = (
+		pickVisibleElement<HTMLElement>(doc, 'item-pane-sidenav .btn[data-pane*="bridgeflow-citation-lookup"]')
+		|| pickVisibleElement<HTMLElement>(doc, '[data-pane*="bridgeflow-citation-lookup"]')
+	);
+	if (navBtn) {
+		if (typeof navBtn.click === 'function') navBtn.click();
+		else {
+			const MouseEv = doc.defaultView?.MouseEvent ?? MouseEvent;
+			navBtn.dispatchEvent?.(new MouseEv('click', { bubbles: true, cancelable: true, button: 0, detail: 1 }));
+		}
+	}
 	const input = pickVisibleElement<HTMLInputElement>(doc, '.viewflow-lookup-input');
 	if (!input) return false;
 	input.value = query;

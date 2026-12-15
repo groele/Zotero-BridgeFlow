@@ -11,6 +11,7 @@ interface NativeField {
 	getNoteIndex(): Promise<number>;
 	equals(other: NativeField | undefined): Promise<boolean>;
 	delete?(): Promise<void>;
+	getCode(): Promise<string>;
 }
 
 interface NativeCitation {
@@ -34,6 +35,21 @@ interface NativeSession {
 }
 
 export type WordInsertResult = WordInsertResultPayload['status'];
+
+// A cached Zotero field may be the exact same object. COM proxies still require equals().
+export async function findCitationFieldIndex(
+	fields: readonly NativeField[], raw: NativeField | undefined, newlyAdded: boolean,
+): Promise<number> {
+	if (!raw || !fields.length) return -1;
+	const cached = fields.indexOf(raw);
+	if (cached >= 0) return cached;
+	const end = fields.length - 1;
+	if (newlyAdded && await fields[end].equals(raw)) return end;
+	for (let i = 0; i < (newlyAdded ? end : fields.length); i++) {
+		if (await fields[i].equals(raw)) return i;
+	}
+	return -1;
+}
 
 export function resolveWordCitationIDs(rawItems: readonly any[]): number[] {
 	const ids = new Set<number>();
@@ -69,7 +85,7 @@ export async function insertItemsIntoWord(
 	kernel: PluginKernel,
 	win32: Win32BridgeService,
 	rawItems: readonly any[],
-	options: { verifyCursor?: boolean; onCommitted?: (session?: unknown) => void } = {},
+	options: { isCurrent?: () => boolean; verifyCursor?: boolean; onCommitted?: (session?: unknown) => void } = {},
 ): Promise<WordInsertResult> {
 	const selectedIDs = resolveWordCitationIDs(rawItems);
 	if (!selectedIDs.length) return 'invalid-selection';
@@ -83,10 +99,25 @@ export async function insertItemsIntoWord(
 	let rejection: WordInsertResult | null = null;
 	let writeAttempted = false;
 	let fieldVerified = false;
+	const checkRequest = (): WordInsertResult | null => {
+		if (options.isCurrent && !options.isCurrent()) return 'cancelled';
+		if (verifyDrop && !win32.verifyDroppedWordTarget()) return 'non-word';
+		const live = resolveWordCitationIDs(rawItems);
+		return live.length === selectedIDs.length && live.every((id, i) => id === selectedIDs[i])
+			? null : 'invalid-selection';
+	};
+	const guardWrite = () => {
+		rejection = checkRequest();
+		if (rejection) {
+			const Cancel = host.Exception?.UserCancelled ?? Error;
+			throw new Cancel('Word citation target changed');
+		}
+	};
 
 	const insertCitation = async function (this: NativeSession, field: NativeField | null): Promise<NativeCitation[]> {
 		let newField = false;
 		let activeField: NativeField | null = field;
+		let createdField: NativeField | undefined;
 		let citation: NativeCitation;
 		let committed = false;
 
@@ -105,7 +136,18 @@ export async function insertItemsIntoWord(
 				}
 			} else {
 				newField = true;
-				activeField = new integration.CitationField(await this.addField(true));
+				const raw = await this.addField(true);
+				// Zotero may return an existing field if the cursor moved during addField().
+				// If the adapter cannot identify the returned field, leave it untouched.
+				writeAttempted = true;
+				const code = (await raw.getCode()).trim();
+				writeAttempted = false;
+				if (code !== 'TEMP') {
+					rejection = 'field-conflict';
+					throw new Error('Word returned an existing field instead of a placeholder');
+				}
+				createdField = raw;
+				activeField = new integration.CitationField(createdField);
 				citation = new integration.Citation(activeField);
 			}
 
@@ -113,13 +155,9 @@ export async function insertItemsIntoWord(
 			let fieldIndex = -1;
 			if (!this.data?.prefs?.delayCitationUpdates || !Object.keys(this.citationsByItemID || {}).length) {
 				const findFieldIndex = this.getFields().then(async (fields) => {
-					for (const [index, candidate] of fields.entries()) {
-						if (await candidate.equals(activeField?._field)) {
-							activeField = new integration.CitationField(candidate);
-							return index;
-						}
-					}
-					return -1;
+					const index = await findCitationFieldIndex(fields, activeField?._field, newField);
+					if (index >= 0) activeField = new integration.CitationField(fields[index]);
+					return index;
 				});
 				const [fieldResult, updateResult] = await Promise.allSettled([findFieldIndex, this.updateFromDocument(0)]);
 				if (fieldResult.status === 'rejected') throw fieldResult.reason;
@@ -131,6 +169,10 @@ export async function insertItemsIntoWord(
 				}
 			}
 
+			if (createdField && (await (activeField?._field ?? createdField).getCode()).trim() !== 'TEMP') {
+				throw new Error('Word placeholder changed during citation preparation');
+			}
+			guardWrite();
 			const existingIDs = new Set(citation.citationItems.map((item) => Number(item.id)));
 			for (const id of selectedIDs) {
 				if (!existingIDs.has(id)) citation.citationItems.push({ id });
@@ -138,25 +180,34 @@ export async function insertItemsIntoWord(
 			const expectedIDs = citation.citationItems.map(item => String(item.id)).sort();
 			writeAttempted = true;
 			const citations = await this._insertCitingResult(fieldIndex, activeField!, citation);
-			const actualIDs = citations[0]?.citationItems.map(item => String(item.id)).sort();
-			if (citations.length !== 1 || actualIDs.length !== expectedIDs.length
+			const actualIDs = citations[0]?.citationItems?.map(item => String(item.id)).sort();
+			if (citations.length !== 1 || !actualIDs || actualIDs.length !== expectedIDs.length
 				|| actualIDs.some((id, index) => id !== expectedIDs[index])) {
 				throw new Error('Word returned a citation cluster with unexpected item identities');
 			}
 			const [result] = citations;
 			const index = result.fieldIndex ?? result._fieldIndex;
 			const resultField = result.field ?? result._field;
-			if (!resultField || index === undefined || !Number.isInteger(index) || index < (fieldIndex === -1 ? -1 : 0)) {
+			if (!resultField || index === undefined || !Number.isInteger(index) || index !== fieldIndex || resultField !== activeField) {
 				throw new Error('Word returned an invalid citation field');
 			}
 			if (!this.data?.prefs?.delayCitationUpdates) await this.updateFromDocument(0);
-			await this.addCitation(index, await resultField.getNoteIndex(), result);
+			const noteIndex = await resultField.getNoteIndex();
+			guardWrite();
+			await this.addCitation(index, noteIndex, result);
 			committed = true;
 			return citations;
 		} catch (error) {
-			if (newField && !committed && typeof activeField?.delete === 'function') {
+			if (newField && createdField && !committed) {
 				try {
-					await activeField.delete();
+					// WinWord caches field codes on each proxy. Refresh before destructive cleanup.
+					const fields = await this.getFields(true);
+					const rollback = fields[await findCitationFieldIndex(fields, createdField, true)];
+					if (!rollback || (await rollback.getCode()).trim() !== 'TEMP') {
+						throw new Error('Citation field changed before rollback');
+					}
+					if (!rollback.delete) throw new Error('Cannot remove temporary citation field');
+					await rollback.delete();
 					await this.getFields(true);
 					await this.updateFromDocument(0);
 					writeAttempted = false;
@@ -171,22 +222,21 @@ export async function insertItemsIntoWord(
 
 	let committedSession: NativeSession | undefined;
 	try {
-		if (verifyDrop && !win32.verifyDroppedWordTarget()) return 'non-word';
+		if (verifyDrop && !win32.beginDropCommand()) return 'non-word';
 		const result = await runWordCommand(kernel, 'addEditCitation', async (invoke, session: NativeSession) => {
-			if (verifyDrop && !win32.verifyDroppedWordTarget()) {
-				rejection = 'non-word';
-				return;
-			}
-			const liveIDs = resolveWordCitationIDs(rawItems);
-			if (liveIDs.length !== selectedIDs.length || liveIDs.some((id, index) => id !== selectedIDs[index])) {
-				rejection = 'invalid-selection';
+			if (options.isCurrent && !options.isCurrent()) {
+				rejection = 'cancelled';
 				return;
 			}
 			if (typeof session?.cite !== 'function' || typeof session._insertCitingResult !== 'function'
 				|| typeof session.addCitation !== 'function') throw new Error('Word citation API unavailable');
 			let wroteCitation = false;
+			let invoked = false;
 			const dispose = kernel.runtime.patch(session as unknown as Record<string, unknown>, 'cite', 'Word session',
 				() => async (field) => {
+					if (invoked) throw new Error('Repeated cite call in a single Word command');
+					invoked = true;
+					guardWrite();
 					const citations = await insertCitation.call(session, field as NativeField | null);
 					wroteCitation = true;
 					fieldVerified = true;
@@ -200,12 +250,12 @@ export async function insertItemsIntoWord(
 			} finally {
 				dispose();
 			}
-		});
-		if (writeAttempted && result !== 'completed') return 'uncertain-write';
+		}, verifyDrop ? guardWrite : undefined);
+		if (writeAttempted && (result !== 'completed' || !committedSession)) return 'uncertain-write';
 		if (rejection) return rejection;
 		if (result !== 'completed') return result;
 		if (!fieldVerified) return 'unavailable';
-		try { options.onCommitted?.(committedSession); } catch { /* Word has already completed */ }
+		try { if (!options.isCurrent || options.isCurrent()) options.onCommitted?.(committedSession); } catch { /* Word has already completed */ }
 		return 'inserted';
 	} finally {
 		if (verifyDrop) win32.clearLastDroppedWordTarget();

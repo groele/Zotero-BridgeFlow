@@ -69,6 +69,11 @@ export class WordIntegrationPoller {
 	}
 
 	notifyCommittedSession(session?: any): Promise<boolean> {
+		// A confirmed insert schedules a full read now. Keep the timer for external commands.
+		if (session && this.postExecTimer !== null && !this.execDepth) {
+			clearTimeout(this.postExecTimer);
+			this.postExecTimer = null;
+		}
 		const epoch = this.stopEpoch;
 		const previous = this.committedTail ?? this.activePoll;
 		const task = Promise.resolve(previous).catch(() => false).then(() => {

@@ -148,7 +148,7 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 		['zbf-option-workspace-research-compare', !wsOn || !prOn || !prefs.get('workspace.research.enable')],
 		['zbf-option-wordcite-column-scope', !wcOn || !prefs.get('wordCite.column.enable')],
 		['zbf-option-inspector-lookup-batchword', !wcOn || !lookupOn || !prefs.get('inspector.lookup.batch')],
-		['zbf-chk-wc-drag', !wcOn],
+		['zbf-chk-wc-drag', !wcOn || hostZotero?.isMac === true || hostZotero?.isWin === false],
 		['zbf-chk-wc-children', !wcOn || !prefs.get('wordCite.column.enable')],
 		['zbf-chk-orphan-expand', !wordPanelOn || !prefs.get('inspector.wordCite.showOrphanRecovery')],
 		['zbf-chk-rem-strict-online', !remCardOn || !prefs.get('inspector.wordCite.reminderCheckPagination')],

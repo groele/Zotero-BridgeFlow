@@ -84,12 +84,16 @@ export class PdfPreviewSectionController {
 			this.prefSub = this.kernel.prefs.observeKeys(
 				['inspector.pdfPreview.mode', 'inspector.pdfPreview.defaultZoom', 'inspector.pdfPreview.showPageBadge', 'inspector.pdfPreview.enable', 'inspector.pdfPreview.neighborCompareEnable'],
 				(changedKey) => {
-					const isFull = this.kernel.prefs.get('inspector.pdfPreview.mode') === 'full' && this.kernel.prefs.get('inspector.pdfPreview.enable');
+					const enabled = Boolean(this.kernel.prefs.get('inspector.pdfPreview.enable'));
+					const allowFull = enabled && this.kernel.prefs.get('inspector.pdfPreview.mode') === 'full';
 					const showBadge = this.kernel.prefs.get('inspector.pdfPreview.showPageBadge');
 					const defaultZoom = Math.round(this.kernel.prefs.get('inspector.pdfPreview.defaultZoom')) / 100;
 					const allowNeighbor = this.kernel.prefs.get('inspector.pdfPreview.neighborCompareEnable');
 					for (const [b, st] of this.states.entries()) {
-						if (changedKey === 'inspector.pdfPreview.mode' || changedKey === 'inspector.pdfPreview.enable') this.focus.set(st, isFull);
+						if ((changedKey === 'inspector.pdfPreview.mode' || changedKey === 'inspector.pdfPreview.enable') && !allowFull && (st.fullActive || this.focus.isActive(b, st.customSection))) {
+							this.focus.set(st, false);
+							this.services.panePositions.observeAndQueue(b);
+						}
 						st.root.setAttribute('data-show-badge', showBadge ? 'true' : 'false');
 						if (changedKey === 'inspector.pdfPreview.defaultZoom') st.zoom = defaultZoom;
 						const ctrl = this.neighborControls.get(b);
@@ -129,7 +133,7 @@ export class PdfPreviewSectionController {
 		for (const state of this.states.values()) {
 			if (state.resizeTimer !== null) state.win.clearTimeout?.(state.resizeTimer);
 			state.resizeObserver?.disconnect();
-			applyPreviewLayoutMode(state.body, state.root, state.customSection, false);
+			applyPreviewLayoutMode(state.body, state.root, state.customSection, false, state.owner);
 			disposePreviewDocument(state, true);
 			removePdfPreviewStyles(state.doc);
 		}
@@ -164,7 +168,7 @@ export class PdfPreviewSectionController {
 
 		const { state, zoomOutBtn, zoomInBtn, modeBtn } = buildPdfPreviewShell({
 			doc, win, body, customSection, collapsible, tabType,
-			fullActive: this.focus.isActive(body) || this.kernel.prefs.get('inspector.pdfPreview.mode') === 'full',
+			fullActive: this.focus.isActive(body, customSection),
 			defaultZoom: Math.round(this.kernel.prefs.get('inspector.pdfPreview.defaultZoom')) / 100,
 			signal: controller.signal,
 			setSectionSummary,
@@ -184,15 +188,19 @@ export class PdfPreviewSectionController {
 		this.states.set(body, state);
 		ensureSectionConnected(body, state.root, customSection, collapsible);
 		if (state.fullActive && state.collapsible) (state.collapsible as Element & { open: boolean }).open = true;
-		applyPreviewLayoutMode(body, state.root, customSection, state.fullActive);
+		applyPreviewLayoutMode(body, state.root, customSection, state.fullActive, state.owner);
 		bindPreviewSidenavClick(
 			doc,
 			controller.signal,
 			body,
 			(active) => {
+				const wasActive = state.fullActive || this.focus.isActive(body, customSection);
+				if (wasActive === active) return;
 				this.focus.set(state, active);
 				if (!active) this.services.panePositions.observeAndQueue(body);
+				invalidateVisibleSlots(state, this.onRenderError);
 			},
+			() => Boolean(this.kernel.prefs.get('inspector.pdfPreview.enable') && this.kernel.prefs.get('inspector.pdfPreview.mode') === 'full'),
 		);
 		bindPreviewToolbar(state, zoomOutBtn, zoomInBtn, modeBtn, controller.signal, {
 			isDblClickOpen: this.isDblClickOpen,
@@ -219,7 +227,7 @@ export class PdfPreviewSectionController {
 		if (state) {
 			if (state.resizeTimer !== null) state.win.clearTimeout?.(state.resizeTimer);
 			state.resizeObserver?.disconnect();
-			applyPreviewLayoutMode(state.body, state.root, state.customSection, false);
+			applyPreviewLayoutMode(state.body, state.root, state.customSection, false, state.owner);
 			disposePreviewDocument(state, true);
 		}
 		this.states.delete(body);
@@ -243,12 +251,12 @@ export class PdfPreviewSectionController {
 		ensureSectionConnected(state.body, state.root, state.customSection, state.collapsible);
 		if (!enabled) {
 			state.item = null;
-			applyPreviewLayoutMode(state.body, state.root, state.customSection, false);
+			this.focus.set(state, false);
 			disposePreviewDocument(state, true);
 			applyStatusMessage(state.statusEl, '');
 			return false;
 		}
-		applyPreviewLayoutMode(state.body, state.root, state.customSection, state.fullActive);
+		applyPreviewLayoutMode(state.body, state.root, state.customSection, state.fullActive, state.owner);
 		const nextTabType = tabType || 'library';
 		const isAtt = Boolean(item?.isAttachment?.() || item?.isPDFAttachment?.() || item?.itemType === 'attachment');
 		const nextAttIdsKey = `${Number(item?.id || 0)}:${(item?.parentItem?.getAttachments?.() || item?.getAttachments?.() || []).join(',')}`;

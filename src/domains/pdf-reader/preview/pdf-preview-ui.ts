@@ -96,24 +96,28 @@ export function ensureSectionConnected(
 export class PreviewFocus {
 	private readonly owners = new WeakSet<Element>();
 
-	isActive(body: HTMLElement): boolean {
-		const owner = body.closest('item-details');
+	isActive(body: HTMLElement, customSection?: Element | null): boolean {
+		const owner = body?.closest?.('item-details') || customSection?.closest?.('item-details') || null;
 		return !!owner && this.owners.has(owner);
 	}
 
-	set(state: { body: HTMLElement; root: HTMLElement; customSection: Element | null; fullActive: boolean }, active: boolean): void {
-		const owner = state.body.closest('item-details');
+	set(
+		state: { body: HTMLElement; root: HTMLElement; customSection: Element | null; fullActive: boolean; owner?: Element | null },
+		active: boolean,
+	): void {
+		const owner = state.body?.closest?.('item-details') || state.customSection?.closest?.('item-details') || state.owner || null;
 		if (owner) {
+			state.owner = owner;
 			if (active) this.owners.add(owner);
 			else this.owners.delete(owner);
 		}
 		state.fullActive = active;
-		applyPreviewLayoutMode(state.body, state.root, state.customSection, active);
+		applyPreviewLayoutMode(state.body, state.root, state.customSection, active, owner);
 	}
 }
 
 export function applyPreviewLayoutMode(
-	body: HTMLElement, root: HTMLElement, savedSection: Element | null, fullActive: boolean,
+	body: HTMLElement, root: HTMLElement, savedSection: Element | null, fullActive: boolean, savedOwner?: Element | null,
 ): void {
 	root.setAttribute('data-layout-mode', fullActive ? 'full' : 'section');
 	const modeBtn = root.querySelector?.('.ztf-pdf-mode-btn') as HTMLButtonElement | null;
@@ -126,45 +130,78 @@ export function applyPreviewLayoutMode(
 			modeBtn.title = '切换内嵌区块 / 占满侧边栏预览模式';
 		}
 	}
-	const hostSection = (body.closest?.('item-pane-custom-section') || savedSection) as HTMLElement | null;
-	const stack = hostSection?.parentElement as HTMLElement | null;
-	if (!hostSection) return;
-	if (fullActive) {
+	const hostSection = (body?.closest?.('item-pane-custom-section') || savedSection) as HTMLElement | null;
+	const owner = savedOwner || body?.closest?.('item-details') || hostSection?.closest?.('item-details') || null;
+	const stack = (hostSection?.parentElement || owner?.querySelector?.('#zotero-view-item, [data-ztf-pdf-full-stack]')) as HTMLElement | null;
+	if (!hostSection && !stack) return;
+	if (fullActive && hostSection) {
 		hostSection.setAttribute('data-ztf-pdf-full-section', 'true');
 		stack?.setAttribute('data-ztf-pdf-full-stack', 'true');
-
 	} else {
-		hostSection.removeAttribute('data-ztf-pdf-full-section');
-		if (!stack?.querySelector('[data-ztf-pdf-full-section]')) stack?.removeAttribute('data-ztf-pdf-full-stack');
-
+		hostSection?.removeAttribute('data-ztf-pdf-full-section');
+		if (!stack?.querySelector?.('[data-ztf-pdf-full-section]')) stack?.removeAttribute('data-ztf-pdf-full-stack');
 	}
 }
 
+const SIDENAV_CTRL_SELECTOR = 'item-pane-sidenav .btn, item-pane-sidenav toolbarbutton, item-pane-sidenav button, item-pane-sidenav menuitem';
+type SidenavHost = Element & { container?: Element; _contextMenuTarget?: string };
+
 export function bindPreviewSidenavClick(
-	doc: Document, signal: AbortSignal, body: HTMLElement, onFullModeChange: (active: boolean) => void,
+	doc: Document,
+	signal: AbortSignal,
+	body: HTMLElement,
+	onFullModeChange: (active: boolean) => void,
+	prefersFullMode: () => boolean = () => false,
 ): void {
+	const resolveHit = (event: Event) => {
+		const ctrl = (event.composedPath?.().find((node) => (node as Element)?.matches?.(SIDENAV_CTRL_SELECTOR))
+			|| (event.target as Element | null)?.closest?.(SIDENAV_CTRL_SELECTOR)) as HTMLElement | undefined;
+		if (!ctrl || ctrl.hasAttribute?.('disabled')) return null;
+		const sidenav = ctrl.closest?.('item-pane-sidenav') as SidenavHost | null;
+		if (!sidenav?.container?.contains(body)) return null;
+		const section = body.closest?.('item-pane-custom-section');
+		if (!section) return null;
+		const sectionPane = section.getAttribute('data-pane') || '';
+		const isMenuItem = (ctrl.localName || '').toLowerCase() === 'menuitem';
+		const isPinOwn = isMenuItem && Boolean(ctrl.classList?.contains('zotero-menuitem-pin')) && sidenav._contextMenuTarget === sectionPane;
+		const paneAttr = ctrl.getAttribute?.('data-pane') || '';
+		const isOwnPaneBtn = !isMenuItem && Boolean(paneAttr && sectionPane && paneAttr === sectionPane);
+		return { isOwn: isOwnPaneBtn || isPinOwn, isMenuItem };
+	};
+	const opts = { capture: true, signal };
+	doc.addEventListener?.('mousedown', (event: Event) => {
+		if ((event as MouseEvent).button !== 0) return;
+		const hit = resolveHit(event);
+		if (hit && !hit.isOwn && !hit.isMenuItem) onFullModeChange(false);
+	}, opts);
 	doc.addEventListener('click', (event: Event) => {
 		const mouse = event as MouseEvent;
-		if (mouse.button !== 0 || mouse.detail > 1) return;
-		const selector = 'item-pane-sidenav .btn[data-pane]';
-		const btn = (event.composedPath?.().find(node => (node as Element)?.matches?.(selector))
-			|| (event.target as Element | null)?.closest?.(selector)) as HTMLElement | undefined;
-		if (!btn || btn.hasAttribute('disabled')) return;
-		const container = (btn.closest('item-pane-sidenav') as (Element & { container?: Element }) | null)?.container;
-		if (!container?.contains(body)) return;
-		const section = body.closest('item-pane-custom-section');
-		if (!section) return;
-		const selected = btn.getAttribute('data-pane') === section.getAttribute('data-pane');
-		if (selected) {
-			const collapsible = body.closest('collapsible-section') as SectionOwner | null;
-			if (collapsible && !collapsible.open) {
-				collapsible.removeAttribute('empty');
-				collapsible.open = true;
-			}
+		if (typeof mouse.button === 'number' && mouse.button !== 0) return;
+		const hit = resolveHit(event);
+		if (!hit) return;
+		if (!hit.isOwn) {
+			onFullModeChange(false);
+			return;
 		}
-		// Zotero owns scrolling, sidebar expansion and double-click pinning.
-		onFullModeChange(selected);
-	}, { capture: true, signal });
+		if (hit.isMenuItem || mouse.detail > 1) return;
+		const collapsible = body.closest('collapsible-section') as SectionOwner | null;
+		if (collapsible && !collapsible.open) {
+			collapsible.removeAttribute('empty');
+			collapsible.open = true;
+		}
+		// Zotero owns scrolling, sidebar expansion and double-click pinning; only enter exclusive layout when preferred.
+		onFullModeChange(Boolean(prefersFullMode()));
+	}, opts);
+	doc.addEventListener?.('command', (event: Event) => {
+		const hit = resolveHit(event);
+		if (hit && !hit.isOwn) onFullModeChange(false);
+	}, opts);
+	doc.addEventListener?.('keydown', (event: Event) => {
+		const key = (event as KeyboardEvent).key;
+		if (key !== 'Enter' && key !== ' ') return;
+		const hit = resolveHit(event);
+		if (hit && !hit.isOwn) onFullModeChange(false);
+	}, opts);
 }
 
 export function createCompareBar(

@@ -10,7 +10,7 @@ import type {
 	WordRecoverOrphansResultPayload,
 	WordRefreshResultPayload,
 } from '../../kernel/types.ts';
-import { deduplicateRegularItems, normalizeToRegularItem } from '../../services/item-resolution.ts';
+import { normalizeToRegularItem } from '../../services/item-resolution.ts';
 import type { Win32BridgeService } from '../../services/win32-bridge.ts';
 import type { WordCitationCollectionManager } from './governance/citation-collections.ts';
 import type { DragCiteController } from './ipc/drag-cite-controller.ts';
@@ -142,17 +142,25 @@ export async function executeWordInsertItems(
 	let documentName = '';
 	let status: Awaited<ReturnType<DragCiteController['insertItems']>> = 'unavailable';
 	try {
-		const hostItems = (globalThis as any).Zotero?.Items;
 		const ids = [...new Set(itemIDs)];
-		const loaded = hostItems?.getAsync ? await hostItems.getAsync(ids) : ids.map((id) => hostItems?.get?.(id));
-		const byID = new Map((Array.isArray(loaded) ? loaded : [loaded]).filter(Boolean).map((item) => [item.id, item]));
-		const regular = ids.map((id) => normalizeToRegularItem(byID.get(id)));
-		if (!host.isActive() || !regular.length || regular.some((item) => !item)) {
+		if (!ids.length || ids.some(id => !Number.isSafeInteger(id) || id <= 0)) {
 			return { requestId, status: 'invalid-selection', documentName, itemCount };
 		}
-		const { items } = deduplicateRegularItems(regular);
-		itemCount = items.length;
-		status = await dragCite.insertItems(items, (sessionID) => {
+		// Reserve the insertion before the asynchronous load so a slower click cannot write later.
+		status = await dragCite.insertItems(async () => {
+			const hostItems = (globalThis as any).Zotero?.Items;
+			const loaded = hostItems?.getAsync ? await hostItems.getAsync(ids) : ids.map(id => hostItems?.get?.(id));
+			if (!host.isActive()) return [];
+			const byID = new Map((Array.isArray(loaded) ? loaded : [loaded]).filter(Boolean).map(item => [item.id, item]));
+			const items = new Map<number, any>();
+			for (const id of ids) {
+				const item = normalizeToRegularItem(byID.get(id));
+				if (!item) return [];
+				items.set(item.id, item);
+			}
+			itemCount = items.size;
+			return [...items.values()];
+		}, (sessionID) => {
 			documentName = receiptDocumentName(tracker.getSession(sessionID));
 		});
 	} catch (err) {

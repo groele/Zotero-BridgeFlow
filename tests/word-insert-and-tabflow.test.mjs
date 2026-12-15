@@ -35,6 +35,11 @@ test('WordCite: transactional native Word citation insertion, getActiveDocument 
 	let throwOnWrite = false;
 	let throwOnSetDocumentData = false;
 	let hostWrites = 0;
+	let code = 'TEMP';
+	let repeatCite = false;
+	let prepare = () => {};
+	let afterInsert = () => {};
+	let refreshedCode;
 	class Cancelled extends Error {}
 
 	class MockSession {
@@ -45,15 +50,23 @@ test('WordCite: transactional native Word citation insertion, getActiveDocument 
 		}
 		async addField() {
 			this.rawField = {
+				async getCode() { return code; },
 				async getNoteIndex() { return 0; },
 				async equals(other) { return this === other; },
 				async delete() { deletedFields.push('deleted'); },
 			};
 			return this.rawField;
 		}
-		async getFields() { return this.rawField ? [this.rawField] : []; }
+		async getFields(force) {
+			if (force && refreshedCode) return [{
+				...this.rawField, async equals(other) { return Boolean(other); },
+				async getCode() { return refreshedCode; },
+			}];
+			return this.rawField ? [this.rawField] : [];
+		}
 		async updateFromDocument() {}
 		async _insertCitingResult(fieldIndex, field, citation) {
+			afterInsert();
 			return [{ fieldIndex, field, citationItems: returnWrongItems ? [{ id: 999 }] : citation.citationItems }];
 		}
 		async addCitation(_idx, _note, citation) {
@@ -72,6 +85,7 @@ test('WordCite: transactional native Word citation insertion, getActiveDocument 
 		async addEditCitation() {
 			if (cancelCommand) throw new Cancelled();
 			await this._session.cite(existingField);
+			if (repeatCite) await this._session.cite(existingField);
 			if (throwOnWrite) throw new Error('Simulated document write failure');
 			hostWrites++;
 		}
@@ -92,7 +106,7 @@ test('WordCite: transactional native Word citation insertion, getActiveDocument 
 		Integration: {
 			Interface: MockInterface,
 			CitationField: class { constructor(f) { this._field = f; } async getNoteIndex() { return 0; } async delete() { return this._field?.delete?.(); } },
-			Citation: class { constructor(f) { this.field = f; this.citationItems = []; } async prepareForEditing() {} },
+			Citation: class { constructor(f) { this.field = f; this.citationItems = []; } async prepareForEditing() { prepare(); } },
 			Field: { loadExisting: async (f) => f },
 			getApplication: (agent) => (agent === 'WinWord' ? appObj : null),
 			async execCommand(agent, cmd, docId) {
@@ -175,7 +189,49 @@ test('WordCite: transactional native Word citation insertion, getActiveDocument 
 	const refreshing = refreshActiveWordDocument(kernel);
 	assert.equal(await insertItemsIntoWord(kernel, win32, [makeRegularItem(103)]), 'busy');
 	assert.equal(await refreshing, true);
+	const before = deletedFields.length;
+	const selected = makeRegularItem(120);
+	const insert = (options = {}) => insertItemsIntoWord(kernel, win32, [selected], options);
+	code = 'ADDIN SOME_OTHER_FIELD';
+	assert.equal(await insert(), 'field-conflict');
+	assert.equal(deletedFields.length, before, 'never delete a field returned from another operation');
+	code = 'TEMP';
+	prepare = () => { selected.deleted = true; };
+	assert.equal(await insert(), 'invalid-selection');
+	assert.equal(deletedFields.length, before + 1);
+	selected.deleted = false;
+	prepare = () => { code = 'ADDIN ZOTERO_ITEM'; };
+	assert.equal(await insert(), 'uncertain-write');
+	assert.equal(deletedFields.length, before + 1, 'no deletion after the placeholder has changed');
+	prepare = () => {};
+	code = 'TEMP';
+	let current = true;
+	afterInsert = () => { current = false; };
+	assert.equal(await insert({ isCurrent: () => current }), 'cancelled');
+	assert.equal(deletedFields.length, before + 2);
+	current = true;
+	refreshedCode = 'ADDIN USER_FIELD';
+	assert.equal(await insert({ isCurrent: () => current }), 'uncertain-write');
+	assert.equal(deletedFields.length, before + 2, 'refresh must override a stale TEMP proxy');
+	refreshedCode = undefined;
+	afterInsert = () => {};
+	let targetOK = true;
+	win32.beginDropCommand = () => true;
+	win32.verifyDroppedWordTarget = () => targetOK;
+	afterInsert = () => { targetOK = false; };
+	assert.equal(await insert({ verifyCursor: true }), 'non-word');
+	assert.equal(deletedFields.length, before + 3);
+	activeDocArg = 'unopened';
+	assert.equal(await insert({ verifyCursor: true }), 'non-word');
+	assert.equal(activeDocArg, 'unopened', 'target must be rechecked before selecting the active document');
+	assert.equal(committedIDs.includes(120), false);
+	afterInsert = () => {};
+	repeatCite = true;
+	assert.equal(await insert(), 'uncertain-write');
+	assert.equal(committedIDs.filter(id => id === 120).length, 1);
 	assert.equal(kernel.runtime.pendingPatchCount, 0);
+	assert.equal(appObj.getActiveDocument, origGetActive);
+	assert.equal(MockInterface.prototype.addEditCitation, origCommand);
 
 	delete globalThis.Zotero;
 });
