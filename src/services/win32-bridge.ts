@@ -20,7 +20,7 @@ export function normalizeWordTitleForMatch(rawTitle: string): string {
 	return body || cleaned;
 }
 
-// The standard package relies on Zotero sessions and never guesses a drop target.
+// Safe fallback for platforms where native window probing is unavailable.
 export class Win32BridgeService {
 	protected lastDroppedWordWindow: { title: string; at: number } | null = null;
 
@@ -44,7 +44,7 @@ export class Win32BridgeService {
 
 	verifyDroppedWordTarget(overrideActiveTitle?: string): boolean {
 		const recorded = this.lastDroppedWordWindow;
-		if (!recorded?.title || Date.now() - recorded.at > 15_000) return false;
+		if (!recorded?.title || Date.now() < recorded.at || Date.now() - recorded.at > 15_000) return false;
 		const expected = normalizeWordTitleForMatch(recorded.title);
 		if (!expected) return false;
 		if (overrideActiveTitle !== undefined) return normalizeWordTitleForMatch(overrideActiveTitle) === expected;

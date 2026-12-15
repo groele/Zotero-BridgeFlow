@@ -59,10 +59,10 @@ export class NativeWordWindows extends Win32BridgeService {
 			const foregroundTitle = this.readForegroundWordTitle(api);
 			const visibleTitles: string[] = [];
 			let current: NativePointer | null = null;
-			for (let i = 0; i < 32; i++) {
+			for (let i = 0; i < 256; i++) {
 				current = api.findWindowEx(null, current, 'OpusApp', null);
 				if (!current || current.isNull()) break;
-				if (!api.isWindowVisible(current)) continue;
+				if (!api.isWindowVisible(current) || !this.isWinWordWindow(api, current)) continue;
 				const title = this.readWindowTitle(api, current);
 				if (title) visibleTitles.push(title);
 			}
@@ -73,6 +73,7 @@ export class NativeWordWindows extends Win32BridgeService {
 	}
 
 	override probeCursorWordDropTarget(): { status: DropTargetResult; windowTitle: string } {
+		this.clearLastDroppedWordTarget();
 		if (!this.supportsNativeWin32()) return { status: 'unknown', windowTitle: '' };
 		try {
 			const api = this.getApi();
@@ -94,6 +95,7 @@ export class NativeWordWindows extends Win32BridgeService {
 	}
 
 	override dispose(): void {
+		super.dispose();
 		if (!this.cached) return;
 		const { user32, kernel32 } = this.cached;
 		this.cached = null;

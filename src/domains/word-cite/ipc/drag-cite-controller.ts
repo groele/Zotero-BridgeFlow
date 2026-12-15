@@ -12,8 +12,7 @@ import { insertItemsIntoWord, resolveWordCitationIDs, type WordInsertResult } fr
 export class DragCiteController {
 	private readonly windowDisposers = new Map<Window, Disposable>();
 	private readonly pendingTimers = new Map<Window, ReturnType<typeof setTimeout>>();
-	private activeDragItems: any[] | null = null;
-	private activeDragStartedAt = 0;
+	private readonly activeDrags = new Map<Window, { items: any[]; startedAt: number }>();
 
 	private readonly kernel: PluginKernel;
 	private readonly win32: Win32BridgeService;
@@ -51,8 +50,7 @@ export class DragCiteController {
 				'itemsView',
 				(orig) => (event: any, ...rest: unknown[]) => {
 					const row = rest[0];
-					this.activeDragItems = null;
-					this.activeDragStartedAt = 0;
+					this.activeDrags.delete(win);
 					this.win32.clearLastDroppedWordTarget();
 					const dragEnabled = this.kernel.prefs.get('wordCite.dragCite.enable');
 					const selection = itemsView.selection;
@@ -65,8 +63,7 @@ export class DragCiteController {
 					const selected = (win as any).ZoteroPane?.getSelectedItems?.() || [];
 					if (!resolveWordCitationIDs(selected).length) return res;
 
-					this.activeDragItems = selected.slice();
-					this.activeDragStartedAt = Date.now();
+					this.activeDrags.set(win, { items: selected.slice(), startedAt: Date.now() });
 					try {
 						event?.dataTransfer?.clearData?.('text/html');
 						event?.dataTransfer?.setData?.('text/plain', '');
@@ -79,10 +76,10 @@ export class DragCiteController {
 			const doc = win.document;
 			if (doc?.addEventListener) {
 				const onDragEnd = (ev: Event) => {
-					const items = this.activeDragItems;
-					const startedAt = this.activeDragStartedAt;
-					this.activeDragItems = null;
-					this.activeDragStartedAt = 0;
+					const active = this.activeDrags.get(win);
+					this.activeDrags.delete(win);
+					const items = active?.items;
+					const startedAt = active?.startedAt ?? 0;
 					if (!items?.length || !this.kernel.prefs.get('wordCite.dragCite.enable')) return;
 					const dt = (ev as DragEvent).dataTransfer as (DataTransfer & { mozUserCancelled?: boolean }) | null;
 					if (dt?.mozUserCancelled) return;
@@ -102,6 +99,7 @@ export class DragCiteController {
 	}
 
 	detachWindow(win: Window): void {
+		this.activeDrags.delete(win);
 		const timer = this.pendingTimers.get(win);
 		if (timer !== undefined) {
 			this.pendingTimers.delete(win);
@@ -165,6 +163,7 @@ export class DragCiteController {
 		this.pendingTimers.clear();
 		for (const disposer of this.windowDisposers.values()) disposer();
 		this.windowDisposers.clear();
+		this.activeDrags.clear();
 	}
 
 	private notifyHint(message: string): void {

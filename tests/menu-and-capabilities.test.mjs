@@ -4,9 +4,10 @@ import { readFileSync } from 'node:fs';
 import { openZoteroItemContextMenu } from '../src/domains/visual-notes/gallery/gallery-pane-adapter.ts';
 import { Win32BridgeService } from '../src/services/win32-bridge.ts';
 
-test('Standard bundle excludes native libraries and direct clipboard reads', () => {
+test('Standard bundle includes native integration and excludes direct clipboard reads', () => {
+	assert.match(readFileSync('zoterobridgeflow.js', 'utf8'), /ctypes\.sys\.mjs/);
 	for (const name of ['zoterobridgeflow.js', 'zoterobridgeflow_prefs.js']) {
-		assert.doesNotMatch(readFileSync(name, 'utf8'), /ctypes\.sys\.mjs|user32\.dll|kernel32\.dll|getClipboardText|clipboard\.getData|clipboard\.readText/i);
+		assert.doesNotMatch(readFileSync(name, 'utf8'), /getClipboardText|clipboard\.getData|clipboard\.readText/i);
 	}
 	const bridge = new Win32BridgeService();
 	assert.equal(bridge.supportsNativeWin32(), false);

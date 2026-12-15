@@ -146,7 +146,6 @@ const sharedOptions = {
 	legalComments: 'none',
 	plugins: [inlineCssMinifyPlugin],
 	define: {
-		__NATIVE_WORD_WINDOWS__: JSON.stringify(process.argv.includes('--native-word-windows')),
 		__BRIDGEFLOW_VERSION__: JSON.stringify(buildVersion),
 	},
 };
