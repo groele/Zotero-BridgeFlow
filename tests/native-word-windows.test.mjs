@@ -136,3 +136,53 @@ test('Only a confirmed command may outlive the initial 15 second drop window', (
 	bridge.lastDroppedWordWindow.at -= 41000;
 	assert.equal(bridge.verifyDroppedWordTarget(), false);
 });
+
+function sourceForeground() {
+	const { state, bridge } = windows();
+	const api = bridge.getApi();
+	const source = { ...state.root, pid: 777, key: '9', name: 'MozillaWindowClass', title: 'Zotero' };
+	state.active = source;
+	state.requests = [];
+	api.getCurrentProcessId = () => 777;
+	api.openProcess = (_flags, _inherit, pid) => pid === 777 ? source : state.root;
+	api.queryFullProcessImageName = handle => handle === source ? 0 : 1;
+	api.setForegroundWindow = target => { state.requests.push(target); state.active = target; return 1; };
+	assert.equal(bridge.probeCursorWordDropTarget().status, 'word-confirmed');
+	return { state, bridge, api };
+}
+
+test('A delayed handoff from Zotero activates only the captured editor even with a second same-process window', async () => {
+	const { state, bridge } = sourceForeground();
+	assert.equal(bridge.beginDropCommand(), false);
+	assert.equal(bridge.dropFailure, 'focus');
+	state.cursor = state.second;
+	assert.equal(await bridge.prepareDropCommand(() => true), true);
+	assert.deepEqual(state.requests, [state.root]);
+	assert.equal(await bridge.prepareDropCommand(() => true), false);
+});
+
+test('A denied focus request never grants permission to write or loops activation', async () => {
+	const { state, bridge, api } = sourceForeground();
+	api.setForegroundWindow = target => { state.requests.push(target); return 0; };
+	assert.equal(await bridge.prepareDropCommand(() => true), false);
+	assert.equal(bridge.dropFailure, 'focus');
+	assert.deepEqual(state.requests, [state.root]);
+});
+
+test('Focus recovery respects cancellation and target identity changes during the wait', async () => {
+	for (const change of ['cancel', 'clear', 'switch', 'rename', 'duplicate', 'processes', 'otherApp']) {
+		const { state, bridge, api } = sourceForeground();
+		let current = true;
+		const pending = bridge.prepareDropCommand(() => current);
+		if (change === 'cancel') current = false;
+		if (change === 'clear') bridge.clearLastDroppedWordTarget();
+		if (change === 'switch') state.active = state.second;
+		if (change === 'rename') state.root.title = 'Other.docx - Word';
+		if (change === 'duplicate') state.second.title = state.root.title;
+		if (change === 'processes') state.second.pid++;
+		if (change === 'otherApp') api.getCurrentProcessId = () => 778;
+		assert.equal(await pending, false, change);
+		assert.deepEqual(state.requests, [], change);
+		if (['duplicate', 'processes'].includes(change)) assert.equal(bridge.dropFailure, change);
+	}
+});

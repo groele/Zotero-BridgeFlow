@@ -158,10 +158,18 @@ export class DragCiteController {
 	}
 
 	private reportFailure(result: WordInsertResult): void {
-		if (result === 'non-word') this.notifyHint(tLocale(
-			'已停止插入。请将目标文档置于前台，并检查是否打开了同名文档或运行了多个 Word 进程。',
-			'Insertion stopped. Bring the target document to the front and check for duplicate names or multiple Word processes.',
-		));
+		if (result === 'non-word') {
+			const hints = {
+				focus: ['Word 未切到前台。请先点击目标稿件正文，再拖放文献。', 'Click in the Word document to bring it to the front, then drag again.'],
+				changed: ['拖放后目标窗口或标题发生变化，已停止插入。请重新选择稿件。', 'The target window or title changed. Select the document again.'],
+				duplicate: ['检测到多个同名 Word 窗口，请确认目标稿件后重试。', 'Several Word windows have the same title. Check the target and retry.'],
+				processes: ['检测到多个独立 Word 进程，无法确认活动稿件。', 'Multiple Word processes were detected. Cannot confirm the active document.'],
+				expired: ['本次拖放已超时。请确认 Word 已就绪后重试。', 'The drop timed out. Retry when Word is ready.'],
+				unknown: ['无法读取 Word 窗口信息，请确认文档可编辑后重试。', 'Cannot read the Word window. Check that the document is editable and retry.'],
+			};
+			const [zh, en] = hints[this.win32.dropFailure] ?? hints.unknown;
+			this.notifyHint(tLocale(zh, en));
+		}
 		else if (result === 'busy') this.notifyHint(tLocale(
 			'Word 正在处理另一项引用操作，请稍候再试。',
 			'Word is processing another citation. Please try again shortly.',

@@ -1,4 +1,4 @@
-import { Win32BridgeService, type DropTargetResult } from './win32-bridge.ts';
+import { normalizeWordTitleForMatch, Win32BridgeService, type DropTargetResult } from './win32-bridge.ts';
 
 interface NativePointer { isNull(): boolean }
 interface NativeNumber { value: number; address(): unknown }
@@ -23,6 +23,8 @@ interface NativeWin32Api {
 	queryFullProcessImageName(process: NativePointer, flags: number, buffer: NativeBuffer, size: unknown): number;
 	closeHandle(process: NativePointer): number; getAncestor(window: NativePointer, flags: number): NativePointer;
 	getForegroundWindow(): NativePointer;
+	getCurrentProcessId(): number;
+	setForegroundWindow(window: NativePointer): number;
 	findWindowEx(parent: null, previous: NativePointer | null, name: string, title: null): NativePointer;
 	isWindowVisible(window: NativePointer): number;
 	getClassName(window: NativePointer, buffer: NativeBuffer, size: number): number;
@@ -40,10 +42,12 @@ export class NativeWordWindows extends Win32BridgeService {
 	private dropWindow: string | null = null;
 	private dropProcess = 0;
 	private commandStarted = false;
+	private dropHandle: NativePointer | null = null;
 
 	override clearLastDroppedWordTarget(): void {
 		super.clearLastDroppedWordTarget();
 		this.dropWindow = null;
+		this.dropHandle = null;
 		this.dropProcess = 0;
 		this.commandStarted = false;
 	}
@@ -56,6 +60,39 @@ export class NativeWordWindows extends Win32BridgeService {
 	protected override targetLifetimeMs(): number {
 		// Cold Word initialization may exceed 15 s. Only an already confirmed request gets more time.
 		return this.commandStarted ? 60_000 : super.targetLifetimeMs();
+	}
+
+	// OLE can dispatch dragend while the source still owns foreground focus.
+	// Only the original editor may be activated, and only before opening Word.
+	override async prepareDropCommand(current: () => boolean): Promise<boolean> {
+		const target = this.dropHandle;
+		const recorded = this.lastDroppedWordWindow;
+		if (!target || !recorded || this.commandStarted) return false;
+		let requested = false;
+		try {
+			const api = this.getApi();
+			for (const delay of [0, 25, 50, 100, 200]) {
+				if (delay) await new Promise<void>(resolve => setTimeout(resolve, delay));
+				if (!current() || this.dropHandle !== target || this.commandStarted) return false;
+				if (this.beginDropCommand()) return true;
+				if (this.dropFailure !== 'focus') return false;
+				const fg = api.getForegroundWindow();
+				if (!fg || fg.isNull() || this.windowKey(api, fg) === this.dropWindow) continue;
+				const pid = api.ctypes.uint32_t();
+				if (!api.getWindowThreadProcessId(fg, pid.address()) || pid.value !== api.getCurrentProcessId()) {
+					return this.rejectDrop('focus');
+				}
+				if (requested || !delay) continue;
+				if (!api.getWindowThreadProcessId(target, pid.address()) || pid.value !== this.dropProcess
+					|| !api.isWindowVisible(target)
+					|| normalizeWordTitleForMatch(this.readWindowTitle(api, target)) !== normalizeWordTitleForMatch(recorded.title)) {
+					return this.rejectDrop('changed');
+				}
+				requested = true;
+				api.setForegroundWindow(target);
+			}
+			return this.rejectDrop('focus');
+		} catch { return this.rejectDrop('unknown'); }
 	}
 
 	override beginDropCommand(): boolean {
@@ -75,7 +112,8 @@ export class NativeWordWindows extends Win32BridgeService {
 			const active = root && !root.isNull() ? root : fg;
 			const pid = api.ctypes.uint32_t();
 			return this.windowKey(api, active) === this.dropWindow
-				&& Boolean(api.getWindowThreadProcessId(active, pid.address())) && pid.value === this.dropProcess;
+				&& Boolean(api.getWindowThreadProcessId(active, pid.address())) && pid.value === this.dropProcess
+				|| this.rejectDrop('changed');
 		} catch { return false; }
 	}
 
@@ -126,6 +164,7 @@ export class NativeWordWindows extends Win32BridgeService {
 				if (!current || current.isNull()) {
 					// The active-document adapter cannot choose between separate Word processes.
 					if (this.dropWindow && (!foundTarget || verified.size !== 1 || !verified.has(this.dropProcess))) {
+						this.dropFailure = verified.size > 1 ? 'processes' : 'changed';
 						return { foregroundTitle, visibleTitles: [] };
 					}
 					return { foregroundTitle, visibleTitles };
@@ -146,6 +185,7 @@ export class NativeWordWindows extends Win32BridgeService {
 
 	override probeCursorWordDropTarget(): { status: DropTargetResult; windowTitle: string } {
 		this.clearLastDroppedWordTarget();
+		this.dropFailure = 'unknown';
 		if (!this.supportsNativeWin32()) return { status: 'unknown', windowTitle: '' };
 		try {
 			const api = this.getApi();
@@ -163,6 +203,7 @@ export class NativeWordWindows extends Win32BridgeService {
 			const title = this.readWindowTitle(api, target);
 			if (!title) return { status: 'unknown', windowTitle: '' };
 			this.dropProcess = [...verified][0];
+			this.dropHandle = target;
 			this.dropWindow = this.windowKey(api, target);
 			this.lastDroppedWordWindow = { title, at: Date.now() };
 			return { status: 'word-confirmed', windowTitle: title };
@@ -212,6 +253,8 @@ export class NativeWordWindows extends Win32BridgeService {
 				queryFullProcessImageName: kernel32.declare('QueryFullProcessImageNameW', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t, ctypes.uint32_t, wchar.ptr, ctypes.uint32_t.ptr),
 				closeHandle: kernel32.declare('CloseHandle', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t),
 				getAncestor: user32.declare('GetAncestor', ctypes.winapi_abi, ctypes.voidptr_t, ctypes.voidptr_t, ctypes.uint32_t),
+				getCurrentProcessId: kernel32.declare('GetCurrentProcessId', ctypes.winapi_abi, ctypes.uint32_t),
+				setForegroundWindow: user32.declare('SetForegroundWindow', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t),
 				getForegroundWindow: user32.declare('GetForegroundWindow', ctypes.winapi_abi, ctypes.voidptr_t),
 				findWindowEx: user32.declare('FindWindowExW', ctypes.winapi_abi, ctypes.voidptr_t, ctypes.voidptr_t, ctypes.voidptr_t, wchar.ptr, ctypes.voidptr_t),
 				isWindowVisible: user32.declare('IsWindowVisible', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t),

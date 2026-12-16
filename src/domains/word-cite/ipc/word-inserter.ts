@@ -222,7 +222,12 @@ export async function insertItemsIntoWord(
 
 	let committedSession: NativeSession | undefined;
 	try {
-		if (verifyDrop && !win32.beginDropCommand()) return 'non-word';
+		if (verifyDrop) {
+			const current = options.isCurrent ?? (() => true);
+			const ready = await win32.prepareDropCommand(current);
+			if (!current()) return 'cancelled';
+			if (!ready) return 'non-word';
+		}
 		const result = await runWordCommand(kernel, 'addEditCitation', async (invoke, session: NativeSession) => {
 			if (options.isCurrent && !options.isCurrent()) {
 				rejection = 'cancelled';

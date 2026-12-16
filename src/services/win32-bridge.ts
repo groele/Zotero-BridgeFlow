@@ -21,7 +21,20 @@ export function normalizeWordTitleForMatch(rawTitle: string): string {
 }
 
 // Safe fallback for platforms where native window probing is unavailable.
+export type DropFailure = 'unknown' | 'focus' | 'changed' | 'duplicate' | 'processes' | 'expired';
+
 export class Win32BridgeService {
+	dropFailure: DropFailure = 'unknown';
+
+	protected rejectDrop(reason: DropFailure): false {
+		this.dropFailure = reason;
+		return false;
+	}
+
+	async prepareDropCommand(_current: () => boolean): Promise<boolean> {
+		return this.beginDropCommand();
+	}
+
 	protected lastDroppedWordWindow: { title: string; at: number } | null = null;
 
 	supportsNativeWin32(): boolean { return false; }
@@ -48,12 +61,16 @@ export class Win32BridgeService {
 
 	verifyDroppedWordTarget(overrideActiveTitle?: string): boolean {
 		const recorded = this.lastDroppedWordWindow;
-		if (!recorded?.title || Date.now() < recorded.at || Date.now() - recorded.at > this.targetLifetimeMs()) return false;
+		if (!recorded?.title || Date.now() < recorded.at || Date.now() - recorded.at > this.targetLifetimeMs()) return this.rejectDrop('expired');
 		const expected = normalizeWordTitleForMatch(recorded.title).toLowerCase();
 		if (!expected) return false;
 		if (overrideActiveTitle !== undefined) return normalizeWordTitleForMatch(overrideActiveTitle).toLowerCase() === expected;
+		this.dropFailure = 'unknown';
 		const { foregroundTitle, visibleTitles } = this.probeWordWindowTitles();
-		if (normalizeWordTitleForMatch(foregroundTitle).toLowerCase() !== expected) return false;
-		return visibleTitles.filter(title => normalizeWordTitleForMatch(title).toLowerCase() === expected).length === 1;
+		if (!visibleTitles.length) return false;
+		const count = visibleTitles.filter(title => normalizeWordTitleForMatch(title).toLowerCase() === expected).length;
+		if (count !== 1) return this.rejectDrop(count ? 'duplicate' : 'changed');
+		if (!foregroundTitle) return this.rejectDrop('focus');
+		return normalizeWordTitleForMatch(foregroundTitle).toLowerCase() === expected || this.rejectDrop('changed');
 	}
 }
