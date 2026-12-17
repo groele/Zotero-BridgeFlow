@@ -5,52 +5,6 @@ import { formatMatchedItemSummary } from './citation-preview-extract.ts';
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 export const CITE_PREVIEW_STYLE_ID = 'zbf-cite-preview-style';
 export const CITE_PREVIEW_CARD_ID = 'zbf-cite-preview-card';
-const POPUP_PREVIEW_BTN_CLASS = 'zbf-popup-cite-preview-btn';
-
-export function attachSelectionPopupCiteButton(
-	chromeDoc: Document | null,
-	ownerWin: (Window & { MutationObserver?: typeof MutationObserver }) | null,
-	getSelectionInfo: (btn: HTMLButtonElement) => { rect: Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>; text: string } | null,
-	onTrigger: (rect: Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>, selectedText: string) => void,
-): () => void {
-	if (!chromeDoc) return () => {};
-	const Obs = ownerWin?.MutationObserver
-		|| (globalThis as { MutationObserver?: typeof MutationObserver }).MutationObserver;
-	const root = chromeDoc.body || chromeDoc.documentElement;
-	if (!Obs || !root) return () => {};
-
-	const decorate = () => {
-		const popup = chromeDoc.querySelector?.('.selection-popup');
-		if (!popup || popup.querySelector?.(`.${POPUP_PREVIEW_BTN_CLASS}`)) return;
-		const row = popup.querySelector?.('.buttons') || popup;
-		const btn = chromeDoc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
-		btn.type = 'button';
-		btn.className = `button ${POPUP_PREVIEW_BTN_CLASS}`;
-		btn.title = tLocale('预览引文并匹配本地文献库', 'Preview citation & match local library', chromeDoc);
-		btn.textContent = tLocale('引文', 'Cite', chromeDoc);
-		btn.style.cssText = 'font-size:11.5px;font-weight:600;padding:2px 7px;border-radius:5px;margin-inline-start:2px;cursor:pointer;';
-		btn.addEventListener('click', (ev) => {
-			ev.preventDefault();
-			ev.stopPropagation();
-			const info = getSelectionInfo(btn);
-			if (info) onTrigger(info.rect, info.text);
-		});
-		row.appendChild(btn);
-	};
-
-	decorate();
-	let obs: MutationObserver | null = null;
-	try {
-		obs = new Obs(() => { decorate(); });
-		obs.observe(root, { childList: true, subtree: true });
-	} catch {
-		obs = null;
-	}
-	return () => {
-		obs?.disconnect();
-		chromeDoc.querySelectorAll?.(`.${POPUP_PREVIEW_BTN_CLASS}`).forEach((el) => el.remove());
-	};
-}
 
 const CARD_CSS = `
 #${CITE_PREVIEW_CARD_ID}{position:fixed;z-index:2147483642;width:360px;min-width:260px;max-width:560px;min-height:110px;max-height:420px;display:flex;flex-direction:column;gap:8px;padding:11px 13px 13px;border-radius:10px;background:var(--material-background,#fff);color:var(--fill-primary,#0f172a);border:1px solid var(--fill-quinary,rgba(15,23,42,0.16));box-shadow:0 14px 36px rgba(15,23,42,0.2);font-family:system-ui,"Microsoft YaHei UI",sans-serif;font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden}

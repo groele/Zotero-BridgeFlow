@@ -6,9 +6,9 @@
 
 **面向 Zotero 10 ~ 12 的一体化科研读写工作台**
 
-> 当前版本：**3.1.4** · 兼容范围：**Zotero `10.0` ~ `12.*`** · 开源协议：**AGPL-3.0-or-later**
+> 当前版本：**3.1.5** · 兼容范围：**Zotero `10.0` ~ `12.*`** · 开源协议：**AGPL-3.0-or-later**
 
-[下载最新版本](https://github.com/groele/Zotero-BridgeFlow/releases/latest) · [核心原创功能](#核心原创功能) · [更新日志](CHANGELOG.md) · [安装包校验](#安装包完整性校验-v314)
+[下载最新版本](https://github.com/groele/Zotero-BridgeFlow/releases/latest) · [核心原创功能](#核心原创功能) · [更新日志](CHANGELOG.md) · [安装包校验](#安装包完整性校验-v315)
 
 </div>
 
@@ -44,7 +44,7 @@
 
 ## 快速安装与上手
 
-1. 本地测试请选取 `Zotero-BridgeFlow-3.1.4.xpi`。
+1. 本地测试请选取 `Zotero-BridgeFlow-3.1.5.xpi`。
 2. 打开 Zotero，进入 **工具 (Tools) → 插件 (Plugins)**，点击右上角齿轮图标选择 **Install Plugin From File…** 并选取 `.xpi` 文件。
 3. 安装后即可直接使用：
    - **`Ctrl+P` / `Cmd+P`**：呼出 Spotlight 全局快速查找与命令面板；
@@ -193,11 +193,11 @@ npm run build   # 编译产物 + 架构守卫 + 确定性打包 dist/Zotero-Brid
 
 ---
 
-## 安装包完整性校验 (`v3.1.4`)
+## 安装包完整性校验 (`v3.1.5`)
 
-- 文件名：`Zotero-BridgeFlow-3.1.4.xpi`（`525,091` 字节，19 个运行时文件，确定性构建）
-- SHA-256：`47CE6479A606B9A289ACBB2C56BE6569A9E544C6C5E8757062FD9B9EE1B30C62`
-- SHA-512：`C2E1DE176E8A0955719EADE6258F4BA7C7B07D6DA46AA4BDAD7DA88F6CE424D28FEBCCB7469C4A42ADF1C38A4C722244825D35F5A75D7E4E2678354DA949AD5B`
+- 文件名：`Zotero-BridgeFlow-3.1.5.xpi`（`524,312` 字节，19 个运行时文件，确定性构建）
+- SHA-256：`4B0C23EF2A1DCA8143853EB19D88D409AE0456DC4D8E7945231D1BF2816951AB`
+- SHA-512：`19E293B2A6EB074E6CF50AC4022D6803E45B95375B74EDFE830DA7CC57A4C312CF5B8FF895232B33B633F7918E47F174630044A51BAE14FAFDDE985EAE1156DB`
 
 ---
 

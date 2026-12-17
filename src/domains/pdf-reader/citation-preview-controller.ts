@@ -5,14 +5,13 @@ import {
 	ensureXrayDocument,
 	getReaderDocument,
 	isReaderClosedOrUninitialized,
-	resolveReaderOwnerWindow,
 	scanPendingReaders,
 	unwrapXray,
 } from '../../services/host/host-queries.ts';
 import { getReaderPdfSurface, type ReaderPdfSurface } from '../../services/host/reader-margin-adapter.ts';
 import { openLibraryItem } from '../../services/open-library-item.ts';
 import { makeAbortController } from '../../services/pdf-cover-queue.ts';
-import { attachSelectionPopupCiteButton, CitationPreviewCard } from './citation-preview-card.ts';
+import { CitationPreviewCard } from './citation-preview-card.ts';
 import {
 	extractReferenceEntryAtDestination,
 	extractReferenceQueryFromLink,
@@ -243,7 +242,6 @@ export class ReaderCitationPreviewController {
 			const target = ev.target as Element | null;
 			const cardEl = doc.getElementById('zbf-cite-preview-card');
 			if (cardEl && target && cardEl.contains(target)) return;
-			if (target?.closest?.('.zbf-popup-cite-preview-btn')) return;
 			lookupAbort?.abort();
 			card.hide();
 		};
@@ -257,10 +255,6 @@ export class ReaderCitationPreviewController {
 			chromeDoc.addEventListener('pointerdown', onPointerDown, true);
 		}
 
-		const disposePopupBtn = this.bindSelectionPopupButton(surface.reader, chromeDoc, surface, (rect, text) => {
-			void runPreview(rect, text);
-		});
-
 		return () => {
 			clearTimers();
 			lookupAbort?.abort();
@@ -272,38 +266,8 @@ export class ReaderCitationPreviewController {
 				chromeDoc.removeEventListener('keydown', onKeyDown, true);
 				chromeDoc.removeEventListener('pointerdown', onPointerDown, true);
 			}
-			disposePopupBtn();
 			card.hide();
 		};
-	}
-
-	private bindSelectionPopupButton(
-		reader: object,
-		chromeDoc: Document | null,
-		surface: ReaderPdfSurface,
-		onTrigger: (rect: Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>, selectedText: string) => void,
-	): () => void {
-		const ownerWin = resolveReaderOwnerWindow(reader) as (Window & { MutationObserver?: typeof MutationObserver }) | null;
-		return attachSelectionPopupCiteButton(
-			chromeDoc,
-			ownerWin,
-			(btn) => {
-				const sel = surface.primaryWin.getSelection?.()?.toString().replace(/\s+/g, ' ').trim() || '';
-				if (!sel) return null;
-				const range = surface.primaryWin.getSelection?.()?.rangeCount
-					? surface.primaryWin.getSelection()?.getRangeAt(0)
-					: null;
-				const rangeRect = range?.getBoundingClientRect?.();
-				if (rangeRect && (rangeRect.width > 0 || rangeRect.height > 0)) return { rect: rangeRect, text: sel };
-				const btnRect = btn.getBoundingClientRect();
-				const frameRect = (surface.primaryWin.frameElement as Element | null)?.getBoundingClientRect?.();
-				const rect = frameRect
-					? { left: btnRect.left - frameRect.left, top: btnRect.top - frameRect.top, right: btnRect.right - frameRect.left, bottom: btnRect.bottom - frameRect.top }
-					: { left: 24, top: 64, right: 120, bottom: 88 };
-				return { rect, text: sel };
-			},
-			onTrigger,
-		);
 	}
 
 	private registerToolbarHook(): void {
