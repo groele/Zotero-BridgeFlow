@@ -3,6 +3,7 @@ import { tLocale } from '../../kernel/locale.ts';
 import type { UnifiedClipboardService } from '../../services/clipboard-service.ts';
 import type { ColorPaletteStore, SavedColorPalette } from '../../services/color-palette-store.ts';
 import { getSharedColorPaletteStore } from '../../services/color-palette-store.ts';
+import { ensureCustomTabIconStyle } from '../../services/custom-tab-icon.ts';
 import type { ColorRefineAlgorithm } from './color-palette-algorithms.ts';
 import { releaseCharts } from './color-palette-charts.ts';
 import type { ColorCodeFormat, PaletteSortMode } from './color-palette-extract.ts';
@@ -324,6 +325,8 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 		return () => { releaseCharts(page); saveMenuCtl.dispose(); unsub(); page.remove(); };
 	};
 	if (tabs?.add && tabs?.close) {
+		const iconKey = 'bridgeflow-palette-library';
+		ensureCustomTabIconStyle(doc, iconKey, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><linearGradient id="c" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FB7185"/><stop offset="100%" stop-color="#E11D48"/></linearGradient><linearGradient id="k" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#2563EB"/></linearGradient><linearGradient id="m" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#34D399"/><stop offset="100%" stop-color="#0D9488"/></linearGradient></defs><rect x="3.2" y="4.2" width="7.4" height="16" rx="2.6" fill="url(#c)" transform="rotate(-14 7 18)"/><rect x="8.3" y="3.2" width="7.4" height="16.5" rx="2.6" fill="url(#k)" transform="rotate(7 11 18)"/><rect x="12.6" y="5.4" width="7.4" height="15.2" rx="2.6" fill="url(#m)" transform="rotate(28 14 18)"/><circle cx="8.6" cy="17.4" r="2.35" fill="#fff"/><circle cx="8.6" cy="17.4" r="1.05" fill="#3B82F6"/></svg>');
 		let done = false, tabId = ''; let disposeView: (() => void) | null = null;
 		const close = () => {
 			if (done) return;
@@ -332,7 +335,7 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 			if (tabId) { try { tabs.close(tabId); } catch { /* ignore */ } }
 		};
 		const tab = tabs.add({
-			type: 'bridgeflow-palette-library', title: tLocale('配色库', 'Palettes', doc), data: {}, select: true,
+			type: 'bridgeflow-palette-library', title: tLocale('配色库', 'Palettes', doc), data: { icon: iconKey }, select: true,
 			onClose: () => { done = true; disposeView?.(); disposeView = null; if (activeTabs.get(win)?.tabId === tabId) activeTabs.delete(win); },
 		});
 		if (!tab?.container) return;

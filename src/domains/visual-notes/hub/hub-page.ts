@@ -1,3 +1,5 @@
+import { ensureCustomTabIconStyle } from '../../../services/custom-tab-icon.ts';
+
 interface HubTabHost {
 	add(options: { type: string; title: string; data: object; select: boolean; onClose(): void }): { id: string; container: HTMLElement };
 	close(id: string): void;
@@ -52,6 +54,8 @@ export function openHubPage(
 	}
 	const tabs = (owner as Window & { Zotero_Tabs?: HubTabHost }).Zotero_Tabs;
 	if (!tabs?.add || !tabs?.close) return;
+	const iconKey = 'bridgeflow-hub';
+	ensureCustomTabIconStyle(owner.document, iconKey, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><linearGradient id="l" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#818CF8"/><stop offset="100%" stop-color="#4F46E5"/></linearGradient><linearGradient id="r" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#0EA5E9"/></linearGradient><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FDE047"/><stop offset="100%" stop-color="#F59E0B"/></linearGradient></defs><path d="M2.5 5.4c0-1.1.9-1.9 2-1.8 2.6.2 5 .9 6.8 2.1v14.8c-1.8-1-4.2-1.6-6.9-1.7-1.1 0-1.9-.9-1.9-1.9V5.4z" fill="url(#l)"/><path d="M21.5 5.4c0-1.1-.9-1.9-2-1.8-2.6.2-5 .9-6.8 2.1v14.8c1.8-1 4.2-1.6 6.9-1.7 1.1 0 1.9-.9 1.9-1.9V5.4z" fill="url(#r)"/><path d="M15.4 3.4h3.2v7.6l-1.6-1.3-1.6 1.3V3.4z" fill="url(#g)"/><rect x="4.6" y="8" width="4.4" height="1.35" rx="0.67" fill="#fff" opacity="0.88"/><rect x="4.6" y="11" width="3.6" height="1.35" rx="0.67" fill="#fff" opacity="0.68"/><rect x="4.6" y="14" width="4.1" height="1.35" rx="0.67" fill="#fff" opacity="0.52"/></svg>');
 	let done = false;
 	let pageId = '';
 	let disposeView: (() => void) | void;
@@ -67,7 +71,7 @@ export function openHubPage(
 	const page = tabs.add({
 		type: 'bridgeflow-hub',
 		title,
-		data: {},
+		data: { icon: iconKey },
 		select: true,
 		onClose: () => {
 			done = true;
