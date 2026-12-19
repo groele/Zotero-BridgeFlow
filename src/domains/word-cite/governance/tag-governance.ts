@@ -108,26 +108,27 @@ export class CitationTagGovernance {
 		const outcome = await runBatch(async () => {
 			if (nextTag !== stagedTag) {
 				const prevTag = stagedTag;
-				stagedTag = nextTag;
+				let skippedRename = false;
 				for (const id of [...stagedManaged]) {
 					const item = await this.resolveWithAsyncFallback(id, resolveItem);
-					if (!isItemWritable(item)) continue;
+					if (!isItemWritable(item)) {
+						skippedRename = true;
+						continue;
+					}
 					if (item.hasTag?.(prevTag)) {
 						item.removeTag?.(prevTag);
 						if (enabled && citedUnion.has(id)) item.addTag?.(nextTag);
 						await saveItemInTx(item);
 					}
 				}
+				if (!skippedRename) stagedTag = nextTag;
 			}
 
 			if (!enabled) {
 				for (const id of [...stagedManaged]) {
 					const item = await this.resolveWithAsyncFallback(id, resolveItem);
-					if (!item && resolveItem === defaultResolveItem && typeof (globalThis as any).Zotero?.Items?.getAsync !== 'function') {
-						stagedManaged.delete(id);
-						continue;
-					}
-					if (isItemWritable(item) && item.hasTag?.(stagedTag)) {
+					if (!isItemWritable(item)) continue;
+					if (item.hasTag?.(stagedTag)) {
 						item.removeTag?.(stagedTag);
 						await saveItemInTx(item);
 						removed++;

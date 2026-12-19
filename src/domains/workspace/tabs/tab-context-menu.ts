@@ -139,8 +139,7 @@ export class WorkspaceTabContextMenu {
 			const recentClosed = this.tabs.getRecentlyClosed?.(this.win) || [];
 			if (recentClosed.length > 0) {
 				menu.addItem(this.t('恢复最近关闭的标签页', 'Reopen Closed Tab'), () => {
-					this.tabs.undoCloseTab(this.win);
-					this.onRefresh();
+					void this.tabs.undoCloseTab(this.win).then(() => this.onRefresh()).catch(() => {});
 				}, { icon: 'undo', badge: String(recentClosed.length) });
 			}
 		});

@@ -1,11 +1,14 @@
 import { DurableCacheFile } from '../durable-cache-file.ts';
 import {
+	buildClassicXrefIncrementalUpdate,
 	buildXrefStreamIncrementalUpdate,
+	collectTopLevelPageObjects,
 	decodeLatin1,
-	encodeLatin1,
 	extractObjStmPageObjects,
 	type PdfObjectEntry,
 } from './pdf-xref-stream.ts';
+
+const MAX_PDF_INPUT_BYTES = 80 * 1024 * 1024;
 
 export interface PdfMarginRatios {
 	/** Extra right margin as percentage of original page width (0-120), default 38 */
@@ -59,12 +62,17 @@ interface ParsedPdfStructure {
 	readonly prevXref: number;
 	readonly isXrefStream: boolean;
 	readonly rootRef: string;
+	readonly infoRef?: string;
+	readonly idEntry?: string;
 	readonly maxObjNum: number;
 }
 
 function parsePdfStructure(pdfBytes: Uint8Array): ParsedPdfStructure | WidenPdfResult {
 	if (!pdfBytes || pdfBytes.length < 32) {
 		return { ok: false, pagesModified: 0, reason: 'Empty or invalid PDF buffer' };
+	}
+	if (pdfBytes.byteLength > MAX_PDF_INPUT_BYTES) {
+		return { ok: false, pagesModified: 0, reason: 'PDF exceeds maximum supported size (80 MB).' };
 	}
 	const text = decodeLatin1(pdfBytes);
 	if (!text.startsWith('%PDF-')) {
@@ -85,12 +93,22 @@ function parsePdfStructure(pdfBytes: Uint8Array): ParsedPdfStructure | WidenPdfR
 	if (!rootMatch) {
 		return { ok: false, pagesModified: 0, reason: 'Missing /Root catalog reference in PDF trailer.' };
 	}
+	const infoMatches = [...text.matchAll(/\/Info\s+(\d+\s+\d+\s+R)/g)];
+	const idMatches = [...text.matchAll(/\/ID\s*(\[\s*(?:<[0-9A-Fa-f]*>|\([^)]*\))\s*(?:<[0-9A-Fa-f]*>|\([^)]*\))\s*\])/g)];
 	let maxObjNum = 0;
 	for (const sm of text.matchAll(/\/Size\s+(\d+)/g)) {
 		const candidate = Number(sm[1]) - 1;
 		if (candidate > maxObjNum) maxObjNum = candidate;
 	}
-	return { text, prevXref, isXrefStream, rootRef: rootMatch[1], maxObjNum };
+	return {
+		text,
+		prevXref,
+		isXrefStream,
+		rootRef: rootMatch[1],
+		infoRef: infoMatches.length ? infoMatches[infoMatches.length - 1][1] : undefined,
+		idEntry: idMatches.length ? idMatches[idMatches.length - 1][1] : undefined,
+		maxObjNum,
+	};
 }
 
 function applyWidenToObjects(
@@ -117,56 +135,15 @@ function finalizeWidenedPdf(
 	updatedObjects: readonly PdfObjectEntry[],
 	maxObjNum: number,
 ): WidenPdfResult {
+	const extraTrailer = { infoRef: structure.infoRef, idEntry: structure.idEntry };
 	const tailBytes = structure.isXrefStream
-		? buildXrefStreamIncrementalUpdate(pdfBytes.length, updatedObjects, maxObjNum, structure.rootRef, structure.prevXref)
-		: (() => {
-			let appendStr = '\n';
-			const offsets: Array<{ objNum: number; genNum: number; offset: number }> = [];
-			const baseLen = pdfBytes.length;
-			for (const u of updatedObjects) {
-				offsets.push({ objNum: u.objNum, genNum: u.genNum, offset: baseLen + appendStr.length });
-				appendStr += `${u.objNum} ${u.genNum} obj${u.body}endobj\n`;
-			}
-			const xrefOffset = baseLen + appendStr.length;
-			appendStr += 'xref\n';
-			for (const o of offsets) {
-				const offPad = String(o.offset).padStart(10, '0');
-				const genPad = String(o.genNum).padStart(5, '0');
-				appendStr += `${o.objNum} 1\n${offPad} ${genPad} n \n`;
-			}
-			const trailerParts = [`/Size ${maxObjNum + 1}`, `/Root ${structure.rootRef}`, `/Prev ${structure.prevXref}`];
-			appendStr += `trailer\n<< ${trailerParts.join(' ')} >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
-			return encodeLatin1(appendStr);
-		})();
+		? buildXrefStreamIncrementalUpdate(pdfBytes.length, updatedObjects, maxObjNum, structure.rootRef, structure.prevXref, extraTrailer)
+		: buildClassicXrefIncrementalUpdate(pdfBytes.length, updatedObjects, maxObjNum, structure.rootRef, structure.prevXref, extraTrailer);
 
 	const merged = new Uint8Array(pdfBytes.length + tailBytes.length);
 	merged.set(pdfBytes, 0);
 	merged.set(tailBytes, pdfBytes.length);
 	return { ok: true, bytes: merged, pagesModified: updatedObjects.length };
-}
-
-function collectTopLevelPageObjects(text: string, initialMaxObjNum: number): {
-	readonly candidates: PdfObjectEntry[];
-	readonly maxObjNum: number;
-} {
-	const objRe = /(\d+)\s+(\d+)\s+obj\b([\s\S]*?)endobj/g;
-	const pageLikeMap = new Map<number, PdfObjectEntry>();
-	const boxOnlyMap = new Map<number, PdfObjectEntry>();
-	let maxObjNum = initialMaxObjNum;
-	for (const m of text.matchAll(objRe)) {
-		const objNum = Number(m[1]);
-		const genNum = Number(m[2]);
-		if (objNum > maxObjNum) maxObjNum = objNum;
-		const body = m[3];
-		if ((!body.includes('/MediaBox') && !body.includes('/CropBox')) || /stream[\r\n]/.test(body)) continue;
-		const entry = { objNum, genNum, body };
-		if (/\/Type\s*\/Page\b|\/Type\s*\/Pages\b|\/Contents\b|\/Parent\b/.test(body)) pageLikeMap.set(objNum, entry);
-		else boxOnlyMap.set(objNum, entry);
-	}
-	return {
-		candidates: pageLikeMap.size ? [...pageLikeMap.values()] : [...boxOnlyMap.values()],
-		maxObjNum,
-	};
 }
 
 /**
@@ -242,7 +219,16 @@ export async function createWidenedMarginAttachment(
 	const srcPath = await attachmentItem.getFilePathAsync?.();
 	if (!srcPath) return { ok: false, reason: 'Attachment file path not found' };
 
+	if (typeof io.stat === 'function') {
+		const info = await io.stat(srcPath).catch(() => null);
+		if (info && typeof info.size === 'number' && info.size > MAX_PDF_INPUT_BYTES) {
+			return { ok: false, reason: 'PDF exceeds maximum supported size (80 MB).' };
+		}
+	}
 	const srcBytes: Uint8Array = await io.read(srcPath);
+	if (srcBytes.byteLength > MAX_PDF_INPUT_BYTES) {
+		return { ok: false, reason: 'PDF exceeds maximum supported size (80 MB).' };
+	}
 	const widened = await widenPdfBytesAsync(srcBytes, ratios);
 	if (!widened.ok || !widened.bytes) {
 		return { ok: false, reason: widened.reason || 'Failed to widen PDF margins' };

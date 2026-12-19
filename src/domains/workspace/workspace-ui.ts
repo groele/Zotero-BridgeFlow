@@ -37,6 +37,7 @@ export class WorkspaceWindowUI {
 	private readonly onWindowBlur?: () => void;
 	private readonly boundReaderDocs = new WeakSet<Document>();
 	private readonly boundReaderTabIDs = new Set<string>();
+	private readonly readerBindRetries = new Map<string, number>();
 	private lastActivitySentAt = 0;
 	private lastBlurSentAt = 0;
 
@@ -63,8 +64,7 @@ export class WorkspaceWindowUI {
 			this.spotlightPanel?.toggle();
 		} else if (mod && !e.altKey && e.shiftKey && e.key.toLowerCase() === 't') {
 			e.preventDefault();
-			this.tabs.undoCloseTab(this.win);
-			this.scheduleRender(30);
+			void this.tabs.undoCloseTab(this.win).then(() => this.scheduleRender(30)).catch(() => {});
 		}
 	};
 
@@ -152,10 +152,16 @@ export class WorkspaceWindowUI {
 		const openIds = new Set<string>();
 		let needsRetry = false;
 		for (const tab of nativeTabs) {
-			if (!tab?.id || tab.type === 'library') continue;
+			if (!tab?.id || tab.type !== 'reader') continue;
 			openIds.add(tab.id);
+			if (Boolean((tab as any).sleeping || (tab as any).data?.sleeping)) continue;
 			const iframeDoc = getReaderPrimaryDocument((globalThis as any).Zotero?.Reader?.getByTabID?.(tab.id)) ?? undefined;
-			if (!iframeDoc) { needsRetry = true; continue; }
+			if (!iframeDoc) {
+				const retries = (this.readerBindRetries.get(tab.id) ?? 0) + 1;
+				if (retries <= 20) { this.readerBindRetries.set(tab.id, retries); needsRetry = true; }
+				continue;
+			}
+			this.readerBindRetries.delete(tab.id);
 			this.boundReaderTabIDs.add(tab.id);
 			if (this.boundReaderDocs.has(iframeDoc)) continue;
 			this.boundReaderDocs.add(iframeDoc);
@@ -167,6 +173,9 @@ export class WorkspaceWindowUI {
 		}
 		for (const prevId of this.boundReaderTabIDs) {
 			if (!openIds.has(prevId)) this.boundReaderTabIDs.delete(prevId);
+		}
+		for (const prevId of [...this.readerBindRetries.keys()]) {
+			if (!openIds.has(prevId)) this.readerBindRetries.delete(prevId);
 		}
 		if (needsRetry && !this.destroyed && !this.readerBindTimer && typeof this.win.setTimeout === 'function') {
 			this.readerBindTimer = this.win.setTimeout(() => {

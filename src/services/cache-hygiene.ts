@@ -17,6 +17,7 @@ const LEGACY_ROOT_MIGRATION_PAIRS: ReadonlyArray<readonly [legacyFile: string, m
 ];
 
 const STALE_TMP_AGE_MS = 3_600_000;
+const EXTRA_TMP_FILE_RE = /^(?:saved-palettes|figure-cache|research-data|annotation-links).*\.tmp$/i;
 
 // Ignore layout whitespace only. Keep quoted strings, duplicate keys and number literals intact.
 function jsonContents(text: string): string {
@@ -33,7 +34,7 @@ export async function sweepBridgeFlowCacheDirectory(customDir = ''): Promise<num
 	let removedCount = 0;
 	const roots = [...new Set([cacheDirectory(customDir), cacheDirectory()].filter(Boolean))];
 	const temporaryFiles = new Set<string>();
-	const sections = new Set(['citations', 'ratings', 'reading', 'workspace']);
+	const sections = new Set(['citations', 'ratings', 'reading', 'workspace', 'color-palette']);
 	for (const root of roots) {
 		for (const [legacyName, section, targetName] of LEGACY_ROOT_MIGRATION_PAIRS) {
 			temporaryFiles.add(cacheFile(root, legacyName + '.tmp'));
@@ -65,7 +66,8 @@ export async function sweepBridgeFlowCacheDirectory(customDir = ''): Promise<num
 			for (const dir of dirs) {
 				const children: string[] = await ioUtils.getChildren(dir).catch(() => []);
 				for (const childPath of children) {
-					if (!temporaryFiles.has(childPath)) continue;
+					const fileName = childPath.split(/[\\/]/).pop() || '';
+					if (!temporaryFiles.has(childPath) && !EXTRA_TMP_FILE_RE.test(fileName)) continue;
 					try {
 						const st = await ioUtils.stat(childPath);
 						if (st?.type === 'regular' && st.lastModified > 0 && now - st.lastModified > STALE_TMP_AGE_MS) {

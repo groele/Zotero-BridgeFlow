@@ -4,6 +4,8 @@ import { pickWorkspaceLayoutState, readBackup, readReadingProgressBackup, readBr
 import { parseResearch, itemRef } from './research-data.ts';
 import type { WorkspaceStateStore } from './state-store.ts';
 
+const MAX_BACKUP_IMPORT_BYTES = 32 * 1024 * 1024;
+
 interface Bundle { layout: string; reading: string; notes: string; ratings: string; research: string }
 function snapshot(store: WorkspaceStateStore): Bundle {
 	return { layout: store.exportJson(), reading: store.exportReadingJson(), notes: store.exportBriefNotesJson(),
@@ -20,6 +22,10 @@ export async function encodeBundle(bundle: Bundle, win: Window) {
 	return JSON.stringify({ format: 'bridgeflow-local', version: 1, payload, sha256: await digest(payload, win) });
 }
 export async function decodeBundle(raw: string, win: Window): Promise<Bundle> {
+	if (raw.length > MAX_BACKUP_IMPORT_BYTES
+		|| new (win as Window & typeof globalThis).TextEncoder().encode(raw).byteLength > MAX_BACKUP_IMPORT_BYTES) {
+		throw new Error('Backup exceeds maximum allowed size');
+	}
 	const box = JSON.parse(raw);
 	if (box.format !== 'bridgeflow-local' || box.version !== 1 || typeof box.payload !== 'string' ||
 		await digest(box.payload, win) !== box.sha256) throw new Error('Invalid backup');
@@ -78,14 +84,24 @@ export async function backupCenter(win: Window, store: WorkspaceStateStore, rest
 	if (choice.includes('3') && (!store.importBriefNotesJson(data.notes) || !await store.notesCache.flushNow(store.state))) fail();
 	if (choice.includes('4') && !await getActiveRatingsCache().mergeBackup(data.ratings)) fail();
 	if (choice.includes('5')) {
-		const local = store.research.value;
-		const unique = new Map([...local.rows,...incoming.rows].map(row => [JSON.stringify(row),row]));
-		local.rows = [...unique.values()];
-		local.views = { ...incoming.views, ...local.views };
+		const previous = store.research.value;
+		const unique = new Map([...previous.rows, ...incoming.rows].map(row => [JSON.stringify(row), row]));
+		const nextRevisions: typeof previous.revisions = { ...previous.revisions };
 		for (const [key, entries] of Object.entries(incoming.revisions)) {
-			local.revisions[key] = [...new Map([...(local.revisions[key] ?? []),...entries].map(e => [e.at,e])).values()].sort((a,b) => b.at-a.at).slice(0,30);
+			nextRevisions[key] = [...new Map([...(nextRevisions[key] ?? []), ...entries].map(e => [`${e.at}|${e.text}`, e])).values()]
+				.sort((a, b) => b.at - a.at)
+				.slice(0, 30);
 		}
-		if (!await store.research.save()) fail();
+		store.research.value = {
+			...previous,
+			rows: [...unique.values()],
+			views: { ...incoming.views, ...previous.views },
+			revisions: nextRevisions,
+		};
+		if (!await store.research.save()) {
+			store.research.value = previous;
+			fail();
+		}
 	}
 	win.alert(t('所选模块已恢复','Selected modules restored'));
 }

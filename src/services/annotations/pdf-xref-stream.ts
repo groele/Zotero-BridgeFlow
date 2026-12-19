@@ -26,21 +26,118 @@ export function decodeLatin1(bytes: Uint8Array): string {
 	return chunks.join('');
 }
 
-async function inflateFlateBytes(compressed: Uint8Array): Promise<Uint8Array | null> {
+const MAX_FLATEDECODE_BYTES = 16 * 1024 * 1024;
+const MAX_CUMULATIVE_OBJSTM_BYTES = 64 * 1024 * 1024;
+const MAX_OBJSTM_COUNT = 500;
+
+function isPdfDigit(code: number): boolean {
+	return code >= 48 && code <= 57;
+}
+
+function isPdfWhitespace(code: number): boolean {
+	return code === 32 || code === 9 || code === 10 || code === 13 || code === 12 || code === 0;
+}
+
+function isPdfWordChar(code: number): boolean {
+	return isPdfDigit(code) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95;
+}
+
+/**
+ * Single-pass O(N) indexOf-based scanner for PDF indirect object headers (`N G obj`).
+ * Replaces cross-file lazy regexes to eliminate quadratic backtracking DoS.
+ */
+export function scanPdfObjectHeader(text: string, from: number): {
+	readonly objNum: number;
+	readonly genNum: number;
+	readonly bodyStart: number;
+} | null {
+	let cursor = from;
+	const len = text.length;
+	while (cursor < len) {
+		const objIdx = text.indexOf('obj', cursor);
+		if (objIdx === -1) return null;
+		const afterObj = objIdx + 3;
+		cursor = afterObj;
+		if (afterObj < len && isPdfWordChar(text.charCodeAt(afterObj))) continue;
+		if (objIdx === 0 || !isPdfWhitespace(text.charCodeAt(objIdx - 1))) continue;
+
+		let p = objIdx - 1;
+		while (p >= 0 && isPdfWhitespace(text.charCodeAt(p))) p--;
+		const genEnd = p + 1;
+		while (p >= 0 && isPdfDigit(text.charCodeAt(p))) p--;
+		const genStart = p + 1;
+		if (genStart === genEnd || p < 0 || !isPdfWhitespace(text.charCodeAt(p))) continue;
+
+		while (p >= 0 && isPdfWhitespace(text.charCodeAt(p))) p--;
+		const numEnd = p + 1;
+		while (p >= 0 && isPdfDigit(text.charCodeAt(p))) p--;
+		const numStart = p + 1;
+		if (numStart === numEnd) continue;
+		if (p >= 0 && isPdfWordChar(text.charCodeAt(p))) continue;
+
+		return {
+			objNum: Number(text.slice(numStart, numEnd)),
+			genNum: Number(text.slice(genStart, genEnd)),
+			bodyStart: afterObj,
+		};
+	}
+	return null;
+}
+
+async function inflateFlateBytes(
+	compressed: Uint8Array,
+	maxBytes = MAX_FLATEDECODE_BYTES,
+): Promise<Uint8Array | null> {
 	const Ds = (globalThis as { DecompressionStream?: typeof DecompressionStream }).DecompressionStream;
 	if (!Ds) return null;
+	const ds = new Ds('deflate');
+	const writer = ds.writable.getWriter();
+	const reader = ds.readable.getReader();
+	const copy = new Uint8Array(compressed.byteLength);
+	copy.set(compressed);
+	const writePromise = writer.write(copy).then(() => writer.close()).catch(() => {});
+
+	const chunks: Uint8Array[] = [];
+	let total = 0;
+	let exceeded = false;
 	try {
-		const ds = new Ds('deflate');
-		const writer = ds.writable.getWriter();
-		const copy = new Uint8Array(compressed.byteLength);
-		copy.set(compressed);
-		await writer.write(copy);
-		await writer.close();
-		const buf = await new Response(ds.readable).arrayBuffer();
-		return new Uint8Array(buf);
-	} catch {
+		while (true) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			if (!value || !value.byteLength) continue;
+			total += value.byteLength;
+			if (total > maxBytes) {
+				exceeded = true;
+				await reader.cancel('Decompressed stream exceeded limit').catch(() => {});
+				await writePromise;
+				throw new Error(`FlateDecode stream exceeded ${maxBytes} byte limit`);
+			}
+			chunks.push(value);
+		}
+		await writePromise;
+	} catch (error) {
+		if (exceeded) throw error;
+		await reader.cancel().catch(() => {});
+		await writePromise;
 		return null;
 	}
+
+	const out = new Uint8Array(total);
+	let offset = 0;
+	for (const c of chunks) {
+		out.set(c, offset);
+		offset += c.byteLength;
+	}
+	return out;
+}
+
+function findStreamDataStart(text: string, from: number, limit: number): number {
+	const streamIdx = text.indexOf('stream', from);
+	if (streamIdx === -1 || (limit !== -1 && streamIdx >= limit)) return -1;
+	const after = streamIdx + 6;
+	if (text.charCodeAt(after) === 13 && text.charCodeAt(after + 1) === 10) return after + 2;
+	if (text.charCodeAt(after) === 13 || text.charCodeAt(after) === 10) return after + 1;
+	return -1;
 }
 
 /**
@@ -52,12 +149,27 @@ export async function extractObjStmPageObjects(pdfBytes: Uint8Array, text: strin
 }> {
 	const objects: PdfObjectEntry[] = [];
 	let maxObjNum = 0;
-	const objStmRe = /(\d+)\s+(\d+)\s+obj\b([\s\S]*?)stream(?:\r\n|\r|\n)/g;
-	for (const m of text.matchAll(objStmRe)) {
-		const stmObjNum = Number(m[1]);
-		if (stmObjNum > maxObjNum) maxObjNum = stmObjNum;
-		const dict = m[3];
+	let cumulativeBytes = 0;
+	let objStmCount = 0;
+	let cursor = 0;
+
+	while (cursor < text.length) {
+		const header = scanPdfObjectHeader(text, cursor);
+		if (!header) break;
+		if (header.objNum > maxObjNum) maxObjNum = header.objNum;
+
+		const endObjIdx = text.indexOf('endobj', header.bodyStart);
+		const streamStart = findStreamDataStart(text, header.bodyStart, endObjIdx);
+		if (streamStart === -1) {
+			if (endObjIdx === -1) break;
+			cursor = endObjIdx + 6;
+			continue;
+		}
+		const dict = text.slice(header.bodyStart, streamStart - 1);
+		cursor = endObjIdx === -1 ? streamStart : endObjIdx + 6;
 		if (!/\/Type\s*\/ObjStm\b/.test(dict)) continue;
+
+		if (++objStmCount > MAX_OBJSTM_COUNT) break;
 
 		const firstMatch = dict.match(/\/First\s+(\d+)/);
 		const nMatch = dict.match(/\/N\s+(\d+)/);
@@ -65,20 +177,27 @@ export async function extractObjStmPageObjects(pdfBytes: Uint8Array, text: strin
 		if (!firstMatch || !nMatch) continue;
 		const first = Number(firstMatch[1]);
 		const count = Number(nMatch[1]);
-		const streamStart = (m.index ?? 0) + m[0].length;
 		let streamEnd = lenMatch ? streamStart + Number(lenMatch[1]) : text.indexOf('endstream', streamStart);
 		if (streamEnd <= streamStart || streamEnd > pdfBytes.length) {
 			streamEnd = text.indexOf('endstream', streamStart);
 		}
 		if (streamEnd <= streamStart) continue;
+		if (streamEnd > cursor) {
+			const nextEndObj = text.indexOf('endobj', streamEnd);
+			cursor = nextEndObj === -1 ? streamEnd : nextEndObj + 6;
+		}
 
 		let rawSlice = pdfBytes.subarray(streamStart, streamEnd);
 		const hasFilter = /\/Filter\b/.test(dict);
 		if (hasFilter) {
 			if (!/\/Filter\s*(?:\[\s*)?\/FlateDecode\b/.test(dict)) continue;
-			const inflated = await inflateFlateBytes(rawSlice);
+			const inflated = await inflateFlateBytes(rawSlice, MAX_FLATEDECODE_BYTES);
 			if (!inflated) continue;
 			rawSlice = inflated;
+		}
+		cumulativeBytes += rawSlice.byteLength;
+		if (cumulativeBytes > MAX_CUMULATIVE_OBJSTM_BYTES) {
+			throw new Error(`Cumulative /ObjStm decompressed size exceeded ${MAX_CUMULATIVE_OBJSTM_BYTES} byte limit`);
 		}
 		const decoded = decodeLatin1(rawSlice);
 		if (first > decoded.length) continue;
@@ -108,6 +227,62 @@ export async function extractObjStmPageObjects(pdfBytes: Uint8Array, text: strin
 }
 
 /**
+ * Collects top-level uncompressed page-like object dictionaries using the single-pass scanner.
+ */
+export function collectTopLevelPageObjects(text: string, initialMaxObjNum: number): {
+	readonly candidates: PdfObjectEntry[];
+	readonly maxObjNum: number;
+} {
+	const pageLikeMap = new Map<number, PdfObjectEntry>();
+	const boxOnlyMap = new Map<number, PdfObjectEntry>();
+	let maxObjNum = initialMaxObjNum;
+	let cursor = 0;
+	while (cursor < text.length) {
+		const header = scanPdfObjectHeader(text, cursor);
+		if (!header) break;
+		if (header.objNum > maxObjNum) maxObjNum = header.objNum;
+		const endObjIdx = text.indexOf('endobj', header.bodyStart);
+		if (endObjIdx === -1) break;
+		cursor = endObjIdx + 6;
+		const body = text.slice(header.bodyStart, endObjIdx);
+		if ((!body.includes('/MediaBox') && !body.includes('/CropBox')) || /stream[\r\n]/.test(body)) continue;
+		const entry = { objNum: header.objNum, genNum: header.genNum, body };
+		if (/\/Type\s*\/Page\b|\/Type\s*\/Pages\b|\/Contents\b|\/Parent\b/.test(body)) pageLikeMap.set(header.objNum, entry);
+		else boxOnlyMap.set(header.objNum, entry);
+	}
+	return { candidates: pageLikeMap.size ? [...pageLikeMap.values()] : [...boxOnlyMap.values()], maxObjNum };
+}
+
+/**
+ * Builds an incremental update with a classic xref table and trailer.
+ */
+export function buildClassicXrefIncrementalUpdate(
+	baseLen: number,
+	updatedObjects: readonly PdfObjectEntry[],
+	maxObjNum: number,
+	rootRef: string,
+	prevXref: number,
+	extraTrailer?: { readonly infoRef?: string; readonly idEntry?: string },
+): Uint8Array {
+	let appendStr = '\n';
+	const offsets: PdfOffsetEntry[] = [];
+	for (const u of updatedObjects) {
+		offsets.push({ objNum: u.objNum, genNum: u.genNum, offset: baseLen + appendStr.length });
+		appendStr += `${u.objNum} ${u.genNum} obj${u.body}endobj\n`;
+	}
+	const xrefOffset = baseLen + appendStr.length;
+	appendStr += 'xref\n';
+	for (const o of offsets) {
+		appendStr += `${o.objNum} 1\n${String(o.offset).padStart(10, '0')} ${String(o.genNum).padStart(5, '0')} n \n`;
+	}
+	const trailerParts = [`/Size ${maxObjNum + 1}`, `/Root ${rootRef}`, `/Prev ${prevXref}`];
+	if (extraTrailer?.infoRef) trailerParts.push(`/Info ${extraTrailer.infoRef}`);
+	if (extraTrailer?.idEntry) trailerParts.push(`/ID ${extraTrailer.idEntry}`);
+	appendStr += `trailer\n<< ${trailerParts.join(' ')} >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+	return encodeLatin1(appendStr);
+}
+
+/**
  * Builds an ISO 32000-1 compliant incremental update with an uncompressed /Type /XRef stream
  * so PDF 1.5+ files whose previous startxref points to an XRef stream remain valid.
  */
@@ -117,6 +292,7 @@ export function buildXrefStreamIncrementalUpdate(
 	maxObjNum: number,
 	rootRef: string,
 	prevXref: number,
+	extraTrailer?: { readonly infoRef?: string; readonly idEntry?: string },
 ): Uint8Array {
 	const chunks: Uint8Array[] = [encodeLatin1('\n')];
 	let cursor = baseLen + 1;
@@ -146,8 +322,12 @@ export function buildXrefStreamIncrementalUpdate(
 		view.setUint16(pos + 5, offsets[i].genNum & 0xffff, false);
 	}
 
+	const extraParts: string[] = [];
+	if (extraTrailer?.infoRef) extraParts.push(`/Info ${extraTrailer.infoRef}`);
+	if (extraTrailer?.idEntry) extraParts.push(`/ID ${extraTrailer.idEntry}`);
+	const extraStr = extraParts.length ? ` ${extraParts.join(' ')}` : '';
 	const dictHead = encodeLatin1(
-		`${xrefObjNum} 0 obj << /Type /XRef /Size ${xrefObjNum + 1} /Root ${rootRef} /Prev ${prevXref} /W [1 4 2] /Index [${indexParts.join(' ')}] /Length ${streamBytes.length} >>\nstream\n`,
+		`${xrefObjNum} 0 obj << /Type /XRef /Size ${xrefObjNum + 1} /Root ${rootRef} /Prev ${prevXref}${extraStr} /W [1 4 2] /Index [${indexParts.join(' ')}] /Length ${streamBytes.length} >>\nstream\n`,
 	);
 	const dictTail = encodeLatin1(`\nendstream\nendobj\nstartxref\n${xrefOffset}\n%%EOF\n`);
 	chunks.push(dictHead, streamBytes, dictTail);

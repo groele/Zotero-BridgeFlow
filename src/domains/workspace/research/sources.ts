@@ -43,7 +43,8 @@ export function sources(win:Window) {
 	}
 	async function jump(row:Evidence) {
 		const pdf=find(row.attachment);
-		if (!pdf || itemRef(items.get(pdf.parentItemID || 0))!==row.item) throw new Error('PDF unavailable');
+		const parent=pdf ? items.get(pdf.parentItemID || 0) : undefined;
+		if (!pdf || !parent || parent.deleted || itemRef(parent)!==row.item) throw new Error('PDF unavailable');
 		const ann=find(row.annotation);
 		const loc=ann?.parentItemID===pdf.id ? {annotationID:ann.key} : {};
 		if (!await openAttachmentReaderTab(pdf.id,{pageIndex:Math.max(0,Number(row.page)-1),...loc})) throw new Error('Cannot open PDF');
@@ -74,6 +75,9 @@ export class AnnotationIndex {
 			const root=this.parent.get(id) ?? id;
 			const cached=this.entries.get(root);
 			if(cached) {this.size-=cached.size;this.entries.delete(root);}
+			for(const [childId, parentId] of this.parent.entries()) {
+				if (parentId === root) this.parent.delete(childId);
+			}
 		}
 	}
 	read(paper:Paper,api:Sources) {
@@ -134,7 +138,7 @@ export async function searchPapers(papers:Paper[]|AsyncIterable<Paper[]>,api:Sou
 	return {out,skipped,scanned};
 }
 export function csv(rows:Evidence[]) {
-	const escape=(text:string)=>'"'+(/^\s*[=+@-]/.test(text)?"'":'')+text.replace(/"/g,'""')+'"';
+	const escape=(text:string)=>'"'+(/^(?:[\s\t\r]*[=+@-]|[\t\r])/.test(text)?"'":'')+text.replace(/"/g,'""')+'"';
 	if (!rows.length) return '';
 	const keys=Object.keys(rows[0]) as (keyof Evidence)[];
 	return [keys.join(','),...rows.map(row=>keys.map(k=>escape(row[k])).join(','))].join('\r\n');

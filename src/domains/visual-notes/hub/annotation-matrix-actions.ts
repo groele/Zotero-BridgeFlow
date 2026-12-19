@@ -23,7 +23,7 @@ export function mountAnnotationMatrixFooterActions(opts: {
 	selectedIDs: ReadonlySet<number>;
 	getCurrentMatrix: () => AnnotationMatrix;
 	flushFilterIfPending: () => void;
-}): HTMLElement {
+}): { actions: HTMLElement; cleanup: () => void } {
 	const { doc, win, title, libraryID, prefs, bus, clipboard, statusEl, selectedIDs, getCurrentMatrix, flushFilterIfPending } = opts;
 	const zh = isChineseLocale(doc);
 	const hostZotero = (globalThis as unknown as { Zotero?: { Items?: { get?: (id: number) => unknown }; Notes?: { open?: (id: number, a?: unknown, o?: unknown) => Promise<unknown> } } }).Zotero;
@@ -77,6 +77,7 @@ export function mountAnnotationMatrixFooterActions(opts: {
 			});
 		});
 	}
+	let cleanup = () => {};
 	if (bus && prefs.get('modules.wordCite.enable')) {
 		let pendingUnsub: (() => void) | null = null;
 		let pendingTimer: ReturnType<typeof setTimeout> | null = null;
@@ -85,6 +86,7 @@ export function mountAnnotationMatrixFooterActions(opts: {
 			pendingUnsub?.();
 			pendingUnsub = null;
 		};
+		cleanup = clearPending;
 		mkBtn(zh ? '合并插入 Word' : 'Insert to Word', false, () => {
 			const ids = getCurrentMatrix().rows.filter((r) => selectedIDs.has(r.itemID)).map((r) => r.itemID);
 			if (!ids.length) {
@@ -114,5 +116,5 @@ export function mountAnnotationMatrixFooterActions(opts: {
 		});
 	}
 
-	return actions;
+	return { actions, cleanup };
 }

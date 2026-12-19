@@ -6,7 +6,7 @@ import { runWordCommand } from './word-command.ts';
 
 function isTransientComError(error: unknown): boolean {
 	const msg = (error instanceof Error ? error.message : String(error || '')).toLowerCase();
-	return msg.includes('0x80010001') || msg.includes('rpc_e_call_rejected') || msg.includes('call was rejected') || msg.includes('busy');
+	return msg.includes('0x80010001') || msg.includes('rpc_e_call_rejected') || msg.includes('call was rejected');
 }
 
 async function retryComCall<T>(fn: () => Promise<T>): Promise<T> {
@@ -64,9 +64,15 @@ export async function findCitationFieldIndex(
 	const cached = fields.indexOf(raw);
 	if (cached >= 0) return cached;
 	const end = fields.length - 1;
-	if (newlyAdded && await fields[end].equals(raw)) return end;
+	if (newlyAdded) {
+		try {
+			if (await fields[end].equals(raw)) return end;
+		} catch { /* ignore corrupted field proxy */ }
+	}
 	for (let i = 0; i < (newlyAdded ? end : fields.length); i++) {
-		if (await fields[i].equals(raw)) return i;
+		try {
+			if (await fields[i].equals(raw)) return i;
+		} catch { /* ignore corrupted field proxy */ }
 	}
 	return -1;
 }
@@ -156,10 +162,10 @@ export async function insertItemsIntoWord(
 				}
 			} else {
 				newField = true;
-				const raw = await retryComCall(() => this.addField(true));
+				writeAttempted = true;
+				const raw = await this.addField(true);
 				// Zotero may return an existing field if the cursor moved during addField().
 				// If the adapter cannot identify the returned field, leave it untouched.
-				writeAttempted = true;
 				const code = (await raw.getCode()).trim();
 				writeAttempted = false;
 				if (code !== 'TEMP') {

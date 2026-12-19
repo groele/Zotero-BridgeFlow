@@ -8,7 +8,13 @@ import {
 	mapCslCreators,
 	populateZoteroItemFromCsl,
 } from './orphan-csl-mapper.ts';
-import { classifySyncSafeRelinkUris, normalizeDoi, rememberRelinkedItemUris, resolveItemIdFromUris } from './orphan-identity.ts';
+import {
+	classifySyncSafeRelinkUris,
+	extractFirstAuthorAndYear,
+	normalizeDoi,
+	rememberRelinkedItemUris,
+	resolveItemIdFromUris,
+} from './orphan-identity.ts';
 
 /** Resolves the library an orphan citation came from; falls back to the user library when unknown or read-only. */
 export function resolveOrphanLibraryID(orphan: OrphanCitationInfo, fallbackLibraryID: number): number {
@@ -224,14 +230,38 @@ export async function recoverOrphanCitations(
 				const existing = typeof hostItems?.getAsync === 'function'
 					? await hostItems.getAsync(orphan.itemID)
 					: hostItems?.get?.(orphan.itemID);
+				const readField = (field: string): string => {
+					try {
+						return typeof existing?.getField === 'function' ? String(existing.getField(field) || '').trim() : '';
+					} catch {
+						return '';
+					}
+				};
+				const normTitle = (raw: unknown): string => {
+					const text = Array.isArray(raw) ? String(raw[0] ?? '') : String(raw ?? '');
+					return text.replace(/<[^>]*>/g, ' ').normalize('NFC').toLowerCase().replace(/[\p{P}\p{S}\s]+/gu, ' ').trim();
+				};
 				const hasMetaMismatch = () => {
 					if (!existing || !orphan.itemData) return false;
-					const cslDoi = String(orphan.itemData.DOI || '').trim().toLowerCase();
-					const itemDoi = String(existing.getField?.('DOI') || '').trim().toLowerCase();
-					if (cslDoi && itemDoi && cslDoi !== itemDoi) return true;
-					const cslTitle = String(orphan.itemData.title || '').trim().toLowerCase();
-					const itemTitle = String(existing.getField?.('title') || '').trim().toLowerCase();
-					return Boolean(cslTitle && itemTitle && cslTitle !== itemTitle);
+					const cslDoi = normalizeDoi(orphan.itemData.DOI);
+					const itemDoi = normalizeDoi(readField('DOI'));
+					if (cslDoi && itemDoi) return cslDoi !== itemDoi;
+					const cslTitle = normTitle(orphan.itemData.title);
+					const itemTitle = normTitle(readField('title'));
+					if (cslTitle && itemTitle && cslTitle !== itemTitle) return true;
+					if (!cslDoi && !itemDoi && cslTitle && itemTitle && cslTitle === itemTitle) {
+						const { author: cslAuthor, year: cslYear } = extractFirstAuthorAndYear(orphan.itemData);
+						let itemAuthor = '';
+						try {
+							const creators = typeof existing.getCreators === 'function' ? existing.getCreators() : null;
+							const c0 = Array.isArray(creators) ? creators[0] : null;
+							itemAuthor = String(c0?.lastName || c0?.name || existing.firstCreator || '').trim();
+						} catch { /* ignore */ }
+						const itemYear = (readField('year') || readField('date')).match(/\d{4}/)?.[0] || '';
+						if (cslAuthor && itemAuthor && cslAuthor.normalize('NFC').toLowerCase() !== itemAuthor.normalize('NFC').toLowerCase()) return true;
+						if (cslYear && itemYear && cslYear !== itemYear) return true;
+					}
+					return false;
 				};
 				if (existing && existing.isRegularItem?.() !== false
 					&& (orphan.uris?.length ? resolveItemIdFromUris(orphan.uris, ZoteroObj, hostItems) === orphan.itemID : !hasMetaMismatch())) {
@@ -250,10 +280,15 @@ export async function recoverOrphanCitations(
 						...(typeof existing.getNotes === 'function' ? existing.getNotes(true) || [] : []),
 					];
 					for (const cid of childIDs) {
-						const child = typeof hostItems?.getAsync === 'function' ? await hostItems.getAsync(cid).catch(() => null) : hostItems?.get?.(cid);
-						if (child && child.deleted === true) {
-							child.deleted = false;
-							await saveInTx(child);
+						try {
+							const child = typeof hostItems?.getAsync === 'function' ? await hostItems.getAsync(cid).catch(() => null) : hostItems?.get?.(cid);
+							if (child && child.deleted === true) {
+								child.deleted = false;
+								await saveInTx(child);
+							}
+						} catch (err) {
+							if (typeof ZoteroObj?.logError === 'function') ZoteroObj.logError(err);
+							else console.error('word-cite:restore-child', err);
 						}
 					}
 					restoredIDs.add(orphan.itemID);

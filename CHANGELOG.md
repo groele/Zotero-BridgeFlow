@@ -1,3 +1,9 @@
+## v3.1.8 - 2026-12-19
+
+- **安全与防 DoS 加固**：修复 Word 文档名解析在 `decodeURIComponent` 后可触发的指数级 ReDoS（改为归一化+线性正则）；为 PDF 留白生成增加 80MB 输入上限、16MB 单流与 64MB 累计 `FlateDecode` 解压上限、500 `/ObjStm` 上限及单次 `indexOf` 扫描，并保留 `/Info` 与 `/ID`；为标注矩阵与科研工作台 CSV 导出补齐公式注入防护，修复 Markdown 管道符与换行转义；移除剪贴板服务的弱正则 HTML 剥离回退。
+- **Word 引用学术安全与 Win32 鲁棒性**：移除 `addField(true)` 非幂等重试并在调用前预置 `writeAttempted = true`，收窄瞬时 COM 忙判定并隔离单元素 `equals()` 异常；修复 `GetAncestor` ctypes 空指针真值回退缺陷并在激活前复核 `isWinWordWindow`；`hasMetaMismatch()` 复用 `normalizeDoi()`、归一化标题与作者/年份核验并隔离单子条目恢复异常；`runFieldSearch` 改为分块 `Promise.allSettled`；修复 `drag-cite-controller` 6 秒超时永久禁用窗口与吞掉 `uncertain-write` 警告；标签治理在停用或重命名时保留只读/未加载条目归属。
+- **持久化、迁移与全链路鲁棒性**：修复 `runHarvestAndCleanExtraRemarks` 在 `syncRemarkToExtra` 为真时反删刚迁入简记的严重隐患并保留冲突 Extra；修复 `AnnotationLinkIndex.persistNow()` 未加载完成即覆写空索引及 `dispose()` 漏刷；清空 `briefNoteEntries` 时同步清理替代键匹配条目；`ItemRatingsDiskCache.mergeBackup` 保护并发写入；`backup-center` 增加 32MB 导入上限并暂存科研修订状态；`cache-hygiene` 补全 `color-palette` 与遗漏 `.tmp` 清理；修复 `daily-reconcile` 真实 ISO 周校验与跨年周目标父年份；修复 `reader-tab-deck` 已销毁激活、`pdf-preview-section` 锁状态清理、`fitOklabToSrgb` NaN 防护、`color-palette-extract` 全白图回退、`annotation-matrix-modal` 清理泄漏、`pref-service`/`preferences.ts`/`plugin-kernel` 异常隔离与 `bindOpenReaderDocs` 无限轮询。
+
 ## v3.1.7 - 2026-12-19
 
 - 修复若干生命周期清理、并发与边界缺陷：

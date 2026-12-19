@@ -100,15 +100,18 @@ export function writeItemRemarkWithSync(
 		if (clean) clearItemRemarkLocalSuppression(targetID);
 		else markItemRemarkClearedLocally(targetID);
 	}
-	if (id > 0 || parentID > 0) clearExtraRemarkCache([id, parentID].filter((n) => n > 0));
+	const clearedAttIDs: number[] = [];
+	if (!clean && isRegularValidItem(item) && typeof item.getAttachments === 'function') {
+		for (const attID of item.getAttachments() || []) {
+			if (attID > 0) clearedAttIDs.push(attID);
+		}
+	}
+	const cacheIDs = [id, parentID, ...clearedAttIDs].filter((n) => n > 0);
+	if (cacheIDs.length) clearExtraRemarkCache(cacheIDs);
 	if (dataSource) {
 		if (targetID > 0) dataSource.setRemark(targetID, clean, true);
 		if (id > 0 && id !== targetID) dataSource.setRemark(id, clean, true);
-		if (!clean && isRegularValidItem(item) && typeof item.getAttachments === 'function') {
-			for (const attID of item.getAttachments() || []) {
-				if (attID > 0) dataSource.setRemark(attID, '', true);
-			}
-		}
+		for (const attID of clearedAttIDs) dataSource.setRemark(attID, '', true);
 	}
 	if (syncToExtra && targetID > 0) {
 		void syncItemRemarkToExtra(targetID, clean);

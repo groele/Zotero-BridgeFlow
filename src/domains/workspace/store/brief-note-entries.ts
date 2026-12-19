@@ -147,6 +147,7 @@ export function setPortableItemRemark(
 		: itemID;
 	const parentObj = canonicalID === itemID ? item : hostItems?.get?.(canonicalID);
 	const identity = buildBriefNoteItemIdentity(parentObj ?? item, canonicalID);
+	const replacedKeys = extractReplacedItemKeys(parentObj ?? item);
 	const previousText = getPortableItemRemark(state, canonicalID);
 
 	const canonicalKey = `item:${canonicalID}`;
@@ -191,8 +192,16 @@ export function setPortableItemRemark(
 				delete state.briefNoteEntries[identity.uid];
 				changed = true;
 			}
+			const titleYearMatches = identity.titleYear
+				? Object.entries(state.briefNoteEntries).filter(([, e]) => e.titleYear === identity.titleYear && e.text)
+				: [];
+			const singleTitleYearUid = titleYearMatches.length === 1 ? titleYearMatches[0][0] : '';
 			for (const [uid, entry] of Object.entries(state.briefNoteEntries)) {
-				if ((identity.itemKey && entry.itemKey === identity.itemKey) || (!identity.itemKey && entry.itemID === canonicalID)) {
+				const matchKey = identity.itemKey ? entry.itemKey === identity.itemKey : entry.itemID === canonicalID;
+				const matchReplaced = Boolean(entry.itemKey && replacedKeys.includes(entry.itemKey));
+				const matchDoi = Boolean(identity.doi && entry.doi && entry.doi === identity.doi);
+				const matchTitleYear = Boolean(singleTitleYearUid && uid === singleTitleYearUid);
+				if (matchKey || matchReplaced || matchDoi || matchTitleYear) {
 					delete state.briefNoteEntries[uid];
 					changed = true;
 				}

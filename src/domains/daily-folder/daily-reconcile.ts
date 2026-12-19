@@ -3,7 +3,7 @@ import { ensureCollection, isDailyLibraryWritable, resolveDailyLibraryID } from 
 
 const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_MONTH_RE = /^\d{4}-(?:0[1-9]|1[0-2])$/;
-const ISO_WEEK_RE = /^\d{4}-W\d{2}$/;
+const ISO_WEEK_RE = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/;
 const ISO_YEAR_RE = /^\d{4}$/;
 
 const inFlightReconcile = new Map<string, Promise<void>>();
@@ -40,15 +40,18 @@ async function moveItemsBetween(source: any, target: any): Promise<void> {
 	}
 }
 
+function isoWeekOfDay(day: string): string {
+	const d = new Date(day + 'T00:00:00Z');
+	const dayNum = d.getUTCDay() || 7;
+	d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+	const weekYear = d.getUTCFullYear();
+	const yearStart = new Date(Date.UTC(weekYear, 0, 1));
+	const weekNum = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+	return `${weekYear}-W${String(weekNum).padStart(2, '0')}`;
+}
+
 function validWeekDay(weekPrefix: string, day: string): boolean {
-	if (!validDay(day)) return false;
-	const weekYear = Number(weekPrefix.slice(0, 4));
-	const weekNum = Number(weekPrefix.slice(6, 8));
-	const dayYear = Number(day.slice(0, 4));
-	if (dayYear === weekYear) return true;
-	const dayMonth = day.slice(5, 7);
-	return (weekNum === 1 && dayYear === weekYear - 1 && dayMonth === '12')
-		|| (weekNum >= 52 && dayYear === weekYear + 1 && dayMonth === '01');
+	return ISO_WEEK_RE.test(weekPrefix) && validDay(day) && isoWeekOfDay(day) === weekPrefix;
 }
 
 function validChild(parent: any, name: string): boolean {
@@ -106,8 +109,13 @@ async function dedupeSiblings(z: any, nodes: any[]): Promise<any[]> {
 }
 
 async function relocateMisplacedDay(win: Window, z: any, yearNode: any, dayNode: any, dayKey: string, libraryID: number): Promise<void> {
+	const dayYear = dayKey.slice(0, 4);
+	const targetYearNode = dayYear === String(yearNode?.name || '').trim()
+		? yearNode
+		: (yearNode?.parentID ? await ensureCollection(win, dayYear, yearNode.parentID, libraryID) : null);
+	if (!targetYearNode) return;
 	const monthName = dayKey.slice(0, 7);
-	const monthNode = await ensureCollection(win, monthName, yearNode.id, libraryID);
+	const monthNode = await ensureCollection(win, monthName, targetYearNode.id, libraryID);
 	if (!monthNode) return;
 	const monthDays = await getChildren(monthNode);
 	const existingDay = monthDays.find((c: any) => String(c?.name || '').trim() === dayKey);
@@ -186,7 +194,7 @@ export async function reviewDailyRepair(win: Window, rootName: string) {
 	if (!isDailyLibraryWritable(win,libraryID)) return win.alert(t('当前文库只读','Read-only library'));
 	const z = (win as unknown as { Zotero: { Collections: {getByLibrary(id:number): {name:string;parentID:number;id:number}[]} } }).Zotero;
 	const root = rootName.trim() || 'Daily Folder';
-	const roots = z.Collections.getByLibrary(libraryID).filter(c => !c.parentID && c.name.trim() === root);
+	const roots = (z.Collections.getByLibrary(libraryID) || []).filter(c => !c.parentID && c.name.trim() === root);
 	const lines:string[]=[];
 	async function inspect(nodes: typeof roots, prefix:string) {
 		const seen=new Map<string,number>();

@@ -4,9 +4,20 @@ import { isItemWritable } from './item-resolution.ts';
 const REMARK_PREFIX = 'BridgeFlow-Remark:';
 const REMARK_LINE_RE = /^BridgeFlow-Remark:\s*(.*)$/i;
 const OBSERVED_EXTRA_LIMIT = 5000;
+const SUPPRESSED_EXTRA_LIMIT = 5000;
 const inFlightRemarkOverrides = new Map<number, string>();
 const suppressedExtraItemIDs = new Set<number>();
 const lastObservedExtraRemarks = new Map<number, string>();
+
+function recordSuppressedExtraItemID(itemID: number): void {
+	if (itemID <= 0) return;
+	if (suppressedExtraItemIDs.has(itemID)) suppressedExtraItemIDs.delete(itemID);
+	else if (suppressedExtraItemIDs.size >= SUPPRESSED_EXTRA_LIMIT) {
+		const oldest = suppressedExtraItemIDs.values().next().value;
+		if (oldest !== undefined) suppressedExtraItemIDs.delete(oldest);
+	}
+	suppressedExtraItemIDs.add(itemID);
+}
 
 function recordObservedExtraRemark(itemID: number, remark: string): void {
 	if (itemID <= 0) return;
@@ -44,7 +55,7 @@ export function reconcileRemarkFromExtra(
 	if (hadObserved) {
 		if (extraRemark === prevObserved || extraRemark === current) return false;
 		if (extraRemark) suppressedExtraItemIDs.delete(itemID);
-		else suppressedExtraItemIDs.add(itemID);
+		else recordSuppressedExtraItemID(itemID);
 		applyRemark(itemID, extraRemark);
 		return true;
 	}
@@ -54,7 +65,7 @@ export function reconcileRemarkFromExtra(
 }
 
 export function markItemRemarkClearedLocally(itemID: number): void {
-	if (itemID > 0) suppressedExtraItemIDs.add(itemID);
+	recordSuppressedExtraItemID(itemID);
 }
 
 export function clearItemRemarkLocalSuppression(itemID?: number): void {

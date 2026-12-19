@@ -51,6 +51,11 @@ export class ItemRatingsDiskCache {
 	private file: DurableCacheFile;
 	private root: string;
 	private initialized = false;
+	private readonly mergeRollbackTrackers = new Set<Set<string>>();
+
+	private recordKeyMutation(key: string): void {
+		for (const tracker of this.mergeRollbackTrackers) tracker.add(key);
+	}
 
 	constructor(customDir = '') {
 		this.root = customDir;
@@ -104,20 +109,24 @@ export class ItemRatingsDiskCache {
 		let changed = prev !== clamped;
 		if (fallback && fallback in this.ratings) {
 			delete this.ratings[fallback];
+			this.recordKeyMutation(fallback);
 			changed = true;
 		}
 		if (clamped > 0) {
 			if (this.ratings[primary] !== clamped) {
 				this.ratings[primary] = clamped;
+				this.recordKeyMutation(primary);
 				changed = true;
 			}
 		} else if (keepZeroTombstone) {
 			if (!prevHas || this.ratings[primary] !== 0) {
 				this.ratings[primary] = 0;
+				this.recordKeyMutation(primary);
 				changed = true;
 			}
 		} else if (primary in this.ratings) {
 			delete this.ratings[primary];
+			this.recordKeyMutation(primary);
 			changed = true;
 		}
 		if (changed) this.scheduleSave(immediate);
@@ -128,10 +137,21 @@ export class ItemRatingsDiskCache {
 		const parsed = parseRatingsPayload(raw);
 		if (!parsed) return false;
 		const previous = this.ratings;
+		const mutatedKeys = new Set<string>();
+		this.mergeRollbackTrackers.add(mutatedKeys);
 		this.ratings = { ...parsed, ...previous };
-		if (await this.flushNow()) return true;
-		this.ratings = previous;
-		return false;
+		try {
+			if (await this.flushNow()) return true;
+			const rolledBack: Record<string, number> = { ...previous };
+			for (const key of mutatedKeys) {
+				if (key in this.ratings) rolledBack[key] = this.ratings[key];
+				else delete rolledBack[key];
+			}
+			this.ratings = rolledBack;
+			return false;
+		} finally {
+			this.mergeRollbackTrackers.delete(mutatedKeys);
+		}
 	}
 
 	getCount(): number {
@@ -172,6 +192,10 @@ export class ItemRatingsDiskCache {
 	}
 
 	flushNow(): Promise<boolean> {
+		if (this.flushTimer !== null) {
+			clearTimeout(this.flushTimer);
+			this.flushTimer = null;
+		}
 		return this.file.write(() => this.exportJson());
 	}
 

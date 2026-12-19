@@ -42,12 +42,7 @@ export class UnifiedClipboardService {
 		const cleanText = String(text || '').trim();
 		const rawHtml = plainOnly ? '' : String(html || '');
 		const mainDoc = (globalThis as any).Zotero?.getMainWindow?.()?.document ?? null;
-		const hasParser = Boolean(mainDoc?.defaultView?.DOMParser || (globalThis as any).DOMParser);
-		const cleanHtml = rawHtml
-			? (hasParser
-				? sanitizeCitationHtml(mainDoc, rawHtml)
-				: rawHtml.replace(/<(script|style|iframe|object|embed)\b[\s\S]*?<\/\1>/gi, '').replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, ''))
-			: '';
+		const cleanHtml = rawHtml ? sanitizeCitationHtml(mainDoc, rawHtml) : '';
 		if (!cleanText && !cleanHtml) return false;
 
 		const hostCc = (globalThis as any).Cc;

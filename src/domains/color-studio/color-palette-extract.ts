@@ -202,6 +202,11 @@ export function extractPaletteFromPixels(
 	if (excludeNeutral && collected.opaqueCount > 0 && collected.sampledCount / collected.opaqueCount < MIN_CHROMATIC_FALLBACK_RATIO) {
 		collected = collectBuckets(pixels, width, height, totalPixels, stride, { ...baseOpts, excludeNeutral: false, excludeEdgeMix: false });
 	}
+	if (collected.opaqueCount > 0 && collected.sampledCount === 0) {
+		collected = collectBuckets(pixels, width, height, totalPixels, stride, {
+			...baseOpts, excludeLightBg: false, excludeNeutral: false, excludeEdgeMix: false, minWhiteContrast: 0,
+		});
+	}
 	if (collected.sampledCount === 0) return [];
 
 	const merged = mergeClusters(collected.buckets, mergeThreshold);

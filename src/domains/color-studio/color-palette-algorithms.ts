@@ -53,6 +53,7 @@ export function oklabToRgb(L: number, a: number, b: number): { r: number; g: num
 }
 
 function fitOklabToSrgb(lightness: number, a: number, b: number): { r: number; g: number; b: number } {
+	if (!Number.isFinite(lightness) || !Number.isFinite(a) || !Number.isFinite(b)) return { r: 0, g: 0, b: 0 };
 	const L = Math.min(1, Math.max(0, lightness));
 	const fits = (k: number) => linearRgb(L, a * k, b * k).every((v) => v >= -1e-7 && v <= 1.0000001);
 	if (fits(1)) return oklabToRgb(L, a, b);

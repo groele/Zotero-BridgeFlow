@@ -275,7 +275,11 @@ export class WorkspaceSpotlightPanel {
 					idx,
 					tokens,
 					onHover: (i) => this.setActive(i, false),
-					onSelect: (picked) => { this.close(); void Promise.resolve(picked.action()); },
+					onSelect: (picked) => {
+						this.close();
+						try { void Promise.resolve(picked.action()).catch((err) => { (globalThis as any).Zotero?.logError?.(err); }); }
+						catch (err) { (globalThis as any).Zotero?.logError?.(err); }
+					},
 				});
 				fragment.appendChild(row);
 				this.rows.push(row);
@@ -336,7 +340,8 @@ export class WorkspaceSpotlightPanel {
 					? picked.secondaryActions.citeWord
 					: (e.altKey && picked.secondaryActions?.copyCitation ? picked.secondaryActions.copyCitation : picked.action);
 				this.close();
-				void Promise.resolve(fn());
+				try { void Promise.resolve(fn()).catch((err) => { (globalThis as any).Zotero?.logError?.(err); }); }
+				catch (err) { (globalThis as any).Zotero?.logError?.(err); }
 			}
 		}
 	}

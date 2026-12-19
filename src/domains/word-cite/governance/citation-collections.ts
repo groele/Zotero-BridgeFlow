@@ -119,25 +119,36 @@ export class WordCitationCollectionManager {
 		return this.sessionCollections.get(sessionID) ?? null;
 	}
 
-	selectSessionCollection(win?: Window | null, sessionID?: string | null): boolean {
+	private resolveCollectionSelectionTarget(win?: Window | null, sessionID?: string | null): { col: any; pane: any; cv: any } | null {
 		const targetID = sessionID || this.sessionCollections.keys().next().value;
 		const col = targetID ? this.sessionCollections.get(targetID) : null;
-		if (!col?.id) return false;
+		if (!col?.id) return null;
 		const targetWin: any = (win as any)?.ZoteroPane ? win : (globalThis as any).Zotero?.getMainWindow?.();
 		const tabs = targetWin?.Zotero_Tabs;
 		if (tabs?.selectedID && tabs.selectedID !== 'zotero-pane' && typeof tabs.select === 'function') {
 			try { tabs.select('zotero-pane'); } catch { /* ignore */ }
 		}
 		const pane = targetWin?.ZoteroPane;
-		const cv = pane?.collectionsView;
-		if (typeof cv?.selectCollection === 'function') {
-			void Promise.resolve(cv.selectCollection(col.id)).catch(() => {});
-			return true;
-		}
-		if (typeof pane?.selectCollection === 'function') {
-			void Promise.resolve(pane.selectCollection(col.id)).catch(() => {});
-			return true;
-		}
+		return { col, pane, cv: pane?.collectionsView };
+	}
+
+	selectSessionCollection(win?: Window | null, sessionID?: string | null): boolean {
+		const target = this.resolveCollectionSelectionTarget(win, sessionID);
+		if (!target) return false;
+		const select = typeof target.cv?.selectCollection === 'function' ? () => target.cv.selectCollection(target.col.id)
+			: (typeof target.pane?.selectCollection === 'function' ? () => target.pane.selectCollection(target.col.id) : null);
+		if (!select) return false;
+		void Promise.resolve(select()).catch(() => {});
+		return true;
+	}
+
+	async selectSessionCollectionAsync(win?: Window | null, sessionID?: string | null): Promise<boolean> {
+		const target = this.resolveCollectionSelectionTarget(win, sessionID);
+		if (!target) return false;
+		try {
+			if (typeof target.cv?.selectCollection === 'function') { await target.cv.selectCollection(target.col.id); return true; }
+			if (typeof target.pane?.selectCollection === 'function') { await target.pane.selectCollection(target.col.id); return true; }
+		} catch { /* ignore */ }
 		return false;
 	}
 

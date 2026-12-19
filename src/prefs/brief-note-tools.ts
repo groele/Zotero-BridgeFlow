@@ -1,5 +1,5 @@
 import { tLocale } from '../kernel/locale.ts';
-import { setStatusFeedback } from './dependencies.ts';
+import { setRawStatusFeedback, setStatusFeedback } from './dependencies.ts';
 
 interface BriefNotesAppHandle {
 	workspace?: {
@@ -59,6 +59,10 @@ export function bindBriefNoteMaintenanceTools(opts: {
 		const app = getApp();
 		const res = await app?.workspace?.harvestAndCleanExtraRemarks?.();
 		if (!res) return;
+		if (res.persisted === false) {
+			setRawStatusFeedback(doc, tLocale('无法保存提取的简记到本地缓存。', 'Failed to persist extracted brief notes.', doc));
+			return;
+		}
 		syncAll();
 		app?.workspace?.refreshAllWindows?.();
 		app?.visualNotes?.refreshLibraryViews?.();

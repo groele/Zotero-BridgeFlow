@@ -4,6 +4,7 @@ import { normalizeToRegularItemAsync, resolvePdfAttachments, type ResolvedPdfAtt
 import { normalizePanePosition } from '../../../services/pane-positioner.ts';
 import type { ServiceContainer } from '../../../services/service-container.ts';
 import {
+	syncLockButtonState,
 	syncNeighborCompareButtons,
 	type NeighborCompareControls,
 } from './pdf-compare-helpers.ts';
@@ -250,6 +251,12 @@ export class PdfPreviewSectionController {
 		if (setSectionSummary) state.setSectionSummary = setSectionSummary;
 		ensureSectionConnected(state.body, state.root, state.customSection, state.collapsible);
 		if (!enabled) {
+			const ctrl = this.neighborControls.get(body);
+			if (ctrl) {
+				ctrl.lockedAttachmentID = null;
+				ctrl.lockedTitle = '';
+				syncLockButtonState(ctrl, state.doc);
+			}
 			state.item = null;
 			this.focus.set(state, false);
 			disposePreviewDocument(state, true);
@@ -264,11 +271,19 @@ export class PdfPreviewSectionController {
 		state.compare.tabType = nextTabType;
 		state.attIdsKey = nextAttIdsKey;
 		const ctrl = this.neighborControls.get(body);
-		if (ctrl?.lockedAttachmentID && (state.pdfDoc || state.attachment || state.loading)) {
-			state.item = item ?? null;
-			const allow = this.kernel.prefs.get('inspector.pdfPreview.neighborCompareEnable');
-			syncNeighborCompareButtons(ctrl, state.compareUI.bar, nextTabType, state.attachments.length, allow ? this.latestNeighbors : null);
-			return enabled;
+		if (ctrl?.lockedAttachmentID) {
+			const attAlive = !state.attachment?.deleted && !state.attachment?.isTrashed?.();
+			if (attAlive && (state.pdfDoc || state.attachment || state.loading)) {
+				state.item = item ?? null;
+				const allow = this.kernel.prefs.get('inspector.pdfPreview.neighborCompareEnable');
+				syncNeighborCompareButtons(ctrl, state.compareUI.bar, nextTabType, state.attachments.length, allow ? this.latestNeighbors : null);
+				return enabled;
+			}
+			if (!attAlive) {
+				ctrl.lockedAttachmentID = null;
+				ctrl.lockedTitle = '';
+				syncLockButtonState(ctrl, state.doc);
+			}
 		}
 		if ((state.collapsible as { open?: boolean } | null)?.open === false && !state.fullActive) {
 			if (!ctrl?.lockedAttachmentID && (itemChanged || state.loading)) disposePreviewDocument(state, true);

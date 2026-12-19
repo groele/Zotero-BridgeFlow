@@ -34,8 +34,10 @@ export class DragCiteController {
 			this.pendingTimers.delete(win);
 			if ((win as any).closed || this.windowDisposers.has(win)) return;
 			const itemsView = (win as any).ZoteroPane?.itemsView;
-			if (!itemsView && attempt < 120 && typeof win.setTimeout === 'function') {
-				this.pendingTimers.set(win, win.setTimeout(() => tryBind(attempt + 1), 50));
+			if (!itemsView) {
+				if (attempt < 120 && typeof win.setTimeout === 'function') {
+					this.pendingTimers.set(win, win.setTimeout(() => tryBind(attempt + 1), 50));
+				}
 				return;
 			}
 			this.bindWindowImmediate(win, itemsView);
@@ -145,7 +147,9 @@ export class DragCiteController {
 					onInserted?.((session as { sessionID?: string } | undefined)?.sessionID || '');
 				},
 			});
-			if (!onInserted && isCurrent()) this.reportFailure(result);
+			if (!onInserted && (isCurrent() || (result === 'uncertain-write' && generation === this.generation))) {
+				this.reportFailure(result);
+			}
 			return result;
 		} catch (error) {
 			this.kernel.logger.error('word-cite:insert', error);

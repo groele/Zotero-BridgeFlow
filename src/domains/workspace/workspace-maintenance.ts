@@ -38,6 +38,9 @@ export function flushWorkspaceReadingProgress(
 	if (!ctx.kernel.prefs.get('workspace.enableReadingTracker')) {
 		return { lastReadingTickAt: now, lastActivityAt: ctx.lastActivityAt, readingDirty: ctx.readingDirty };
 	}
+	if (now < ctx.lastReadingTickAt) {
+		return { lastReadingTickAt: now, lastActivityAt: ctx.lastActivityAt, readingDirty: ctx.readingDirty };
+	}
 	const elapsed = Math.min(30, Math.floor((now - ctx.lastReadingTickAt) / 1000));
 	if (elapsed < minElapsed) {
 		return { lastReadingTickAt: ctx.lastReadingTickAt, lastActivityAt: ctx.lastActivityAt, readingDirty: ctx.readingDirty };
@@ -99,7 +102,7 @@ export function runWorkspaceMaintenance(ctx: {
 	}
 	const intervalMs = Math.max(3, Number(ctx.kernel.prefs.get('workspace.rollingSnapshotIntervalMin') || 15)) * 60_000;
 	if (ctx.kernel.prefs.get('workspace.enableRollingSnapshots') && Date.now() - lastRollingAt > intervalMs) {
-		const openKeys = [...new Set([...ctx.windows].flatMap((win) => ctx.tabs.openKeys(win)))];
+		const openKeys = [...new Set([...ctx.windows].filter((win) => !(win as { closed?: boolean }).closed).flatMap((win) => ctx.tabs.openKeys(win)))];
 		if (openKeys.length || ctx.store.state.groups.some((g) => g.memberKeys.length > 0)) {
 			const time = new Date().toLocaleTimeString();
 			ctx.store.saveSession(tLocale(`自动滚动快照 ${time}`, `Auto Snapshot ${time}`), { rolling: true, openKeys });
@@ -143,8 +146,26 @@ export async function runHarvestAndCleanExtraRemarks(
 	store: WorkspaceStateStore,
 	kernel: PluginKernel,
 ): Promise<ExtraMigrationResult> {
-	const res = await harvestAndCleanExtraRemarks(store);
-	kernel.prefs.set('workspace.syncRemarkToExtra', false);
+	const prevSync = Boolean(kernel.prefs.get('workspace.syncRemarkToExtra'));
+	if (prevSync) {
+		try { kernel.prefs.set('workspace.syncRemarkToExtra', false); } catch { /* ignore pref write failure */ }
+	}
+	let res: ExtraMigrationResult;
+	try {
+		res = await harvestAndCleanExtraRemarks(store);
+	} catch (err) {
+		if (prevSync) {
+			try { kernel.prefs.set('workspace.syncRemarkToExtra', true); } catch { /* ignore pref write failure */ }
+		}
+		throw err;
+	}
+	if (res.persisted === false) {
+		if (prevSync) {
+			try { kernel.prefs.set('workspace.syncRemarkToExtra', true); } catch { /* ignore pref write failure */ }
+		}
+		return res;
+	}
+	try { kernel.prefs.set('workspace.syncRemarkToExtra', false); } catch { /* ignore pref write failure */ }
 	store.notifyNotesChanged();
 	return res;
 }

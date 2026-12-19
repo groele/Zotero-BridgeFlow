@@ -83,6 +83,7 @@ export interface ExtraMigrationResult {
 	readonly migrated: number;
 	readonly cleanedExtra: number;
 	readonly persisted: boolean;
+	readonly failedStrip?: number;
 }
 
 async function collectAllRegularLibraryItems(): Promise<any[]> {
@@ -130,6 +131,8 @@ export async function harvestAndCleanExtraRemarks(store: BriefNoteMigrationStore
 		if (!existing) {
 			store.setItemRemark(id, extraRemark, true);
 			migrated += 1;
+		} else if (existing !== extraRemark) {
+			continue;
 		}
 		if (isItemWritable(item) && typeof item.setField === 'function') {
 			const stripped = upsertRemarkInExtra(extraText, '');
@@ -143,18 +146,21 @@ export async function harvestAndCleanExtraRemarks(store: BriefNoteMigrationStore
 	}
 	const persisted = await store.persistBriefNotes().catch(() => false);
 	if (!persisted) {
-		return { scanned: items.length, migrated, cleanedExtra: 0, persisted: false };
+		return { scanned: items.length, migrated, cleanedExtra: 0, persisted: false, failedStrip: 0 };
 	}
+	let failedStrip = 0;
 	for (const { item, extraText, stripped, save } of toClean) {
 		item.setField('extra', stripped);
 		try {
 			await save.call(item);
 			cleanedExtra += 1;
-		} catch {
+		} catch (err) {
+			failedStrip += 1;
+			try { (globalThis as any).Zotero?.debug?.(`[BridgeFlow] Failed to strip Extra remark for item ${Number(item?.id || 0)}: ${String(err)}`); } catch { /* ignore debug error */ }
 			if (item.getField('extra') === stripped) item.setField('extra', extraText);
 		}
 	}
-	return { scanned: items.length, migrated, cleanedExtra, persisted };
+	return { scanned: items.length, migrated, cleanedExtra, persisted, failedStrip };
 }
 
 /**

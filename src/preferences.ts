@@ -13,15 +13,10 @@ declare const document: Document | undefined;
 declare const window: Window | undefined;
 
 const SAVED_STATUS_FALLBACK = '✓ Settings saved and applied';
+const WRITE_FAILED_FALLBACK = 'Failed to save setting';
 const initializedPanes = new WeakSet<Element>();
-
-function resolveDoc(win?: Window): Document | null {
-	return win?.document || (typeof document !== 'undefined' && document ? document : ((globalThis as any).document as Document | undefined) ?? null);
-}
-
-function resolveWin(doc?: Document | null, win?: Window): Window | null {
-	return win || doc?.defaultView || (typeof window !== 'undefined' && window ? window : ((globalThis as any).window as Window | undefined) ?? null);
-}
+function resolveDoc(win?: Window): Document | null { return win?.document || (typeof document !== 'undefined' && document ? document : ((globalThis as any).document as Document | undefined) ?? null); }
+function resolveWin(doc?: Document | null, win?: Window): Window | null { return win || doc?.defaultView || (typeof window !== 'undefined' && window ? window : ((globalThis as any).window as Window | undefined) ?? null); }
 
 type PrefSchemaRecord = typeof PREF_SCHEMA;
 
@@ -158,11 +153,7 @@ const BridgeFlowPreferences = {
 					heatRange.value = op;
 					heatRange.setAttribute('value', op);
 				}
-				syncAnnotationColorInputs(
-					doc,
-					String(prefs.get('inspector.annotations.colorLabels') || ''),
-					String(prefs.get('inspector.annotations.enabledColors') || ''),
-				);
+				syncAnnotationColorInputs(doc, String(prefs.get('inspector.annotations.colorLabels') || ''), String(prefs.get('inspector.annotations.enabledColors') || ''));
 				updatePreferenceDependencies(doc, prefs);
 				syncWorkspacePersistStatus(doc);
 			} catch {
@@ -170,12 +161,23 @@ const BridgeFlowPreferences = {
 			}
 		};
 
+		const trySet = (key: PrefKey, val: unknown): { ok: true; value: unknown } | { ok: false } => {
+			try { return { ok: true, value: prefs.set(key, val as never) }; }
+			catch { setStatusFeedback(doc, 'zbf-prefs-write-failed', WRITE_FAILED_FALLBACK); return { ok: false }; }
+		};
+
 		for (const cb of checkboxes) {
 			const key = extractPrefKey(cb, prefPrefix, prefSchema);
 			if (!key) continue;
 			cb.addEventListener('command', () => {
-				const next = Boolean((cb as any).checked ?? cb.hasAttribute('checked'));
-				prefs.set(key, next as never);
+				const prev = Boolean(prefs.get(key));
+				const hostCb = cb as unknown as { checked?: boolean };
+				const next = Boolean(hostCb.checked ?? cb.hasAttribute('checked'));
+				if (!trySet(key, next).ok) {
+					try { hostCb.checked = prev; } catch { /* ignore */ }
+					if (prev) cb.setAttribute('checked', 'true'); else cb.removeAttribute('checked');
+					return;
+				}
 				updatePreferenceDependencies(doc, prefs);
 				setStatusFeedback(doc, 'zbf-prefs-status-saved', SAVED_STATUS_FALLBACK);
 			});
@@ -184,10 +186,19 @@ const BridgeFlowPreferences = {
 		for (const ml of menulists) {
 			const key = extractPrefKey(ml, prefPrefix, prefSchema);
 			if (!key) continue;
+			let lastSelectAt = 0;
 			const onSelect = () => {
+				const now = Date.now();
+				if (now - lastSelectAt < 80) return;
+				lastSelectAt = now;
 				const hostMl = ml as any;
+				const prev = String(prefs.get(key));
 				const val = String(hostMl.selectedItem?.getAttribute?.('value') ?? hostMl.value ?? '');
-				prefs.set(key, val as never);
+				if (!trySet(key, val).ok) {
+					try { hostMl.value = prev; } catch { /* ignore */ }
+					ml.setAttribute('value', prev);
+					return;
+				}
 				updatePreferenceDependencies(doc, prefs);
 				setStatusFeedback(doc, 'zbf-prefs-status-saved', SAVED_STATUS_FALLBACK);
 			};
@@ -199,19 +210,18 @@ const BridgeFlowPreferences = {
 			const key = extractPrefKey(input, prefPrefix, prefSchema);
 			if (!key) continue;
 			const commitInput = () => {
-				if (input.type === 'number' && !input.value.trim()) {
-					input.value = String(prefs.get(key));
-					return;
-				}
+				if (input.type === 'number' && !input.value.trim()) { input.value = String(prefs.get(key)); return; }
 				const raw = input.type === 'number' ? Number(input.value) : input.value.trim();
-				input.value = String(prefs.set(key, raw as never));
+				const res = trySet(key, raw);
+				if (!res.ok) { input.value = String(prefs.get(key)); return; }
+				input.value = String(res.value);
 				updatePreferenceDependencies(doc, prefs);
 				setStatusFeedback(doc, 'zbf-prefs-status-saved', SAVED_STATUS_FALLBACK);
 			};
 			if (key === 'workspace.readingHeatmap.color') {
 				input.addEventListener('input', () => {
 					const val = input.value.trim();
-					prefs.set(key, val as never);
+					if (!trySet(key, val).ok) return;
 					const hexEl = doc.getElementById('zbf-heatmap-color-hex');
 					if (hexEl) hexEl.textContent = val;
 					setStatusFeedback(doc, 'zbf-prefs-status-saved', SAVED_STATUS_FALLBACK);
@@ -231,11 +241,10 @@ const BridgeFlowPreferences = {
 		const heatOpacityNum = doc.getElementById('zbf-num-heatmap-opacity') as HTMLInputElement | null;
 		if (heatOpacityRange) {
 			const syncRange = () => {
-				const next = String(prefs.set('workspace.readingHeatmap.opacity', Number(heatOpacityRange.value) as never));
-				if (heatOpacityNum) {
-					heatOpacityNum.value = next;
-					heatOpacityNum.setAttribute('value', next);
-				}
+				const res = trySet('workspace.readingHeatmap.opacity', Number(heatOpacityRange.value));
+				if (!res.ok) return;
+				const next = String(res.value);
+				if (heatOpacityNum) { heatOpacityNum.value = next; heatOpacityNum.setAttribute('value', next); }
 				setStatusFeedback(doc, 'zbf-prefs-status-saved', SAVED_STATUS_FALLBACK);
 			};
 			heatOpacityRange.addEventListener('input', syncRange);
@@ -243,11 +252,7 @@ const BridgeFlowPreferences = {
 		}
 
 		bindPreferenceActions(doc, targetWin, prefs, syncAll);
-		syncAnnotationColorInputs(
-			doc,
-			String(prefs.get('inspector.annotations.colorLabels') || ''),
-			String(prefs.get('inspector.annotations.enabledColors') || ''),
-		);
+		syncAnnotationColorInputs(doc, String(prefs.get('inspector.annotations.colorLabels') || ''), String(prefs.get('inspector.annotations.enabledColors') || ''));
 		let stylesRequested = false;
 		const ensureStyles = () => {
 			if (stylesRequested) return;
@@ -264,9 +269,7 @@ const BridgeFlowPreferences = {
 				tab.classList.toggle('is-active', active);
 				if (active && focusTab) tab.focus();
 			}
-			for (const panel of panels) {
-				panel.hidden = panel.getAttribute('data-zbf-panel') !== tabId;
-			}
+			for (const panel of panels) panel.hidden = panel.getAttribute('data-zbf-panel') !== tabId;
 			if (tabId === 'inspector') ensureStyles();
 		};
 		tabs.forEach((tab, idx) => {
@@ -280,17 +283,16 @@ const BridgeFlowPreferences = {
 				selectTab(tabs[next]?.getAttribute('data-zbf-tab') || 'overview', true);
 			});
 		});
-		pane.querySelectorAll('[data-zbf-jump]').forEach((btn) => {
-			btn.addEventListener('click', () => {
-				const target = btn.getAttribute('data-zbf-jump');
-				if (target) selectTab(target);
-			});
-		});
+		pane.querySelectorAll('[data-zbf-jump]').forEach((btn) => btn.addEventListener('click', () => { const target = btn.getAttribute('data-zbf-jump'); if (target) selectTab(target); }));
 		pane.querySelectorAll('[data-zbf-enable-mod]').forEach((btn) => {
 			const modKey = btn.getAttribute('data-zbf-enable-mod') as PrefKey | null;
 			if (!modKey || !(modKey in prefSchema)) return;
+			let lastEnableAt = 0;
 			const enableMod = () => {
-				prefs.set(modKey, true as never);
+				const now = Date.now();
+				if (now - lastEnableAt < 80) return;
+				lastEnableAt = now;
+				if (!trySet(modKey, true).ok) return;
 				syncAll();
 				setStatusFeedback(doc, 'zbf-prefs-status-saved', SAVED_STATUS_FALLBACK);
 			};
@@ -303,16 +305,13 @@ const BridgeFlowPreferences = {
 		const scheduleSync = (): void => {
 			if (disposed || syncQueued) return;
 			syncQueued = true;
-			void Promise.resolve().then(() => {
-				syncQueued = false;
-				if (!disposed) syncAll();
-			});
+			void Promise.resolve().then(() => { syncQueued = false; if (!disposed) syncAll(); });
 		};
 
 		if ((globalThis as any).Zotero?.Prefs?.registerObserver) {
 			const keys = (Object.keys(prefSchema) as PrefKey[]).filter((k) => k !== 'workspace.document');
 			for (const k of keys) {
-				localObservers.push((globalThis as any).Zotero.Prefs.registerObserver(prefPrefix + k, () => scheduleSync(), true));
+				try { localObservers.push((globalThis as any).Zotero.Prefs.registerObserver(prefPrefix + k, () => scheduleSync(), true)); } catch { /* ignore */ }
 			}
 			targetWin?.addEventListener?.('pagehide', cleanup, { once: true });
 			targetWin?.addEventListener?.('unload', cleanup, { once: true });

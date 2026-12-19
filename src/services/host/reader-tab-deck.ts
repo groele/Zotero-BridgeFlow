@@ -200,6 +200,7 @@ export function getOrCreateTabDeck(sourceTab: any, readerApi: any, currentActive
 				disposeReaderInstance(deck.readerApi, entry.reader);
 			}
 			deck.parked.clear();
+			deck.prestaging.clear();
 			const activeRef = deck.active;
 			deck.active = null;
 			if (typeof deck.prevOnClose === 'function') {
@@ -233,6 +234,7 @@ export function evictTabDeck(sourceTab: any): void {
 		disposeReaderInstance(deck.readerApi, entry.reader);
 	}
 	deck.parked.clear();
+	deck.prestaging.clear();
 	restoreDeckOnClose(deck);
 	deck.active = null;
 }
@@ -306,12 +308,13 @@ export async function claimWarmOrPrestagingReader(
 		deck.claimedPrestageIDs.add(itemID);
 		const staged = await inFlight;
 		deck.claimedPrestageIDs.delete(itemID);
-		if (staged && !staged._isTabClosed && !staged._isUninitialized && computeAttachmentSignature(zotero, itemID)) {
+		if (!deck.disposed && staged && !staged._isTabClosed && !staged._isUninitialized && computeAttachmentSignature(zotero, itemID)) {
 			deck.parked.delete(itemID);
 			activateWarmReaderFromDeck(deck, staged);
 			return staged;
 		}
 		if (staged) disposeReaderInstance(deck.readerApi, staged);
+		if (deck.disposed) return null;
 	}
 	const entry = deck.parked.get(itemID);
 	if (!entry) return null;

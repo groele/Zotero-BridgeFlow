@@ -271,12 +271,12 @@ export async function renderPageToCanvas(
 		canvas.style.height = `${Math.floor(cssViewport.height)}px`;
 	}
 
-	const ctx = canvas.getContext('2d') as CanvasRenderingContext2D | null;
-	if (!ctx) throw new Error('Canvas 2D context unavailable');
-	const transform = pixelRatio === 1 ? undefined : [pixelRatio, 0, 0, pixelRatio, 0, 0];
-	const task = page.render({ canvasContext: ctx, viewport: cssViewport, transform });
-	onTask?.(() => { try { task.cancel?.(); } catch { /* ignore */ } });
 	try {
+		const ctx = canvas.getContext('2d') as CanvasRenderingContext2D | null;
+		if (!ctx) throw new Error('Canvas 2D context unavailable');
+		const transform = pixelRatio === 1 ? undefined : [pixelRatio, 0, 0, pixelRatio, 0, 0];
+		const task = page.render({ canvasContext: ctx, viewport: cssViewport, transform });
+		onTask?.(() => { try { task.cancel?.(); } catch { /* ignore */ } });
 		await task.promise;
 	} catch (err: any) {
 		if (err?.name === 'RenderingCancelledException' || isAborted()) return { width: 0, height: 0 };

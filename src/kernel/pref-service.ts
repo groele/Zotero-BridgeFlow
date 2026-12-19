@@ -66,6 +66,7 @@ export class UnifiedPrefService {
 	private readonly bus?: TypedEventBus;
 	private readonly adapterOverride?: HostPrefsAdapter;
 	private writingKey: PrefKey | null = null;
+	private disposed = false;
 
 	constructor(options: { bus?: TypedEventBus; adapter?: HostPrefsAdapter } = {}) {
 		this.bus = options.bus;
@@ -77,7 +78,7 @@ export class UnifiedPrefService {
 	}
 
 	private ensureHostObserver(key: PrefKey): void {
-		if (this.hostObserverByKey.has(key)) return;
+		if (this.disposed || this.hostObserverByKey.has(key)) return;
 		const adapter = this.adapter;
 		if (!adapter?.registerObserver) return;
 		const placeholder = Symbol(key);
@@ -91,7 +92,9 @@ export class UnifiedPrefService {
 					const next = this.get(key);
 					if (emitBus) this.bus?.emit('prefs:changed', { key, value: next });
 					if (listeners) {
-						for (const fn of [...listeners]) fn(next);
+						for (const fn of [...listeners]) {
+							try { fn(next); } catch { /* ignore subscriber error */ }
+						}
 					}
 				}
 			}, true);
@@ -153,7 +156,9 @@ export class UnifiedPrefService {
 		for (const key of Object.keys(PREF_SCHEMA) as PrefKey[]) {
 			const desc = PREF_SCHEMA[key] as PrefDescriptor;
 			if (desc.resettable === false) continue;
-			this.set(key, desc.defaultValue as PrefValue<typeof key>);
+			try {
+				this.set(key, desc.defaultValue as PrefValue<typeof key>);
+			} catch { /* ignore failing or locked pref */ }
 		}
 	}
 
@@ -198,6 +203,7 @@ export class UnifiedPrefService {
 	}
 
 	dispose(): void {
+		this.disposed = true;
 		const adapter = this.adapter;
 		if (adapter?.unregisterObserver) {
 			for (const token of this.observerIDs) {

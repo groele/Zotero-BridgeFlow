@@ -131,16 +131,20 @@ function formatAnnotationCellText(list: readonly CollectedAnnotation[]): string 
 	}).join('；');
 }
 
+function mdCell(val: string): string {
+	return String(val || '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+}
+
 export function renderMatrixMarkdown(matrix: AnnotationMatrix, heading = '文献对比矩阵'): string {
-	const cols = ['文献', ...matrix.columns];
+	const cols = ['文献', ...matrix.columns.map(mdCell)];
 	const header = `| ${cols.join(' | ')} |`;
 	const sep = `| ${cols.map(() => '---').join(' | ')} |`;
-	const lines = [`## ${heading}`, '', header, sep];
+	const lines = [`## ${mdCell(heading)}`, '', header, sep];
 	for (const row of matrix.rows) {
 		const meta = row.creatorYear ? `${row.title} (${row.creatorYear})` : row.title;
 		const cells = [
-			meta.replace(/\|/g, '\\|'),
-			...matrix.columns.map((c) => formatAnnotationCellText(row.cells[c] || []).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')),
+			mdCell(meta),
+			...matrix.columns.map((c) => mdCell(formatAnnotationCellText(row.cells[c] || []))),
 		];
 		lines.push(`| ${cells.join(' | ')} |`);
 	}
@@ -148,7 +152,8 @@ export function renderMatrixMarkdown(matrix: AnnotationMatrix, heading = '文献
 }
 
 function csvCell(val: string): string {
-	const s = String(val || '');
+	const raw = String(val || '');
+	const s = /^(?:[\s\t\r]*[=+@-]|[\t\r])/.test(raw) ? `'${raw}` : raw;
 	return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

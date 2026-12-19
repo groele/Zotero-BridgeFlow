@@ -45,10 +45,11 @@ export function extractDocumentBaseName(rawPath: string): string {
 	let candidate = parts[parts.length - 1] || cleaned;
 	if (isURL || /%[0-9A-Fa-f]{2}/.test(candidate)) {
 		try {
-			candidate = decodeURIComponent(candidate);
+			candidate = decodeURIComponent(candidate).replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim();
 		} catch { /* keep raw */ }
 	}
-	const extMatch = candidate.match(/^(.+?\.(?:docx|docm|doc|dotx|dotm|rtf|odt))(?:\s*\[[^\]]*\]|\s+[-–—]\s+.*)*$/i);
+	const capped = candidate.length > 512 ? candidate.slice(0, 512) : candidate;
+	const extMatch = capped.match(/^(.+?\.(?:docx|docm|doc|dotx|dotm|rtf|odt))(?:\s*\[[^\]]*\])*(?:\s+[-–—]\s+.*)?$/i);
 	if (extMatch) {
 		candidate = extMatch[1].trim();
 	} else {

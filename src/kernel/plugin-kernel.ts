@@ -137,43 +137,47 @@ export class PluginKernel {
 	}
 
 	private async runSyncDomainStates(): Promise<void> {
-		for (const domain of this.domains.values()) {
-			if (this.disposed) return;
-			const shouldEnable = Boolean(this.prefs.get(domain.enabledPref));
-			const currentlyActive = domain.isActive();
-			if (shouldEnable && !currentlyActive) {
-				this.startingDomains.add(domain);
-				try {
-					await domain.start();
-					if (this.disposed || !this.prefs.get(domain.enabledPref)) {
-						if (domain.isActive()) domain.stop();
-						if (this.disposed) return;
+		try {
+			for (const domain of this.domains.values()) {
+				if (this.disposed) return;
+				const shouldEnable = Boolean(this.prefs.get(domain.enabledPref));
+				const currentlyActive = domain.isActive();
+				if (shouldEnable && !currentlyActive) {
+					this.startingDomains.add(domain);
+					try {
+						await domain.start();
+						if (this.disposed || !this.prefs.get(domain.enabledPref)) {
+							if (domain.isActive()) domain.stop();
+							if (this.disposed) return;
+							continue;
+						}
+					} catch (err) {
+						this.logger.error(`domain:start:${domain.id}`, err);
+						try { if (domain.isActive()) domain.stop(); }
+						catch (stopError) { this.logger.error(`domain:stop:${domain.id}`, stopError); }
 						continue;
+					} finally {
+						this.startingDomains.delete(domain);
 					}
-				} catch (err) {
-					this.logger.error(`domain:start:${domain.id}`, err);
-					try { if (domain.isActive()) domain.stop(); }
-					catch (stopError) { this.logger.error(`domain:stop:${domain.id}`, stopError); }
-					continue;
-				} finally {
-					this.startingDomains.delete(domain);
-				}
-				if (domain.isActive()) for (const win of this.openWindows) {
-					if (win.closed) continue;
-					try { domain.onMainWindowLoad?.(win); } catch (err) { this.logger.error(`windowLoad:${domain.id}`, err); }
-				}
-			} else if (!shouldEnable && currentlyActive) {
-				try {
-					for (const win of this.openWindows) {
-						try { domain.onMainWindowUnload?.(win); } catch (err) { this.logger.error(`windowUnload:${domain.id}`, err); }
+					if (domain.isActive()) for (const win of this.openWindows) {
+						if (win.closed) continue;
+						try { domain.onMainWindowLoad?.(win); } catch (err) { this.logger.error(`windowLoad:${domain.id}`, err); }
 					}
-					domain.stop();
-				} catch (err) {
-					this.logger.error(`domain:stop:${domain.id}`, err);
+				} else if (!shouldEnable && currentlyActive) {
+					try {
+						for (const win of this.openWindows) {
+							try { domain.onMainWindowUnload?.(win); } catch (err) { this.logger.error(`windowUnload:${domain.id}`, err); }
+						}
+						domain.stop();
+					} catch (err) {
+						this.logger.error(`domain:stop:${domain.id}`, err);
+					}
 				}
 			}
+			if (!this.disposed) this.syncBridgeStates();
+		} catch (err) {
+			this.logger.error('syncDomainStates', err);
 		}
-		if (!this.disposed) this.syncBridgeStates();
 	}
 
 	onMainWindowLoad(win: Window): void {

@@ -41,9 +41,18 @@ export function openDesk(win:Window,kernel:PluginKernel,store:WorkspaceStateStor
 	if(!views.hidden) button(nav,t('保存视图','Save view'),async()=>{
 		const name=win.prompt(t('视图名','View name'))?.trim();
 		if (!name || name in Object.prototype) return;
-		if (!(name in db.views)) el('option',views,name).value=name;
+		const hadView=Object.hasOwn(db.views,name);
+		const prevVal=db.views[name];
+		const addedOpt=!(name in db.views)?Object.assign(el('option',views,name),{value:name}):null;
 		db.views[name]=filter.value;
-		await save();
+		try {
+			await save();
+		} catch (err) {
+			if (hadView) db.views[name]=prevVal;
+			else delete db.views[name];
+			addedOpt?.remove();
+			throw err;
+		}
 	});
 	function edit(row:Evidence,original?:Evidence) {
 		clear();
@@ -74,9 +83,19 @@ export function openDesk(win:Window,kernel:PluginKernel,store:WorkspaceStateStor
 			if (!draft.project || (files.value && !/^[1-9]\d*$/.test(draft.page))) throw new Error(t('请填写项目和有效页码','Enter a project and valid page'));
 			if (files.value!==row.attachment || row.page!==draft.page) draft.annotation='';
 			draft.attachment=files.value;
+			const snapshot=original?{...original}:undefined;
 			if (original) Object.assign(original,draft);
 			else db.rows.push(draft);
-			await save();
+			try {
+				await save();
+			} catch (err) {
+				if (original && snapshot) Object.assign(original,snapshot);
+				else {
+					const idx=db.rows.indexOf(draft);
+					if (idx>=0) db.rows.splice(idx,1);
+				}
+				throw err;
+			}
 			project.value=draft.project;
 			if(![...projects.options].some(o=>o.value===draft.project)) el('option',projects,draft.project).value=draft.project;
 			filter.value='';matrix();
@@ -113,7 +132,13 @@ export function openDesk(win:Window,kernel:PluginKernel,store:WorkspaceStateStor
 				if(win.confirm(t('移除这条证据记录？','Remove this evidence record?'))){
 					const index=db.rows.indexOf(r);
 					if(index>=0)db.rows.splice(index,1);
-					await save();matrix();
+					try {
+						await save();
+					} catch (err) {
+						if(index>=0)db.rows.splice(index,0,r);
+						throw err;
+					}
+					matrix();
 				}
 			});
 		}
@@ -138,6 +163,7 @@ export function openDesk(win:Window,kernel:PluginKernel,store:WorkspaceStateStor
 				const job=controller.signal;
 				preview.replaceChildren();
 				const row=rows[picker.selectedIndex];
+				if(!row) return;
 				const pdf=api.find(row.attachment);
 				const render=kernel.ports.get('pdf-reader')?.renderEvidencePage;
 				if(!pdf || pdf.parentItemID!==api.find(row.item)?.id || !render){el('p',preview,t('附件或 PDF 阅读模块不可用','Attachment or PDF Reader unavailable'));return;}

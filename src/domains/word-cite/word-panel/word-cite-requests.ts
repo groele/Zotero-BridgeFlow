@@ -99,9 +99,9 @@ export function requestWordCiteRecoverOrphans(
 	});
 }
 
-export function selectWordCiteCollection(kernel: PluginKernel, sessionID?: string, win?: Window): void {
+export async function selectWordCiteCollection(kernel: PluginKernel, sessionID?: string, win?: Window): Promise<void> {
 	const wordPort = kernel.ports.get('word-cite');
-	if (wordPort) wordPort.selectCollection(sessionID, win);
+	if (wordPort) await Promise.resolve(wordPort.selectCollection(sessionID, win));
 	else kernel.bus.emit('word:select-collection-request', { sessionID, win });
 }
 
@@ -127,7 +127,7 @@ export function handleWordCiteReceiptAction(
 	}
 	if (act.kind === 'locate-recovered' && act.itemIDs?.length) {
 		const selectTask = act.sessionID && host.kernel.prefs.get('wordCite.collections.enable')
-			? Promise.resolve(selectWordCiteCollection(host.kernel, act.sessionID, win)).catch(() => {})
+			? selectWordCiteCollection(host.kernel, act.sessionID, win).catch(() => {})
 			: Promise.resolve();
 		const pane = (win as any)?.ZoteroPane;
 		if (typeof pane?.selectItems === 'function') {

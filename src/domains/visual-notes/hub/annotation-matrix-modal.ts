@@ -4,10 +4,7 @@ import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
 import type { CitationBadgeInfo } from '../../../kernel/types.ts';
 import type { UnifiedClipboardService } from '../../../services/clipboard-service.ts';
 import type { CslFormattingEngine } from '../../../services/csl-engine.ts';
-import {
-	buildAnnotationMatrixFromCollected,
-	type AnnotationMatrix,
-} from '../../../services/annotation-matrix.ts';
+import { buildAnnotationMatrixFromCollected, type AnnotationMatrix } from '../../../services/annotation-matrix.ts';
 import { collectItemAnnotations, parseColorSemantics } from '../../../services/annotation-utils.ts';
 import { getAnnotationLinkIndex } from '../../../services/annotations/annotation-link-index.ts';
 import { summarizeAnnotationEvidence } from '../../../services/annotations/evidence-chain-summary.ts';
@@ -19,11 +16,7 @@ import {
 	filterMatrixRowsByWordState,
 	type MatrixWordFilter,
 } from './annotation-matrix-cells.ts';
-import {
-	ensureMatrixStyles,
-	extractQueryTerms,
-	matrixEl as el,
-} from './annotation-matrix-ui.ts';
+import { ensureMatrixStyles, extractQueryTerms, matrixEl as el } from './annotation-matrix-ui.ts';
 import { renderRichTitleNodes } from '../gallery/gallery-icons.ts';
 
 const closeByDocument = new WeakMap<Document, () => void>();
@@ -183,8 +176,10 @@ export function openAnnotationMatrixModal(options: {
 		wordBadges = snap.byItemID.size > 0 ? snap.byItemID : null;
 		renderTable();
 	});
+	let cleanupActions: (() => void) | null = null;
 	const close = () => {
 		if (filterTimer !== null) { clearTimeout(filterTimer); filterTimer = null; }
+		cleanupActions?.(); cleanupActions = null;
 		unsubSnapshot?.();
 		doc.removeEventListener?.('keydown', onKey, true);
 		backdrop.remove();
@@ -335,24 +330,28 @@ export function openAnnotationMatrixModal(options: {
 		clearBtn.style.display = queryInput.value ? 'inline-flex' : 'none';
 		if (!composing) scheduleFilterRender();
 	});
-	renderTable();
-
-	const foot = el(doc, 'div');
-	foot.className = 'zbf-matrix-foot';
-	const actions = mountAnnotationMatrixFooterActions({
-		doc, win: options.win, title: options.title, libraryID: items[0]?.libraryID,
-		prefs: options.prefs, bus: options.bus, clipboard: options.clipboard, statusEl, selectedIDs,
-		getCurrentMatrix: () => currentMatrix,
-		flushFilterIfPending: () => { if (filterTimer !== null) renderTable(); },
-	});
-
-	foot.append(statusEl, actions);
-	dialog.append(head, controls, scroll, foot);
-	backdrop.appendChild(dialog);
-	closeByDocument.set(doc, close);
-	doc.addEventListener?.('keydown', onKey, true);
-	closeBtn.addEventListener('click', close);
-	backdrop.addEventListener('click', (e: MouseEvent) => { if (e.target === backdrop) close(); });
-	(options.mountRoot || doc.body || doc.documentElement)?.appendChild(backdrop);
-	queryInput.focus?.();
+	try {
+		renderTable();
+		const foot = el(doc, 'div');
+		foot.className = 'zbf-matrix-foot';
+		const footer = mountAnnotationMatrixFooterActions({
+			doc, win: options.win, title: options.title, libraryID: items[0]?.libraryID,
+			prefs: options.prefs, bus: options.bus, clipboard: options.clipboard, statusEl, selectedIDs,
+			getCurrentMatrix: () => currentMatrix,
+			flushFilterIfPending: () => { if (filterTimer !== null) renderTable(); },
+		});
+		cleanupActions = footer.cleanup;
+		foot.append(statusEl, footer.actions);
+		dialog.append(head, controls, scroll, foot);
+		backdrop.appendChild(dialog);
+		closeByDocument.set(doc, close);
+		doc.addEventListener?.('keydown', onKey, true);
+		closeBtn.addEventListener('click', close);
+		backdrop.addEventListener('click', (e: MouseEvent) => { if (e.target === backdrop) close(); });
+		(options.mountRoot || doc.body || doc.documentElement)?.appendChild(backdrop);
+		queryInput.focus?.();
+	} catch (err) {
+		close();
+		throw err;
+	}
 }

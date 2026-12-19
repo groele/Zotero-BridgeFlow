@@ -217,7 +217,8 @@ export class AnnotationLinkIndex {
 		return JSON.stringify(payload, null, 2);
 	}
 
-	async persistNow(replaceBackup = false): Promise<boolean> {
+	async persistNow(replaceBackup = false, force = replaceBackup): Promise<boolean> {
+		if (!this.loaded && !force) return false;
 		if (this.persistTimer !== null) {
 			clearTimeout(this.persistTimer);
 			this.persistTimer = null;
@@ -228,7 +229,8 @@ export class AnnotationLinkIndex {
 	async clear(): Promise<boolean> {
 		this.outgoing.clear();
 		this.incoming.clear();
-		return this.persistNow(true);
+		this.mutatedKeys.clear();
+		return this.persistNow(true, true);
 	}
 
 	dispose(): void {
@@ -236,6 +238,7 @@ export class AnnotationLinkIndex {
 		if (this.persistTimer !== null) {
 			clearTimeout(this.persistTimer);
 			this.persistTimer = null;
+			if (this.loaded) void this.persistNow();
 		}
 	}
 

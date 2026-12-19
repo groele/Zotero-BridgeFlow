@@ -77,7 +77,8 @@ export class NativeWordWindows extends Win32BridgeService {
 				if (this.beginDropCommand()) return true;
 				if (this.dropFailure !== 'focus') return false;
 				const fg = api.getForegroundWindow();
-				const fgRoot = fg && !fg.isNull() ? api.getAncestor(fg, 2) || fg : null;
+				const root = fg && !fg.isNull() ? api.getAncestor(fg, 2) : null;
+				const fgRoot = root && !root.isNull() ? root : (fg && !fg.isNull() ? fg : null);
 				if (!fgRoot || fgRoot.isNull() || this.windowKey(api, fgRoot) === this.dropWindow) continue;
 				const pid = api.ctypes.uint32_t();
 				if (!api.getWindowThreadProcessId(fg, pid.address()) || pid.value !== api.getCurrentProcessId()) {
@@ -86,6 +87,7 @@ export class NativeWordWindows extends Win32BridgeService {
 				if (requested || !delay) continue;
 				if (!api.getWindowThreadProcessId(target, pid.address()) || pid.value !== this.dropProcess
 					|| !api.isWindowVisible(target)
+					|| !this.isWinWordWindow(api, target)
 					|| normalizeWordTitleForMatch(this.readWindowTitle(api, target)).toLowerCase()
 						!== normalizeWordTitleForMatch(recorded.title).toLowerCase()) {
 					return this.rejectDrop('changed');
