@@ -40,11 +40,24 @@ async function moveItemsBetween(source: any, target: any): Promise<void> {
 	}
 }
 
+function validWeekDay(weekPrefix: string, day: string): boolean {
+	if (!validDay(day)) return false;
+	const weekYear = Number(weekPrefix.slice(0, 4));
+	const weekNum = Number(weekPrefix.slice(6, 8));
+	const dayYear = Number(day.slice(0, 4));
+	if (dayYear === weekYear) return true;
+	const dayMonth = day.slice(5, 7);
+	return (weekNum === 1 && dayYear === weekYear - 1 && dayMonth === '12')
+		|| (weekNum >= 52 && dayYear === weekYear + 1 && dayMonth === '01');
+}
+
 function validChild(parent: any, name: string): boolean {
 	const prefix = String(parent.name).trim();
 	if (!parent.parentID) return ISO_YEAR_RE.test(name);
 	if (ISO_YEAR_RE.test(prefix)) return name.startsWith(prefix + '-') && (ISO_MONTH_RE.test(name) || ISO_WEEK_RE.test(name) || validDay(name));
-	return (ISO_MONTH_RE.test(prefix) && name.startsWith(prefix + '-') || ISO_WEEK_RE.test(prefix) && name.startsWith(prefix.slice(0,4))) && validDay(name);
+	if (ISO_MONTH_RE.test(prefix)) return name.startsWith(prefix + '-') && validDay(name);
+	if (ISO_WEEK_RE.test(prefix)) return validWeekDay(prefix, name);
+	return false;
 }
 
 function validDay(day: string): boolean {

@@ -171,10 +171,12 @@ export async function findExistingLibraryItems(
 		const search = new host.Search();
 		search.libraryID = libraryID;
 		search.addCondition(field, 'is', value);
-		const ids: number[] = await search.search();
+		const ids: number[] = (await search.search()) || [];
+		const list = await Promise.all(
+			ids.map(async (id) => (await host.Items?.getAsync?.(id)) ?? host.Items?.get?.(id)),
+		);
 		const out: any[] = [];
-		for (const id of ids || []) {
-			const candidate = (await host.Items?.getAsync?.(id)) ?? host.Items?.get?.(id);
+		for (const candidate of list) {
 			if (candidate && !candidate.deleted && !candidate.isTrashed?.() && candidate.isRegularItem?.() !== false
 				&& (candidate.libraryID == null || candidate.libraryID === libraryID)) out.push(candidate);
 		}

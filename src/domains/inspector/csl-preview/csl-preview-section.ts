@@ -166,7 +166,10 @@ export class CslPreviewSectionController {
 		this.sectionID = false;
 		this.unregisterFn?.();
 		this.unregisterFn = null;
-		for (const st of this.states.values()) clearPreviewTimers(st);
+		for (const st of this.states.values()) {
+			st.generation++;
+			clearPreviewTimers(st);
+		}
 		this.states.clear();
 	}
 
@@ -219,7 +222,7 @@ export class CslPreviewSectionController {
 			ev.preventDefault?.();
 			ev.stopPropagation?.();
 			const raw = String(anchor.getAttribute('href') || '').trim();
-			const url = /^doi:/i.test(raw) ? `https://doi.org/${encodeURIComponent(raw.replace(/^doi:\s*/i, ''))}` : raw;
+			const url = /^doi:/i.test(raw) ? `https://doi.org/${encodeURIComponent(raw.replace(/^doi:\s*/i, '')).replace(/%2F/gi, '/')}` : raw;
 			if ((ev.type === 'click' || (ev as MouseEvent).button === 1) && /^(?:https?:|mailto:)/i.test(url)) {
 				try { (globalThis as any).Zotero?.launchURL?.(url); } catch { /* ignore */ }
 			}

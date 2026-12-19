@@ -85,6 +85,10 @@ export async function openItemAttachmentOrNote(
 		if (groupId !== undefined) {
 			store.assignToGroup(key, groupId || null);
 		}
+		if (target.id !== itemID) {
+			if (store.groupOfKey(`item:${itemID}`)) store.assignToGroup(`item:${itemID}`, null);
+			store.removeVirtualMember(`item:${itemID}`);
+		}
 		store.removeVirtualMember(key);
 		store.removeVirtualMember(altKey);
 		return true;

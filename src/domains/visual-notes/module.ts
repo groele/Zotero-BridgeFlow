@@ -13,7 +13,7 @@ import { invalidatePdfCover } from '../../services/pdf-cover-service.ts';
 import type { ServiceContainer } from '../../services/service-container.ts';
 import { bindCustomStatusColorPersistence, loadCustomStatusColors } from '../../services/status-tag-colors.ts';
 import { buildVisualNotesCommands, collectCurrentMatrixItemIDs } from './visual-notes-commands.ts';
-import { openAnnotationMatrixModal } from './hub/annotation-matrix-modal.ts';
+import { closeAnnotationMatrixModal, openAnnotationMatrixModal } from './hub/annotation-matrix-modal.ts';
 import { openCollectionNotesHubModal } from './hub/collection-notes-hub.ts';
 import { clearExtraRemarkCache, type VisualNotesDataSource } from './data-source.ts';
 import { clearGalleryCardCache } from './gallery/gallery-board-helpers.ts';
@@ -185,7 +185,7 @@ export class VisualNotesDomainModule implements DomainModule {
 	}
 
 	onMainWindowUnload(win: Window): void {
-		closeHubPage(win); closeStatusPickerPopover(win?.document); closeVisualColumnPopover(win?.document);
+		closeHubPage(win); closeAnnotationMatrixModal(win); closeStatusPickerPopover(win?.document); closeVisualColumnPopover(win?.document);
 		this.windows.delete(win);
 		this.infoBriefNote.detachWindow(win); this.titleHeatmap.detachWindow(win); this.galleryBoard.detachWindow(win);
 	}
@@ -308,7 +308,7 @@ export class VisualNotesDomainModule implements DomainModule {
 		this.statusRatingColumns.unregisterAll();
 		this.galleryBoard.disposeAll();
 		this.titleHeatmap.disposeAll();
-		for (const win of this.windows) closeHubPage(win);
+		for (const win of this.windows) { closeHubPage(win); closeAnnotationMatrixModal(win); }
 		this.windows.clear();
 		this.disposables.disposeAll();
 	}

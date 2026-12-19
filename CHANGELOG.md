@@ -1,3 +1,14 @@
+## v3.1.7 - 2026-12-19
+
+- 修复若干生命周期清理、并发与边界缺陷：
+  - **每日文件夹**：`backfillDailyCollectionsByDateAdded` 在只读群组库或 RSS 订阅源中直接跳过，不再触发失败重试弹窗；`isDailyLibraryWritable` 拒绝非正数 `libraryID`；`parseItemAddedDate` 按本地午夜解析纯日期字符串（`YYYY-MM-DD`），避免负时区偏移一天。
+  - **封面工作队列**：`createGalleryWorkQueue` 在 `scrollIdle.destroy()` 时中止等待循环并收敛挂起任务，不再继续执行排队任务。
+  - **CSL 预览与批量反查**：`CslPreviewSection.unregister()` 递增 `generation` 阻止在途异步结果回写 DOM；`executeBatchLookup` 将最佳匹配按钮置于次选候选按钮之前并补充 `type="button"`。
+  - **工作区与侧栏**：`WorkspaceWindowUI.bindOpenReaderDocs` 对 250ms 重试定时器去重并在 `destroy()` 清理；`bindSidebarSplitter` 在侧栏销毁后中止拖拽监听并避免写入 `0px` 宽度。
+  - **配色库视觉精修与色域保真**：对齐 MetaFlow 期刊投稿分析面板设计语言，增大外边距留白（`padding: 20px max(32px, calc((100% - 1520px) / 2)) 24px`）、面板内边距与图表网格间距以降低视觉密度；`oklabToSwatch` 改用恒定色相二分色域裁剪，消除高色度色相偏移。
+  - **Word 引用、工作区与持久化加固**：修复 `delayCitationUpdates` 下 `fieldIndex === -1` 校验误拒、Win32 标题大小写敏感、迁移脚本先删 Extra 后落盘风险、折叠态清空锁定 PDF 预览、分组备份覆盖全量快照、父条目打开后残留虚拟成员、`undoCloseTab` 回退不可达及 `UnifiedPrefService` 写入失败缓存回滚等逻辑缺陷。
+  - **简记弹窗、跨库互链与标注矩阵**：`remark-column-popover` 改用实际挂载父节点监听点击外部自动保存并在 `finalizeAndClose` 断开 `MutationObserver`；`margin-link-picker` 为跨文献互链记录目标附件的 `libraryID` 以生成正确的 `zotero://open-pdf` 群组链接；`VisualNotesDomainModule` 在窗口卸载与模块停用时关闭已打开的标注对比矩阵弹窗以释放总线订阅。
+
 ## v3.1.6 - 2026-12-18
 
 - 为「配色库」（`bridgeflow-palette-library`）与「文献笔记与标注中心」（`bridgeflow-hub`）Zotero 标签页配置专属彩色矢量图标，替换系统默认空白文档图标。

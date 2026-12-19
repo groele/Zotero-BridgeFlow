@@ -285,7 +285,7 @@ export function bindLiveBriefNoteInput(opts: {
 		liveWritten = false;
 		writeFinal(nextVal);
 		if (!showSavedStatus) return;
-		const saved = await persistDisk?.().catch(() => false);
+		const saved = typeof persistDisk === 'function' ? await persistDisk().catch(() => false) : true;
 		onStatus(saved
 			? (zh ? '✓ 简记已保存至 brief-notes.json' : '✓ Brief note saved')
 			: (zh ? '简记未能确认写入磁盘。' : 'Brief note could not be confirmed on disk.'));

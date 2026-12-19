@@ -224,8 +224,17 @@ export async function recoverOrphanCitations(
 				const existing = typeof hostItems?.getAsync === 'function'
 					? await hostItems.getAsync(orphan.itemID)
 					: hostItems?.get?.(orphan.itemID);
+				const hasMetaMismatch = () => {
+					if (!existing || !orphan.itemData) return false;
+					const cslDoi = String(orphan.itemData.DOI || '').trim().toLowerCase();
+					const itemDoi = String(existing.getField?.('DOI') || '').trim().toLowerCase();
+					if (cslDoi && itemDoi && cslDoi !== itemDoi) return true;
+					const cslTitle = String(orphan.itemData.title || '').trim().toLowerCase();
+					const itemTitle = String(existing.getField?.('title') || '').trim().toLowerCase();
+					return Boolean(cslTitle && itemTitle && cslTitle !== itemTitle);
+				};
 				if (existing && existing.isRegularItem?.() !== false
-					&& (!orphan.uris?.length || resolveItemIdFromUris(orphan.uris, ZoteroObj, hostItems) === orphan.itemID)) {
+					&& (orphan.uris?.length ? resolveItemIdFromUris(orphan.uris, ZoteroObj, hostItems) === orphan.itemID : !hasMetaMismatch())) {
 					if (ZoteroObj.Libraries?.get?.(existing.libraryID)?.editable === false) {
 						skippedCount++;
 						continue;
@@ -244,7 +253,7 @@ export async function recoverOrphanCitations(
 						const child = typeof hostItems?.getAsync === 'function' ? await hostItems.getAsync(cid).catch(() => null) : hostItems?.get?.(cid);
 						if (child && child.deleted === true) {
 							child.deleted = false;
-							await saveInTx(child).catch(() => {});
+							await saveInTx(child);
 						}
 					}
 					restoredIDs.add(orphan.itemID);

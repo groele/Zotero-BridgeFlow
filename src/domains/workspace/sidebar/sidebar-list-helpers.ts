@@ -221,8 +221,14 @@ export function bindSidebarSplitter(
 		splitter.classList.add('active');
 		const startX = me.clientX;
 		const startW = aside.getBoundingClientRect().width || 276;
+		const cleanup = () => {
+			doc.removeEventListener('mousemove', onMove, true);
+			doc.removeEventListener('mouseup', onUp, true);
+			doc.defaultView?.removeEventListener?.('blur', onUp);
+		};
 		const onMove = (ev: Event) => {
 			if (!dragging) return;
+			if (!aside.isConnected) { dragging = false; cleanup(); return; }
 			const mv = ev as MouseEvent;
 			const next = Math.max(200, Math.min(440, Math.round(startW + (mv.clientX - startX))));
 			aside.style.width = `${next}px`;
@@ -231,11 +237,10 @@ export function bindSidebarSplitter(
 			if (!dragging) return;
 			dragging = false;
 			splitter.classList.remove('active');
+			cleanup();
+			if (!aside.isConnected) return;
 			const w = Math.round(aside.getBoundingClientRect().width || 276);
 			prefs.set('workspace.verticalSidebarWidth', Math.max(200, Math.min(440, w)));
-			doc.removeEventListener('mousemove', onMove, true);
-			doc.removeEventListener('mouseup', onUp, true);
-			doc.defaultView?.removeEventListener?.('blur', onUp);
 		};
 		doc.addEventListener('mousemove', onMove, true);
 		doc.addEventListener('mouseup', onUp, true);

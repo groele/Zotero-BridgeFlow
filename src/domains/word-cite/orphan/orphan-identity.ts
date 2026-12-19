@@ -203,7 +203,7 @@ export function classifySyncSafeRelinkUris(
 
 	for (const raw of uris) {
 		const trimmed = String(raw || '').trim().replace(/^https:\/\/zotero\.org\//i, 'http://zotero.org/').replace(/\/+$/, '');
-		const match = trimmed.match(/^http:\/\/zotero\.org\/(?:users\/local\/([A-Za-z0-9]+)|users\/(\d+)|groups\/(\d+))\/items\/([A-Za-z0-9]+)$/i);
+		const match = trimmed.match(/^http:\/\/zotero\.org\/(?:users\/local\/([A-Za-z0-9_-]+)|users\/(\d+)|groups\/(\d+))\/items\/([A-Za-z0-9]+)$/i);
 		if (!match) continue;
 		const [, localKey, userId, groupId, itemKey] = match;
 

@@ -30,6 +30,7 @@ export class WorkspaceWindowUI {
 	private readonly spotlightPanel: WorkspaceSpotlightPanel | null = null;
 	private tabObserver: MutationObserver | null = null;
 	private renderTimer = 0;
+	private readerBindTimer = 0;
 	private destroyed = false;
 	private readonly lifetime: AbortController | null;
 	private readonly onActivity?: () => void;
@@ -143,6 +144,10 @@ export class WorkspaceWindowUI {
 
 	private bindOpenReaderDocs(): void {
 		if (!this.lifetime) return;
+		if (this.readerBindTimer && typeof this.win.clearTimeout === 'function') {
+			this.win.clearTimeout(this.readerBindTimer);
+			this.readerBindTimer = 0;
+		}
 		const nativeTabs = getHostTabs(this.win);
 		const openIds = new Set<string>();
 		let needsRetry = false;
@@ -163,14 +168,21 @@ export class WorkspaceWindowUI {
 		for (const prevId of this.boundReaderTabIDs) {
 			if (!openIds.has(prevId)) this.boundReaderTabIDs.delete(prevId);
 		}
-		if (needsRetry && !this.destroyed && typeof this.win.setTimeout === 'function') {
-			this.win.setTimeout(() => { if (!this.destroyed) this.bindOpenReaderDocs(); }, 250);
+		if (needsRetry && !this.destroyed && !this.readerBindTimer && typeof this.win.setTimeout === 'function') {
+			this.readerBindTimer = this.win.setTimeout(() => {
+				this.readerBindTimer = 0;
+				if (!this.destroyed) this.bindOpenReaderDocs();
+			}, 250);
 		}
 	}
 
 	destroy(): void {
 		if (this.destroyed) return;
 		this.destroyed = true;
+		if (this.readerBindTimer && typeof this.win.clearTimeout === 'function') {
+			this.win.clearTimeout(this.readerBindTimer);
+			this.readerBindTimer = 0;
+		}
 		if (this.renderTimer && typeof this.win.clearTimeout === 'function') {
 			this.win.clearTimeout(this.renderTimer);
 		}

@@ -62,7 +62,7 @@ export class RemarkColumnController {
 		if (this.active) return;
 		this.active = true;
 		const zh = isChineseLocale();
-		registerTreeColumn(this.registeredKeys, {
+		this.active = registerTreeColumn(this.registeredKeys, {
 			dataKey: 'bridgeflowRemark',
 			label: zh ? '简记' : 'Brief Note',
 			enabledTreeIDs: ['main'],
@@ -89,7 +89,7 @@ export class RemarkColumnController {
 					},
 				});
 			},
-		}, () => this.active);
+		}, () => this.active, () => { this.active = false; });
 	}
 
 	unregister(): void {
@@ -307,7 +307,7 @@ export class ReadingColumnsController {
 					callbacks: this.callbacks,
 				});
 			},
-		}, () => this.activeReadTime);
+		}, () => this.activeReadTime, () => { this.activeReadTime = false; });
 	}
 
 	private registerAnnotationColumn(): void {
@@ -336,6 +336,6 @@ export class ReadingColumnsController {
 					callbacks: this.callbacks,
 				});
 			},
-		}, () => this.activeAnnotations);
+		}, () => this.activeAnnotations, () => { this.activeAnnotations = false; });
 	}
 }

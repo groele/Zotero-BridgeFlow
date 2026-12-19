@@ -66,6 +66,7 @@ function getWindowPane(win: Window): any {
 }
 
 export function isDailyLibraryWritable(win: Window, libraryID: number): boolean {
+	if (!Number.isFinite(libraryID) || libraryID <= 0) return false;
 	const lib = (win as any).Zotero?.Libraries?.get?.(libraryID);
 	if (!lib) return true;
 	return lib.editable !== false && lib.libraryType !== 'feed';
@@ -202,7 +203,7 @@ export async function fileItemsToDailyCollection(
 ): Promise<{ failed: number[]; added: number; totalSelected: number; collection: any | null }> {
 	const topItems = items.filter((it) =>
 		it && (typeof it.isRegularItem === 'function' ? it.isRegularItem() : !it.parentItemID && Boolean(it.id))
-		&& isDailyLibraryWritable(win, Number(it.libraryID || 0)),
+		&& isDailyLibraryWritable(win, Number(it.libraryID || explicitLibraryID || 1)),
 	);
 	if (!topItems.length) {
 		return { failed: [], added: 0, totalSelected: 0, collection: null };

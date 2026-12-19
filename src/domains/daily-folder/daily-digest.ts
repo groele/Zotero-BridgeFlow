@@ -7,6 +7,7 @@ import {
 	ensureDailyCollectionOnly,
 	formatIsoDateKey,
 	getDailyCollectionItems,
+	isDailyLibraryWritable,
 	resolveDailyLibraryID,
 	type DailyCollectionOptions,
 } from './collection-tree.ts';
@@ -15,6 +16,10 @@ function parseItemAddedDate(raw: unknown): Date | null {
 	if (!raw) return null;
 	const s = String(raw).trim();
 	if (!s) return null;
+	const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+	if (dateOnly) {
+		return new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]));
+	}
 	const normalized = s.includes(' ') && !s.includes('T') ? `${s.replace(' ', 'T')}Z` : s;
 	const d = new Date(normalized);
 	return Number.isNaN(d.getTime()) ? null : d;
@@ -28,6 +33,7 @@ export async function backfillDailyCollectionsByDateAdded(
 	const z = (win as any).Zotero;
 	if (!z?.Items?.getAll) return { failed: [], scanned: 0, filed: 0, collectionsCreated: 0 };
 	const libraryID = resolveDailyLibraryID(win);
+	if (!isDailyLibraryWritable(win, libraryID)) return { failed: [], scanned: 0, filed: 0, collectionsCreated: 0 };
 	const allItems: any[] = (await z.Items.getAll(libraryID, true, false, false)) || [];
 	const cutoff = Date.now() - Math.max(1, days) * 86400000;
 	const byDay = new Map<string, { date: Date; items: any[] }>();

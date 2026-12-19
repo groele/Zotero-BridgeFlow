@@ -186,8 +186,10 @@ export async function extractReferenceEntryAtDestination(
 				} else if (dest[0] && typeof pdfDoc.getPageIndex === 'function') {
 					pageIndex = await awaitCrossCompartment<number>(pdfDoc.getPageIndex(dest[0])).catch(() => undefined);
 				}
-				if (typeof dest[3] === 'number') {
-					targetY = dest[3];
+				const fitName = (dest[1] as { name?: unknown } | null | undefined)?.name;
+				const rawY = fitName === 'FitH' || fitName === 'FitBH' ? dest[2] : dest[3];
+				if (typeof rawY === 'number') {
+					targetY = rawY;
 				}
 			}
 		}

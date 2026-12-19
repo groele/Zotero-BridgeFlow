@@ -52,11 +52,8 @@ export function oklabToRgb(L: number, a: number, b: number): { r: number; g: num
 	return { r: linearToSrgb(r), g: linearToSrgb(g), b: linearToSrgb(blue) };
 }
 
-// For direct OKLCH edits, reduce chroma along the requested hue before sRGB quantization.
-export function fitOklchToSrgb(lightness: number, chroma: number, hue: number) {
+function fitOklabToSrgb(lightness: number, a: number, b: number): { r: number; g: number; b: number } {
 	const L = Math.min(1, Math.max(0, lightness));
-	const rad = hue * Math.PI / 180;
-	const a = Math.cos(rad) * chroma, b = Math.sin(rad) * chroma;
 	const fits = (k: number) => linearRgb(L, a * k, b * k).every((v) => v >= -1e-7 && v <= 1.0000001);
 	if (fits(1)) return oklabToRgb(L, a, b);
 	let low = 0, high = 1;
@@ -68,8 +65,14 @@ export function fitOklchToSrgb(lightness: number, chroma: number, hue: number) {
 	return oklabToRgb(L, a * low, b * low);
 }
 
+// For direct OKLCH edits, reduce chroma along the requested hue before sRGB quantization.
+export function fitOklchToSrgb(lightness: number, chroma: number, hue: number) {
+	const rad = hue * Math.PI / 180;
+	return fitOklabToSrgb(lightness, Math.cos(rad) * chroma, Math.sin(rad) * chroma);
+}
+
 function oklabToSwatch(L: number, a: number, b: number, base: PaletteColorSwatch): PaletteColorSwatch {
-	const rgb = oklabToRgb(Math.max(0.18, Math.min(0.92, L)), a, b);
+	const rgb = fitOklabToSrgb(Math.max(0.18, Math.min(0.92, L)), a, b);
 	return createSwatchFromRgb(rgb.r, rgb.g, rgb.b, base.ratio, base.pixelCount);
 }
 

@@ -4,6 +4,26 @@ import { normalizeToRegularItem } from '../../../services/item-resolution.ts';
 import type { Win32BridgeService } from '../../../services/win32-bridge.ts';
 import { runWordCommand } from './word-command.ts';
 
+function isTransientComError(error: unknown): boolean {
+	const msg = (error instanceof Error ? error.message : String(error || '')).toLowerCase();
+	return msg.includes('0x80010001') || msg.includes('rpc_e_call_rejected') || msg.includes('call was rejected') || msg.includes('busy');
+}
+
+async function retryComCall<T>(fn: () => Promise<T>): Promise<T> {
+	const delays = [0, 30, 80];
+	let lastErr: unknown;
+	for (let i = 0; i < delays.length; i++) {
+		if (delays[i] > 0) await new Promise<void>((r) => setTimeout(r, delays[i]));
+		try {
+			return await fn();
+		} catch (err) {
+			lastErr = err;
+			if (!isTransientComError(err) || i === delays.length - 1) throw err;
+		}
+	}
+	throw lastErr;
+}
+
 interface NativeField {
 	type?: number;
 	_field?: NativeField;
@@ -136,7 +156,7 @@ export async function insertItemsIntoWord(
 				}
 			} else {
 				newField = true;
-				const raw = await this.addField(true);
+				const raw = await retryComCall(() => this.addField(true));
 				// Zotero may return an existing field if the cursor moved during addField().
 				// If the adapter cannot identify the returned field, leave it untouched.
 				writeAttempted = true;
@@ -154,19 +174,14 @@ export async function insertItemsIntoWord(
 			await citation.prepareForEditing();
 			let fieldIndex = -1;
 			if (!this.data?.prefs?.delayCitationUpdates || !Object.keys(this.citationsByItemID || {}).length) {
-				const findFieldIndex = this.getFields().then(async (fields) => {
-					const index = await findCitationFieldIndex(fields, activeField?._field, newField);
-					if (index >= 0) activeField = new integration.CitationField(fields[index]);
-					return index;
-				});
-				const [fieldResult, updateResult] = await Promise.allSettled([findFieldIndex, this.updateFromDocument(0)]);
-				if (fieldResult.status === 'rejected') throw fieldResult.reason;
-				if (updateResult.status === 'rejected') throw updateResult.reason;
-				fieldIndex = fieldResult.value;
+				const fields = await this.getFields();
+				fieldIndex = await findCitationFieldIndex(fields, activeField?._field, newField);
 				if (fieldIndex < 0) {
 					rejection = 'field-conflict';
 					throw new Error('Could not locate the Word citation field');
 				}
+				activeField = new integration.CitationField(fields[fieldIndex]);
+				await this.updateFromDocument(0);
 			}
 
 			if (createdField && (await (activeField?._field ?? createdField).getCode()).trim() !== 'TEMP') {
@@ -188,7 +203,8 @@ export async function insertItemsIntoWord(
 			const [result] = citations;
 			const index = result.fieldIndex ?? result._fieldIndex;
 			const resultField = result.field ?? result._field;
-			if (!resultField || index === undefined || !Number.isInteger(index) || index !== fieldIndex || resultField !== activeField) {
+			if (!resultField || index === undefined || !Number.isInteger(index)
+				|| (fieldIndex >= 0 ? index !== fieldIndex : index < 0) || resultField !== activeField) {
 				throw new Error('Word returned an invalid citation field');
 			}
 			if (!this.data?.prefs?.delayCitationUpdates) await this.updateFromDocument(0);
@@ -206,9 +222,9 @@ export async function insertItemsIntoWord(
 					if (!rollback || (await rollback.getCode()).trim() !== 'TEMP') {
 						throw new Error('Citation field changed before rollback');
 					}
-					if (!rollback.delete) throw new Error('Cannot remove temporary citation field');
-					await rollback.delete();
-					await this.getFields(true);
+					const removeField = rollback.delete;
+					if (!removeField) throw new Error('Cannot remove temporary citation field');
+					await retryComCall(() => removeField.call(rollback));
 					await this.updateFromDocument(0);
 					writeAttempted = false;
 				} catch (cleanupErr) {

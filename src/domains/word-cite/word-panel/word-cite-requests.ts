@@ -126,14 +126,14 @@ export function handleWordCiteReceiptAction(
 		return;
 	}
 	if (act.kind === 'locate-recovered' && act.itemIDs?.length) {
-		if (act.sessionID && host.kernel.prefs.get('wordCite.collections.enable')) {
-			selectWordCiteCollection(host.kernel, act.sessionID, win);
-		}
+		const selectTask = act.sessionID && host.kernel.prefs.get('wordCite.collections.enable')
+			? Promise.resolve(selectWordCiteCollection(host.kernel, act.sessionID, win)).catch(() => {})
+			: Promise.resolve();
 		const pane = (win as any)?.ZoteroPane;
 		if (typeof pane?.selectItems === 'function') {
-			setTimeout(() => { void Promise.resolve(pane.selectItems(act.itemIDs)).catch(() => {}); }, 80);
+			void selectTask.then(() => pane.selectItems(act.itemIDs)).catch(() => {});
 		} else {
-			void locateItemInZoteroLibrary(act.itemIDs[0], { win: win ?? null, switchCollection: true });
+			void selectTask.then(() => locateItemInZoteroLibrary(act.itemIDs![0], { win: win ?? null, switchCollection: true }));
 		}
 	}
 }

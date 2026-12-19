@@ -33,6 +33,7 @@ export type MarginLinkCandidateTier = 'current' | 'sibling' | 'other';
 export interface MarginLinkCandidate {
 	readonly tier: MarginLinkCandidateTier;
 	readonly itemKey: string;
+	readonly libraryID?: number;
 	readonly annotationKey: string;
 	readonly page: number;
 	readonly pageLabel: string;
@@ -94,8 +95,9 @@ function collectAttachmentAnnotations(
 		const pageIndex = pos?.pageIndex ?? 0;
 		const pageLabel = String(ann.annotationPageLabel || pageIndex + 1);
 		const color = normalizeHexColor(ann.annotationColor) || '#ffd400';
+		const libraryID = Number(att?.libraryID || 0) || undefined;
 		out.push({
-			tier, itemKey, annotationKey: key, page: pageIndex + 1, pageLabel,
+			tier, itemKey, libraryID, annotationKey: key, page: pageIndex + 1, pageLabel,
 			colorLabel: resolveColorLabel(color, semantics), sourceLabel,
 			snippet: sanitizeMarginDisplayText(rawBody).slice(0, 44),
 		});
@@ -247,7 +249,7 @@ export function openMarginSlashPicker(opts: {
 			itemKey: target.itemKey,
 			annotationKey: target.annotationKey,
 			page: target.page,
-			groupID: resolveGroupIdForLibrary(surface.libraryID),
+			groupID: resolveGroupIdForLibrary(target.libraryID || surface.libraryID),
 			relation: selectedRelation,
 			label: labelBase,
 		});

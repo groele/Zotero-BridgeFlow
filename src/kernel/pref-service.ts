@@ -126,11 +126,9 @@ export class UnifiedPrefService {
 		try {
 			this.adapter?.set(this.fullKey(key), normalized, true);
 		} catch (error) {
-			if (key === 'workspace.document') {
-				if (hadCache) this.cache.set(key, previous);
-				else this.cache.delete(key);
-				throw error;
-			}
+			if (hadCache) this.cache.set(key, previous);
+			else this.cache.delete(key);
+			throw error;
 		} finally {
 			this.writingKey = prevWriting;
 		}

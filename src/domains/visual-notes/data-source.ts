@@ -104,6 +104,11 @@ export function writeItemRemarkWithSync(
 	if (dataSource) {
 		if (targetID > 0) dataSource.setRemark(targetID, clean, true);
 		if (id > 0 && id !== targetID) dataSource.setRemark(id, clean, true);
+		if (!clean && isRegularValidItem(item) && typeof item.getAttachments === 'function') {
+			for (const attID of item.getAttachments() || []) {
+				if (attID > 0) dataSource.setRemark(attID, '', true);
+			}
+		}
 	}
 	if (syncToExtra && targetID > 0) {
 		void syncItemRemarkToExtra(targetID, clean);

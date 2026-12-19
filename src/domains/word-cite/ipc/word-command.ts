@@ -76,7 +76,7 @@ export async function runWordCommand(
 		if (typeof integration._handleCommandError === 'function') {
 			disposers.push(kernel.runtime.patch(integration, '_handleCommandError', 'Word command', (original) =>
 				function (this: unknown, ...args: unknown[]) {
-					if (document && args[0] === document) result = 'unavailable';
+					if (document && args[0] === document && result !== 'cancelled') result = 'unavailable';
 					return Reflect.apply(original, this, args);
 				},
 			));

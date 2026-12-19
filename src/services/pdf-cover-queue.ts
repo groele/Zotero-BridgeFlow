@@ -131,6 +131,12 @@ export function createGalleryWorkQueue(
 					await waitUntilIdle(ctrl.signal);
 				} catch {
 					if (ctrl.signal.aborted) continue;
+					for (const pendingJob of [...pending]) {
+						pending.delete(pendingJob);
+						pendingJob.signal.removeEventListener('abort', pendingJob.abort);
+						pendingJob.resolve(undefined);
+					}
+					break;
 				} finally {
 					waitingWaiters.delete(ctrl);
 				}

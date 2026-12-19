@@ -28,6 +28,11 @@ import { renderRichTitleNodes } from '../gallery/gallery-icons.ts';
 
 const closeByDocument = new WeakMap<Document, () => void>();
 
+export function closeAnnotationMatrixModal(win: Window | null | undefined): void {
+	const doc = win?.document;
+	if (doc) closeByDocument.get(doc)?.();
+}
+
 export function openAnnotationMatrixModal(options: {
 	win: Window;
 	title: string;

@@ -263,16 +263,16 @@ export class PdfPreviewSectionController {
 		const itemChanged = item !== state.item || nextTabType !== state.compare.tabType || nextAttIdsKey !== state.attIdsKey;
 		state.compare.tabType = nextTabType;
 		state.attIdsKey = nextAttIdsKey;
-		if ((state.collapsible as { open?: boolean } | null)?.open === false && !state.fullActive) {
-			if (itemChanged || state.loading) disposePreviewDocument(state, true);
-			state.item = item ?? null;
-			return enabled;
-		}
 		const ctrl = this.neighborControls.get(body);
 		if (ctrl?.lockedAttachmentID && (state.pdfDoc || state.attachment || state.loading)) {
 			state.item = item ?? null;
 			const allow = this.kernel.prefs.get('inspector.pdfPreview.neighborCompareEnable');
 			syncNeighborCompareButtons(ctrl, state.compareUI.bar, nextTabType, state.attachments.length, allow ? this.latestNeighbors : null);
+			return enabled;
+		}
+		if ((state.collapsible as { open?: boolean } | null)?.open === false && !state.fullActive) {
+			if (!ctrl?.lockedAttachmentID && (itemChanged || state.loading)) disposePreviewDocument(state, true);
+			state.item = item ?? null;
 			return enabled;
 		}
 		if (!itemChanged && item && (state.pdfDoc || state.loading || state.loadTimer)) return true;

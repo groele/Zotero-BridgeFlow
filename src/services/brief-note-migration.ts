@@ -118,6 +118,7 @@ export async function harvestAndCleanExtraRemarks(store: BriefNoteMigrationStore
 	const items = await collectAllRegularLibraryItems();
 	let migrated = 0;
 	let cleanedExtra = 0;
+	const toClean: Array<{ item: any; extraText: string; stripped: string; save: () => Promise<unknown> }> = [];
 	for (const item of items) {
 		const id = Number(item?.id || 0);
 		if (id <= 0 || typeof item.getField !== 'function') continue;
@@ -135,18 +136,24 @@ export async function harvestAndCleanExtraRemarks(store: BriefNoteMigrationStore
 			if (stripped !== extraText) {
 				const save = item.saveTx ?? item.save;
 				if (typeof save === 'function') {
-					item.setField('extra', stripped);
-					try {
-						await save.call(item);
-						cleanedExtra += 1;
-					} catch {
-						if (item.getField('extra') === stripped) item.setField('extra', extraText);
-					}
+					toClean.push({ item, extraText, stripped, save });
 				}
 			}
 		}
 	}
 	const persisted = await store.persistBriefNotes().catch(() => false);
+	if (!persisted) {
+		return { scanned: items.length, migrated, cleanedExtra: 0, persisted: false };
+	}
+	for (const { item, extraText, stripped, save } of toClean) {
+		item.setField('extra', stripped);
+		try {
+			await save.call(item);
+			cleanedExtra += 1;
+		} catch {
+			if (item.getField('extra') === stripped) item.setField('extra', extraText);
+		}
+	}
 	return { scanned: items.length, migrated, cleanedExtra, persisted };
 }
 

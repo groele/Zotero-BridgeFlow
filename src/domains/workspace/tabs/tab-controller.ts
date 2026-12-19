@@ -111,18 +111,17 @@ export class WorkspaceTabController {
 		return closeWorkspaceTabs(win, tabIDs, options, this.buildTrackedTabs(win), this.store, this.prefs, this.closedHistory(win));
 	}
 
-	undoCloseTab(win: Window): boolean {
+	async undoCloseTab(win: Window): Promise<boolean> {
 		const tabsApi = (win as any).Zotero_Tabs;
 		if (typeof tabsApi?.undoClose === 'function') {
 			try {
-				void Promise.resolve(tabsApi.undoClose());
-				return true;
+				const res = await tabsApi.undoClose();
+				if (res !== false) return true;
 			} catch { /* fall back */ }
 		}
 		const last = this.closedHistory(win).pop();
 		if (!last) return false;
-		void this.openVirtualOrItem(win, last.itemID, last.groupId || undefined, false);
-		return true;
+		return this.openVirtualOrItem(win, last.itemID, last.groupId || undefined, false);
 	}
 
 

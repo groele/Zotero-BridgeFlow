@@ -151,7 +151,7 @@ export function saveWorkspaceSessionRecord(
 		? [...new Set([...(options.openKeys || []), ...captured.groups.flatMap((g) => g.memberKeys)])]
 		: [...new Set(options.openKeys || [])];
 	const existingIdx = !options.rolling && !options.isTemplate && options.groupId
-		? state.sessions.findIndex((s) => !s.isTemplate && (s.scopedGroupId === options.groupId || s.name === cleanName)) : -1;
+		? state.sessions.findIndex((s) => !s.isTemplate && s.scopedGroupId === options.groupId) : -1;
 	const prior = existingIdx >= 0 ? state.sessions[existingIdx] : null;
 	const session: WorkspaceSession = {
 		id: prior?.id || `ses-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
@@ -165,7 +165,9 @@ export function saveWorkspaceSessionRecord(
 		openKeys: openKeyList,
 		remarks: captured.remarks,
 		collapsed: captured.collapsed,
-		virtualMembers: options.isTemplate ? {} : { ...(prior?.virtualMembers || {}), ...captured.virtualMembers },
+		virtualMembers: options.isTemplate
+			? {}
+			: (options.groupId && existingIdx >= 0 ? captured.virtualMembers : { ...(prior?.virtualMembers || {}), ...captured.virtualMembers }),
 		remarkModes: captured.remarkModes,
 	};
 	if (options.rolling) {

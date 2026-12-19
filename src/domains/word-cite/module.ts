@@ -35,6 +35,7 @@ export class WordCiteDomainModule implements DomainModule {
 	private readonly disposables = new DisposableStack();
 	private readonly notifiedOrphanSigs = new Map<string, string>();
 	private tagDebounceTimer: number | null = null;
+	private collectionDebounceTimer: number | null = null;
 	private recoveringOrphans = false;
 	private active = false;
 
@@ -69,9 +70,7 @@ export class WordCiteDomainModule implements DomainModule {
 
 	async resyncNow(): Promise<boolean> {
 		if (!this.active) return false;
-		const ok = await this.poller.notifyCommittedSession();
-		this.tracker.emitCurrentSnapshot();
-		return ok;
+		return this.poller.notifyCommittedSession();
 	}
 
 	start(): void {
@@ -101,7 +100,7 @@ export class WordCiteDomainModule implements DomainModule {
 		this.disposables.add(
 			this.kernel.bus.on('citation:snapshot-updated', (snap) => {
 				this.scheduleTagSync();
-				this.collections.sync(this.tracker.getAllSessions());
+				this.scheduleCollectionSync();
 				this.notifyOrphansIfNeeded(snap);
 			}),
 		);
@@ -111,7 +110,7 @@ export class WordCiteDomainModule implements DomainModule {
 		);
 
 		this.disposables.add(
-			this.kernel.prefs.observeKeys(['wordCite.collections.enable'], () => this.collections.sync(this.tracker.getAllSessions())),
+			this.kernel.prefs.observeKeys(['wordCite.collections.enable'], () => this.scheduleCollectionSync()),
 		);
 
 		const busHost: WordCiteBusHost = {
@@ -219,6 +218,10 @@ export class WordCiteDomainModule implements DomainModule {
 			clearTimeout(this.tagDebounceTimer);
 			this.tagDebounceTimer = null;
 		}
+		if (this.collectionDebounceTimer !== null) {
+			clearTimeout(this.collectionDebounceTimer);
+			this.collectionDebounceTimer = null;
+		}
 		this.recoveringOrphans = false;
 		this.notifiedOrphanSigs.clear();
 		clearRelinkedItemUris();
@@ -231,6 +234,16 @@ export class WordCiteDomainModule implements DomainModule {
 			void this.tagGovernance.stripAllManagedTags();
 		}
 		this.tracker.clear();
+	}
+
+	private scheduleCollectionSync(): void {
+		if (!this.active) return;
+		if (this.collectionDebounceTimer !== null) clearTimeout(this.collectionDebounceTimer);
+		this.collectionDebounceTimer = setTimeout(() => {
+			this.collectionDebounceTimer = null;
+			if (!this.active) return;
+			void this.collections.sync(this.tracker.getAllSessions());
+		}, 80) as unknown as number;
 	}
 
 	private scheduleTagSync(): void {

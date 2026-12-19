@@ -141,14 +141,17 @@ export async function executeBatchLookup(opts: {
 			const eligible = entry.outcome.candidates.length === 1 && ['doi','physical-exact'].includes(entry.best.source);
 			btn.textContent = (eligible ? '✓ ' : '△ ') + entry.best.title + (opts.explain === false ? '' : ' · ' + entry.best.source + ' · ' + entry.best.score)
 				+ (eligible ? '' : (zh ? ' · 需核实，已排除' : ' · Review, excluded'));
+			li.appendChild(btn);
 			for (const other of entry.outcome.candidates.slice(1)) {
 				const alt = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
+				alt.type = 'button';
 				alt.textContent = other.title + (opts.explain === false ? '' : ' · ' + other.source + ' · ' + other.score);
 				alt.onclick = () => { void opts.onLocate(other.itemID); };
 				li.appendChild(alt);
 			}
+		} else {
+			li.appendChild(btn);
 		}
-		li.appendChild(btn);
 		ul.appendChild(li);
 	}
 	card.appendChild(ul);

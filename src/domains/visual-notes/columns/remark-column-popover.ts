@@ -254,10 +254,12 @@ export function openRemarkQuickPopover(opts: {
 		onMutated(targetID, true);
 	};
 
+	let observer: MutationObserver | null = null;
 	const finalizeAndClose = (revert: boolean, closeFn: () => void) => {
 		if (finalized) return;
 		finalized = true;
 		clearLiveTimer();
+		observer?.disconnect();
 		if (revert) {
 			if (liveWritten && dataSource) {
 				writeItemRemarkWithSync(item, initialText, false, dataSource);
@@ -304,13 +306,13 @@ export function openRemarkQuickPopover(opts: {
 
 	// Commit automatically if user clicks outside the popover (unless Escape cancelled)
 	const ObsCtor = (win as unknown as { MutationObserver?: typeof MutationObserver }).MutationObserver;
-	const observer = ObsCtor ? new ObsCtor(() => {
+	const observeRoot = pop.parentElement || doc.body || doc.documentElement;
+	observer = ObsCtor ? new ObsCtor(() => {
 		if (!pop.isConnected && !finalized) {
 			finalizeAndClose(cancelled, () => {});
-			observer?.disconnect();
 		}
 	}) : null;
-	if (observer && doc.body) observer.observe(doc.body, { childList: true });
+	if (observer && observeRoot) observer.observe(observeRoot, { childList: true });
 
 	clearBtn.addEventListener('click', () => { ta.value = ''; updateCounter(); finalizeAndClose(false, rawClose); });
 	saveBtn.addEventListener('click', () => finalizeAndClose(false, rawClose));

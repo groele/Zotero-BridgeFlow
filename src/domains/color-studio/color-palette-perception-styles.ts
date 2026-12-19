@@ -2,10 +2,10 @@ export const PERCEPTION_CSS = `
 .zbf-a1-scope-box{
   --wheel:clamp(164px,14cqi,192px);
   display:grid;grid-template-columns:clamp(170px,17cqi,240px) minmax(0,1.35fr) minmax(259px,1.06fr) minmax(190px,.78fr);
-  gap:clamp(14px,1.95cqi,30px);padding:14px 16px;flex:none;font-variant-numeric:tabular-nums;
+  gap:clamp(18px,2.2cqi,34px);padding:18px 20px;flex:none;font-variant-numeric:tabular-nums;
 }
-.zbf-a1-scope-box>div{min-width:0;display:flex;flex-direction:column;gap:6px}
-.zbf-a1-scope-box .zbf-a1-sec-head{min-height:20px;gap:5px;font-size:12.5px}
+.zbf-a1-scope-box>div{min-width:0;display:flex;flex-direction:column;gap:10px}
+.zbf-a1-scope-box .zbf-a1-sec-head{min-height:22px;gap:8px;font-size:12.5px}
 .zbf-a1-scope-sub,.zbf-a1-wheel-readout{font:500 11.5px/18px Consolas,monospace;color:var(--zbf-muted);white-space:pre}
 .zbf-a1-wheel-readout{text-align:center}
 .zbf-a1-wheel .zbf-a1-sec-head{justify-content:flex-start;gap:10px}
@@ -43,7 +43,7 @@ export const PERCEPTION_CSS = `
 .zbf-a1-light-key:is([aria-pressed=true],[data-paired=true],[role=button]:hover,:focus-visible) .zbf-a1-light-dot{outline:1.7px solid var(--zbf-accent);outline-offset:2px}
 .zbf-a1-light-key[aria-pressed=false]:is([data-paired=true],:hover) .zbf-a1-light-dot{outline-style:dashed}
 .zbf-a1-light-key[aria-pressed=false]:is([data-paired=true],:hover) .zbf-a1-light-id{background:none}
-.zbf-a1-de-matrix{display:grid;gap:2px;flex:1;align-content:center;grid-auto-rows:clamp(18px,1.55cqi,21px)}
+.zbf-a1-de-matrix{display:grid;gap:3px;flex:1;align-content:center;grid-auto-rows:clamp(18px,1.55cqi,21px)}
 .zbf-a1-dm-hd{display:inline-flex;align-items:center;justify-content:center;gap:3px;font:500 11px/1 Consolas,monospace;color:var(--zbf-muted);border-radius:4px}
 .zbf-a1-dm-hd[data-active=true]{color:var(--zbf-accent);background:var(--zbf-accent-soft);font-weight:bold}
 .zbf-a1-dm-dot{width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1px #17273e28}
@@ -53,9 +53,9 @@ export const PERCEPTION_CSS = `
 .zbf-a1-dm-cell.is-ok,.zbf-a1-dm-sw.is-ok{background:var(--zbf-canvas);color:var(--zbf-muted)}
 .zbf-a1-dm-cell.is-warn,.zbf-a1-dm-sw.is-warn{background:color-mix(in srgb,var(--zbf-warn) 12%,transparent);color:var(--zbf-warn);font-weight:600}
 .zbf-a1-dm-cell.is-bad,.zbf-a1-dm-sw.is-bad{background:#de404021;color:light-dark(#a52828,#ffaaab);font-weight:600}
-.zbf-a1-dm-foot{display:flex;align-items:center;justify-content:space-between;gap:3px;font-size:10.5px;color:var(--zbf-muted);min-height:18px}
+.zbf-a1-dm-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10.5px;color:var(--zbf-muted);min-height:20px;padding-top:2px}
 .zbf-a1-dm-leg{display:inline-flex;align-items:center;gap:3px}.zbf-a1-dm-sw{width:9px;height:9px;border-radius:2px}
-.zbf-a1-check-row{display:grid;grid-template-columns:1fr auto;align-items:center;align-content:center;gap:4px;padding:8px 10px;border-radius:7px;background:var(--zbf-subtle-bg);flex:1;min-width:0}
+.zbf-a1-check-row{display:grid;grid-template-columns:1fr auto;align-items:center;align-content:center;gap:6px;padding:10px 12px;border-radius:7px;background:var(--zbf-subtle-bg);flex:1;min-width:0}
 .zbf-a1-check-title{font-size:11.5px;color:var(--zbf-muted)}
 .zbf-a1-scope-box .zbf-a1-check{grid-column:1/-1;grid-row:2;gap:7px;color:var(--zbf-ink);white-space:nowrap;min-width:0;padding:5px 0;background:transparent}
 .zbf-a1-scope-box .zbf-a1-check[data-warn]{background:transparent;color:var(--zbf-ink)}
@@ -69,9 +69,9 @@ export const PERCEPTION_CSS = `
   .zbf-a1-light-cr::after{content:":1";font-size:.9em;opacity:.8}
 }
 @container proof (max-width:1020px){
-  .zbf-a1-scope-box{grid-template-columns:clamp(156px,21cqi,202px) minmax(0,1fr) minmax(243px,.83fr);gap:12px;padding:12px}
-  .zbf-a1-scope-box .zbf-a1-checks{grid-column:1/-1;flex-direction:row;align-items:center;gap:12px}
-  .zbf-a1-check-row{padding:5px 10px;display:flex;gap:10px}
+  .zbf-a1-scope-box{grid-template-columns:clamp(156px,21cqi,202px) minmax(0,1fr) minmax(243px,.83fr);gap:16px;padding:16px}
+  .zbf-a1-scope-box .zbf-a1-checks{grid-column:1/-1;flex-direction:row;align-items:center;gap:14px}
+  .zbf-a1-check-row{padding:8px 12px;display:flex;gap:12px}
   .zbf-a1-scope-box .zbf-a1-check{flex:1}
 }
 @container proof (max-width:830px){
@@ -82,15 +82,15 @@ export const PERCEPTION_CSS = `
   .zbf-a1-scope-box{grid-template-columns:minmax(0,1.25fr) minmax(182px,1fr)}
   .zbf-a1-wheel{grid-area:1/1;width:164px}
   .zbf-a1-light-box{grid-area:1/1/2/3;margin-inline-start:176px}
-  .zbf-a1-scope-box .zbf-a1-checks{grid-column:2;flex-direction:column;align-items:stretch;gap:6px}
+  .zbf-a1-scope-box .zbf-a1-checks{grid-column:2;flex-direction:column;align-items:stretch;gap:8px}
   .zbf-a1-scope-box .zbf-a1-checks>.zbf-a1-sec-head{display:flex}
   .zbf-a1-check-row{display:grid}
 }
 @container proof (min-width:691px){
   .zbf-a1-scope-box[data-compact]{grid-template-columns:minmax(165px,.68fr) minmax(0,1.4fr) minmax(200px,.85fr)}
-  .zbf-a1-scope-box[data-compact] .zbf-a1-checks{grid-area:auto;flex-direction:column;align-items:stretch;gap:6px}
+  .zbf-a1-scope-box[data-compact] .zbf-a1-checks{grid-area:auto;flex-direction:column;align-items:stretch;gap:8px}
   .zbf-a1-scope-box[data-compact] .zbf-a1-checks>.zbf-a1-sec-head{display:flex}
-  .zbf-a1-scope-box[data-compact] .zbf-a1-check-row{display:grid;padding:8px 10px;gap:4px}
+  .zbf-a1-scope-box[data-compact] .zbf-a1-check-row{display:grid;padding:10px 12px;gap:6px}
 }
 @container proof (min-width:454px) and (max-width:690px){
   .zbf-a1-scope-box[data-compact] .zbf-a1-checks{grid-column:1/-1;flex-direction:row}
