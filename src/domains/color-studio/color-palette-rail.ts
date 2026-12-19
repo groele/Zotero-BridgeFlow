@@ -97,9 +97,17 @@ export function renderPaletteRailList(
 
 		const top = createHtmlEl(doc, 'div', 'zbf-a1-pal-top');
 		const isGenericFull = /^(全文主色|Paper Summary)(\s*·\s*P\.\d+)?/i.test(entry.title);
-		const primaryLabel = isGenericFull && entry.paperTitle ? condensePaperTitle(entry.paperTitle, 26) : entry.title;
-		const secondaryLabel = isGenericFull && entry.paperTitle ? entry.title : (entry.paperTitle ? condensePaperTitle(entry.paperTitle, 34) : '');
-		top.appendChild(createHtmlEl(doc, 'span', 'zbf-a1-pal-name', primaryLabel));
+		const primaryLabel = isGenericFull && entry.paperTitle ? entry.paperTitle : entry.title;
+		const secondaryLabel = isGenericFull && entry.paperTitle ? entry.title : entry.paperTitle;
+		const name = createHtmlEl(doc, 'span', 'zbf-a1-pal-name', primaryLabel);
+		name.title = primaryLabel;
+		top.appendChild(name);
+		const meta = createHtmlEl(doc, 'div', 'zbf-a1-pal-meta');
+		if (secondaryLabel) {
+			const sub = createHtmlEl(doc, 'span', 'zbf-a1-pal-sub', secondaryLabel);
+			sub.title = secondaryLabel;
+			meta.appendChild(sub);
+		}
 		if (entry.saved) {
 			const savedRef = entry.saved;
 			const ops = createHtmlEl(doc, 'div', 'zbf-a1-pal-ops');
@@ -119,12 +127,12 @@ export function renderPaletteRailList(
 			delBtn.addEventListener('click', (ev) => { ev.stopPropagation();
 				if (win.confirm?.(tLocale('删除这组收藏色卡？', 'Delete this saved palette?', doc))) callbacks.onDelete(savedRef.id); });
 			ops.append(renBtn, delBtn);
-			top.appendChild(ops);
+			(secondaryLabel ? meta : top).appendChild(ops);
 		} else {
 			top.appendChild(createHtmlEl(doc, 'span', 'zbf-a1-pal-sub', `${entry.swatches.length}`));
 		}
 		item.appendChild(top);
-		if (secondaryLabel) item.appendChild(createHtmlEl(doc, 'div', 'zbf-a1-pal-sub', secondaryLabel));
+		if (secondaryLabel) item.appendChild(meta);
 
 		const miniBar = createHtmlEl(doc, 'div', 'zbf-a1-mini-bar');
 		for (const sw of entry.swatches) {

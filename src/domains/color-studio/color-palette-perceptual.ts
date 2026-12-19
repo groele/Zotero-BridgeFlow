@@ -201,9 +201,23 @@ export function buildDeltaEMatrix(
 		return hd;
 	};
 	grid.appendChild(createHtmlEl(doc, 'span', 'zbf-a1-dm-hd', ''));
-	for (let j = 1; j < n; j++) grid.appendChild(makeHd(metrics.entries[j]));
+	type Highlight = () => void;
+	let focused: Highlight | undefined, hovered: Highlight | undefined;
+	let clearAxes: Highlight | undefined;
+	const syncPair = (current = hovered ?? focused) => {
+		clearAxes?.();
+		clearAxes = undefined;
+		if (current) current();
+		else {
+			detail.textContent = summary;
+			opts.onHoverPair?.(null);
+		}
+	};
+	const columnHeads = metrics.entries.slice(1).map(makeHd);
+	for (const column of columnHeads) grid.appendChild(column);
 	for (let i = 0; i < n - 1; i++) {
-		grid.appendChild(makeHd(metrics.entries[i]));
+		const row = makeHd(metrics.entries[i]);
+		grid.appendChild(row);
 		for (let j = 1; j < n; j++) {
 			if (j <= i) {
 				grid.appendChild(createHtmlEl(doc, 'span', 'zbf-a1-dm-empty', ''));
@@ -236,15 +250,20 @@ export function buildDeltaEMatrix(
 				for (const other of cells.values()) other.tabIndex = other === cell ? 0 : -1;
 			});
 			cell.setAttribute('aria-label', cell.title);
+			const markAxes = (on: boolean) => {
+				row.setAttribute('data-axis', String(on));
+				columnHeads[j - 1].setAttribute('data-axis', String(on));
+			};
 			const highlight = () => {
+				markAxes(true);
+				clearAxes = () => markAxes(false);
 				detail.textContent = `${metrics.entries[i].id} / ${metrics.entries[j].id}   ${d.toFixed(3)}`;
 				opts.onHoverPair?.([i, j]);
 			};
-			const clear = () => { detail.textContent = summary; opts.onHoverPair?.(null); };
-			cell.addEventListener('pointerenter', highlight);
-			cell.addEventListener('pointerleave', clear);
-			cell.addEventListener('focus', highlight);
-			cell.addEventListener('blur', clear);
+			cell.addEventListener('pointerenter', () => { hovered = highlight; syncPair(); });
+			cell.addEventListener('pointerleave', () => { hovered = undefined; syncPair(); });
+			cell.addEventListener('focus', () => { focused = highlight; syncPair(focused); });
+			cell.addEventListener('blur', () => { focused = undefined; syncPair(); });
 			cell.addEventListener('click', (ev) => {
 				if (opts.disabled) return;
 				opts.onSelect(opts.active === i ? j : i);

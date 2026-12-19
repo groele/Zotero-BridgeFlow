@@ -46,10 +46,11 @@ export const PERCEPTION_CSS = `
 .zbf-a1-de-matrix{display:grid;gap:3px;flex:1;align-content:center;grid-auto-rows:clamp(18px,1.55cqi,21px)}
 .zbf-a1-dm-hd{display:inline-flex;align-items:center;justify-content:center;gap:3px;font:500 11px/1 Consolas,monospace;color:var(--zbf-muted);border-radius:4px}
 .zbf-a1-dm-hd[data-active=true]{color:var(--zbf-accent);background:var(--zbf-accent-soft);font-weight:bold}
+.zbf-a1-dm-hd[data-axis=true]{color:var(--zbf-ink);background:var(--zbf-accent-soft);box-shadow:inset 0 0 0 1px var(--zbf-accent)}
 .zbf-a1-dm-dot{width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1px #17273e28}
 .zbf-a1-dm-cell{appearance:none;margin:0;padding:0;min-width:0;border-radius:4px;border:0;font:500 12px/1 Consolas,monospace;cursor:pointer}
 .zbf-a1-dm-cell:disabled{opacity:1;cursor:default}
-.zbf-a1-dm-cell:enabled:hover{box-shadow:inset 0 0 0 1px var(--zbf-accent)}
+.zbf-a1-dm-cell:enabled:is(:hover,:focus-visible){box-shadow:inset 0 0 0 1px var(--zbf-accent)}
 .zbf-a1-dm-cell.is-ok,.zbf-a1-dm-sw.is-ok{background:var(--zbf-canvas);color:var(--zbf-muted)}
 .zbf-a1-dm-cell.is-warn,.zbf-a1-dm-sw.is-warn{background:color-mix(in srgb,var(--zbf-warn) 12%,transparent);color:var(--zbf-warn);font-weight:600}
 .zbf-a1-dm-cell.is-bad,.zbf-a1-dm-sw.is-bad{background:#de404021;color:light-dark(#a52828,#ffaaab);font-weight:600}
@@ -69,10 +70,14 @@ export const PERCEPTION_CSS = `
   .zbf-a1-light-cr::after{content:":1";font-size:.9em;opacity:.8}
 }
 @container proof (max-width:1020px){
-  .zbf-a1-scope-box{grid-template-columns:clamp(156px,21cqi,202px) minmax(0,1fr) minmax(243px,.83fr);gap:16px;padding:16px}
+  .zbf-a1-scope-box{grid-template-columns:clamp(156px,21cqi,202px) minmax(0,1fr) minmax(243px,.83fr);gap:18px;padding:18px 16px}
   .zbf-a1-scope-box .zbf-a1-checks{grid-column:1/-1;flex-direction:row;align-items:center;gap:14px}
   .zbf-a1-check-row{padding:8px 12px;display:flex;gap:12px}
   .zbf-a1-scope-box .zbf-a1-check{flex:1}
+}
+@container proof (min-width:831px) and (max-width:1020px){
+  .zbf-a1-scope-box{column-gap:26px;padding-inline:20px}
+  .zbf-a1-de-matrix{gap:4px}
 }
 @container proof (max-width:830px){
   .zbf-a1-scope-box .zbf-a1-checks>.zbf-a1-sec-head{display:none}
