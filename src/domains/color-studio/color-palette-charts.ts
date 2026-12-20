@@ -87,7 +87,7 @@ export function buildScientificChartSvg(
 		viewBox: `0 0 ${vbW} ${vbH}`,
 		preserveAspectRatio: 'xMidYMid meet',
 	});
-	const colors = swatches.slice(0, 8).map((s, i) =>
+	const colors = swatches.slice(0, chartType === 'line' ? 6 : 8).map((s, i) =>
 		`var(--zbf-series-${i}, ${simulateColorVision(s.r, s.g, s.b, vision).hex})`);
 	if (!colors.length) return svg;
 

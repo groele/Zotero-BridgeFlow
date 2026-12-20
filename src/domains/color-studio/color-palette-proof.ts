@@ -6,7 +6,6 @@ import { autoFixCvdPalette, evaluatePaletteDiagnostics, harmonizePalette, matchJ
 import { oklabDistance, simulateColorVision, type VisionSimulationMode } from './color-palette-science.ts';
 import {
 	analyzePerceptualMetrics,
-	buildDeltaEMatrix,
 	computeBoostedContrastSwatch,
 	computeSeparatedPairSwatches,
 } from './color-palette-perceptual.ts';
@@ -89,14 +88,15 @@ export function buildPerceptualSpace(
 	const wheel = createHtmlEl(doc, 'div', 'zbf-a1-wheel');
 	const head = createHtmlEl(doc, 'div', 'zbf-a1-sec-head');
 	head.append(
-		createHtmlEl(doc, 'span', '', tLocale('OKLab 色相与色度', 'OKLab hue & chroma', doc)),
+		createHtmlEl(doc, 'span', '', tLocale('OKLab 色相盘', 'OKLab hue & chroma', doc)),
 		createHtmlEl(doc, 'span', 'zbf-a1-scope-sub', current ? '#' + current.id : ''),
 	);
 	const scopeSvg = buildOklabVectorscopeSvg(doc, metrics, plotOptions);
 	const stats = current
-		? `C ${current.C.toFixed(3)}   H ${current.C < .001 ? '—' : Math.round(current.h) % 360 + '°'}`
+		? `C ${current.C.toFixed(3)}  H ${current.C < .001 ? '—' : Math.round(current.h) % 360 + '°'}`
 		: `C̄ ${metrics.avgC.toFixed(2)}   ΔH ${metrics.hueCoverage}°`;
-	wheel.append(head, scopeSvg, createHtmlEl(doc, 'div', 'zbf-a1-wheel-readout', stats));
+	head.appendChild(createHtmlEl(doc, 'span', 'zbf-a1-wheel-readout', stats));
+	wheel.append(head, scopeSvg);
 	wheel.title = tLocale('角度表示色相，半径表示色度。虚线轮廓是所选明度的 sRGB 色域。', 'Angle shows hue, radius shows chroma. The outline marks the sRGB gamut at the selected lightness.', doc);
 	const light = createHtmlEl(doc, 'div', 'zbf-a1-light-box');
 	const lightHead = createHtmlEl(doc, 'div', 'zbf-a1-sec-head');
@@ -115,20 +115,10 @@ export function buildPerceptualSpace(
 			el.addEventListener('pointerleave', () => highlight(false));
 		});
 	}
-	const matrixBox = metrics.entries.length <= 2 ? null : buildDeltaEMatrix(doc, metrics, {
-		active, disabled: opts.showOriginal, onSelect: opts.onSelect,
-		onHoverPair: (pair) => {
-			updateVectorscopeChord(scopeSvg, pair);
-			for (const part of [wheel, light]) part.querySelectorAll('[data-pos]').forEach((el) => {
-				el.setAttribute('data-paired', String(pair?.includes(Number(el.getAttribute('data-pos'))) ?? false));
-			});
-		},
-	});
-
 	const { entries, closest, weakest, contrast } = metrics;
 	const checks = createHtmlEl(doc, 'div', 'zbf-a1-checks');
-	checks.appendChild(createHtmlEl(doc, 'div', 'zbf-a1-sec-head', opts.showOriginal
-		? tLocale('原稿分析', 'Original analysis', doc) : tLocale('配色检查', 'Palette checks', doc)));
+	checks.setAttribute('role', 'group');
+	checks.setAttribute('aria-label', opts.showOriginal ? tLocale('原稿分析', 'Original analysis', doc) : tLocale('配色检查', 'Palette checks', doc));
 	const samples = (indices: number[]) => {
 		const strip = createHtmlEl(doc, 'span', 'zbf-a1-samples');
 		for (const i of indices) {
@@ -177,19 +167,18 @@ export function buildPerceptualSpace(
 	}
 	checks.appendChild(crRow);
 	if (opts.showOriginal) checks.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-	if (matrixBox) area.append(wheel, light, matrixBox, checks);
-	else {
-		area.setAttribute('data-compact', 'true');
-		area.append(wheel, light, checks);
-	}
+	const plots = createHtmlEl(doc, 'div', 'zbf-a1-perception-plots');
+	plots.append(wheel, light);
+	area.append(plots, checks);
 	return area;
 }
 
 export function buildPublicationProofingPanel(doc: Document, effectiveSwatches: readonly PaletteColorSwatch[], opts: ProofOptions): HTMLElement {
 	const rightPanel = createHtmlEl(doc, 'section', 'zbf-a1-panel-card zbf-a1-proof');
 	const labHead = createHtmlEl(doc, 'div', 'zbf-a1-panel-head');
-	const title = createHtmlEl(doc, 'span', 'zbf-a1-panel-title', tLocale('图表校样', 'Figure proof', doc));
-	title.appendChild(createHtmlEl(doc, 'small', '', tLocale('模拟数据', 'Sample data', doc)));
+	const caption = createHtmlEl(doc, 'div', 'zbf-a1-proof-caption');
+	caption.append(createHtmlEl(doc, 'strong', '', tLocale('图表校样', 'Figure proof', doc)),
+		createHtmlEl(doc, 'span', 'zbf-a1-sample-note', tLocale('模拟数据', 'Sample data', doc)));
 	const controls = createHtmlEl(doc, 'div', 'zbf-a1-top-controls');
 	const original = opts.showOriginal;
 	const bg = button(doc, 'btn zbf-a1-plot-bg-btn', opts.darkPlot ? tLocale('深色底', 'Dark', doc) : tLocale('白色底', 'White', doc), opts.onToggleDarkPlot);
@@ -197,11 +186,11 @@ export function buildPublicationProofingPanel(doc: Document, effectiveSwatches: 
 	const compare = button(doc, 'btn zbf-a1-compare', original ? tLocale('返回精修', 'Show edits', doc) : tLocale('查看原稿', 'Show original', doc), opts.onCompare);
 	compare.setAttribute('aria-pressed', String(original));
 	controls.append(compare, bg);
-	labHead.append(title, controls);
 	const labBody = createHtmlEl(doc, 'div', 'zbf-a1-panel-body zbf-a1-lab-body');
 	const palette = original ? opts.original : effectiveSwatches;
 	const keyRow = legend(doc, palette, opts);
-	labHead.insertBefore(keyRow, controls);
+	labHead.append(caption, keyRow, controls);
+	rightPanel.append(buildPerceptualSpace(doc, palette, opts), labHead);
 	const specs: [ProofChart, string][] = [
 		['line', tLocale('错位光谱', 'Offset spectra', doc)], ['scatter', tLocale('聚类散点', 'Cluster scatter', doc)],
 	];
@@ -225,11 +214,14 @@ export function buildPublicationProofingPanel(doc: Document, effectiveSwatches: 
 		frame.append(cap, box);
 		charts.appendChild(frame);
 	}
-	// Hover or keyboard focus isolates the same series on both plots without editing the palette.
+	// Swatches beyond the sixth have a scatter cluster but no offset trace.
 	keyRow.querySelectorAll('.zbf-a1-key').forEach((key, i) => {
 		const isolate = (enabled: boolean) => {
-			charts.querySelectorAll('[data-series]').forEach((g) => {
-				g.setAttribute('opacity', enabled && g.getAttribute('data-series') !== String(i) ? '.2' : '1');
+			charts.querySelectorAll('.zbf-a1-chart-svg').forEach((plot) => {
+				const present = enabled && plot.querySelector('[data-series="' + i + '"]');
+				plot.querySelectorAll('[data-series]').forEach((group) => {
+					group.setAttribute('opacity', present && group.getAttribute('data-series') !== String(i) ? '.2' : '1');
+				});
 			});
 		};
 		key.addEventListener('pointerenter', () => isolate(true));
@@ -237,8 +229,8 @@ export function buildPublicationProofingPanel(doc: Document, effectiveSwatches: 
 		key.addEventListener('focus', () => isolate(true));
 		key.addEventListener('blur', () => isolate(false));
 	});
-	labBody.append(charts);
-	rightPanel.append(buildPerceptualSpace(doc, palette, opts), labHead, labBody);
+	labBody.appendChild(charts);
+	rightPanel.appendChild(labBody);
 	return rightPanel;
 }
 
@@ -268,7 +260,5 @@ export function buildRecommendations(doc: Document, effectiveSwatches: readonly 
 		card.append(top, bar);
 		recGrid.appendChild(card);
 	}
-	const section = createHtmlEl(doc, 'div', 'zbf-a1-rec-sec');
-	section.append(createHtmlEl(doc, 'div', 'zbf-a1-sec-head', tLocale('推荐配色', 'Suggestions', doc)), recGrid);
-	return section;
+	return recGrid;
 }

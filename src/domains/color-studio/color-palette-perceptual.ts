@@ -1,8 +1,6 @@
-import { tLocale } from '../../kernel/locale.ts';
 import { oklabToRgb } from './color-palette-algorithms.ts';
 import { createSwatchFromRgb, relativeLuminance, type PaletteColorSwatch } from './color-palette-extract.ts';
 import { oklabDistance, rgbToOklab, simulateColorVision, type VisionSimulationMode } from './color-palette-science.ts';
-import { createHtmlEl } from './color-palette-view.ts';
 
 export interface PerceptualSwatchEntry {
 	readonly i: number;
@@ -18,7 +16,6 @@ export interface PerceptualSwatchEntry {
 
 export interface PerceptualMetrics {
 	readonly entries: readonly PerceptualSwatchEntry[];
-	readonly matrix: readonly (readonly number[])[];
 	readonly closest?: { readonly a: number; readonly b: number; readonly distance: number };
 	readonly weakest: number;
 	readonly contrast: number;
@@ -84,12 +81,10 @@ export function analyzePerceptualMetrics(
 		return { i, id: String(i + 1).padStart(2, '0'), swatch, sim, lab, rawLab, C, h, cr };
 	});
 	const n = entries.length;
-	const matrix: number[][] = Array.from({ length: n }, () => Array<number>(n).fill(0));
 	let closest: { a: number; b: number; distance: number } | undefined;
 	for (let i = 0; i < n; i++) {
 		for (let j = i + 1; j < n; j++) {
 			const d = oklabDistance(entries[i].sim, entries[j].sim);
-			matrix[i][j] = matrix[j][i] = d;
 			if (!closest || d < closest.distance) closest = { a: i, b: j, distance: d };
 		}
 	}
@@ -120,7 +115,7 @@ export function analyzePerceptualMetrics(
 		}
 	}
 	return {
-		entries, matrix, closest, weakest, contrast: Number.isFinite(contrast) ? contrast : 21,
+		entries, closest, weakest, contrast: Number.isFinite(contrast) ? contrast : 21,
 		visionMin, avgC, hueCoverage: Math.max(0, Math.round(360 - maxGap)), lSpan,
 	};
 }
@@ -168,121 +163,4 @@ export function computeBoostedContrastSwatch(
 		next = oklchToSwatch(L, C, h, swatch.ratio);
 	}
 	return next;
-}
-
-export function buildDeltaEMatrix(
-	doc: Document,
-	metrics: PerceptualMetrics,
-	opts: {
-		active: number;
-		disabled: boolean;
-		onSelect: (pos: number) => void;
-		onHoverPair?: (pair: readonly [number, number] | null) => void;
-	},
-): HTMLElement {
-	const box = createHtmlEl(doc, 'div', 'zbf-a1-de-matrix-box');
-	const head = createHtmlEl(doc, 'div', 'zbf-a1-sec-head');
-	const summary = metrics.closest ? `min ${metrics.closest.distance.toFixed(3)}` : '';
-	const detail = createHtmlEl(doc, 'span', 'zbf-a1-scope-sub', summary);
-	head.append(createHtmlEl(doc, 'span', '', tLocale('色差矩阵 ΔE', 'Color distance ΔE', doc)), detail);
-	const grid = createHtmlEl(doc, 'div', 'zbf-a1-de-matrix');
-	const n = metrics.entries.length;
-	const cells = new Map<string, HTMLButtonElement>();
-	const first = metrics.closest ? [metrics.closest.a, metrics.closest.b].join('-') : '';
-	const cols = Math.max(1, n - 1);
-	grid.style.setProperty('grid-template-columns', `28px repeat(${cols}, minmax(0, 1fr))`);
-	const makeHd = (e: PerceptualSwatchEntry) => {
-		const hd = createHtmlEl(doc, 'span', 'zbf-a1-dm-hd');
-		const dot = createHtmlEl(doc, 'i', 'zbf-a1-dm-dot');
-		dot.style.setProperty('background-color', e.sim.hex);
-		hd.append(dot, createHtmlEl(doc, 'span', '', e.id));
-		hd.title = e.swatch.hex;
-		hd.setAttribute('data-active', String(e.i === opts.active));
-		return hd;
-	};
-	grid.appendChild(createHtmlEl(doc, 'span', 'zbf-a1-dm-hd', ''));
-	type Highlight = () => void;
-	let focused: Highlight | undefined, hovered: Highlight | undefined;
-	let clearAxes: Highlight | undefined;
-	const syncPair = (current = hovered ?? focused) => {
-		clearAxes?.();
-		clearAxes = undefined;
-		if (current) current();
-		else {
-			detail.textContent = summary;
-			opts.onHoverPair?.(null);
-		}
-	};
-	const columnHeads = metrics.entries.slice(1).map(makeHd);
-	for (const column of columnHeads) grid.appendChild(column);
-	for (let i = 0; i < n - 1; i++) {
-		const row = makeHd(metrics.entries[i]);
-		grid.appendChild(row);
-		for (let j = 1; j < n; j++) {
-			if (j <= i) {
-				grid.appendChild(createHtmlEl(doc, 'span', 'zbf-a1-dm-empty', ''));
-				continue;
-			}
-			const d = metrics.matrix[i][j];
-			const lvl = d < 0.08 ? 'bad' : d < 0.14 ? 'warn' : 'ok';
-			const cell = doc.createElementNS('http://www.w3.org/1999/xhtml', 'button') as HTMLButtonElement;
-			cell.type = 'button';
-			cell.className = `zbf-a1-dm-cell is-${lvl}`;
-			cell.textContent = d.toFixed(2);
-			cell.title = `${metrics.entries[i].id} ↔ ${metrics.entries[j].id} · OKLab ΔE ${d.toFixed(3)}`;
-			if (opts.disabled) cell.disabled = true;
-			const pair = i + '-' + j;
-			cells.set(pair, cell);
-			cell.tabIndex = pair === first ? 0 : -1;
-			cell.setAttribute('data-pair', pair);
-			cell.addEventListener('keydown', (ev) => {
-				if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-				const moves: Record<string, number[]> = {
-					ArrowLeft: [i, j - 1], ArrowRight: [i, j + 1],
-					ArrowUp: [i - 1, j], ArrowDown: [i + 1, j],
-				};
-				const move = moves[ev.key];
-				if (!move) return;
-				ev.preventDefault();
-				cells.get(move.join('-'))?.focus({ preventScroll: true });
-			});
-			cell.addEventListener('focus', () => {
-				for (const other of cells.values()) other.tabIndex = other === cell ? 0 : -1;
-			});
-			cell.setAttribute('aria-label', cell.title);
-			const markAxes = (on: boolean) => {
-				row.setAttribute('data-axis', String(on));
-				columnHeads[j - 1].setAttribute('data-axis', String(on));
-			};
-			const highlight = () => {
-				markAxes(true);
-				clearAxes = () => markAxes(false);
-				detail.textContent = `${metrics.entries[i].id} / ${metrics.entries[j].id}   ${d.toFixed(3)}`;
-				opts.onHoverPair?.([i, j]);
-			};
-			cell.addEventListener('pointerenter', () => { hovered = highlight; syncPair(); });
-			cell.addEventListener('pointerleave', () => { hovered = undefined; syncPair(); });
-			cell.addEventListener('focus', () => { focused = highlight; syncPair(focused); });
-			cell.addEventListener('blur', () => { focused = undefined; syncPair(); });
-			cell.addEventListener('click', (ev) => {
-				if (opts.disabled) return;
-				opts.onSelect(opts.active === i ? j : i);
-				if (ev.detail === 0) doc.querySelector<HTMLElement>(`#zbf-palette-lib-page [data-pair="${pair}"]`)?.focus({ preventScroll: true });
-			});
-			grid.appendChild(cell);
-		}
-	}
-	const foot = createHtmlEl(doc, 'div', 'zbf-a1-dm-foot');
-	const legend: Array<readonly [string, string]> = [
-		['bad', tLocale('<0.08 相近', '<0.08 Risk', doc)],
-		['warn', '0.08–0.14'],
-		['ok', tLocale('≥0.14 易分', '≥0.14 Distinct', doc)],
-	];
-	for (const [cls, txt] of legend) {
-		const item = createHtmlEl(doc, 'span', 'zbf-a1-dm-leg');
-		item.append(createHtmlEl(doc, 'i', `zbf-a1-dm-sw is-${cls}`), createHtmlEl(doc, 'span', '', txt));
-		foot.appendChild(item);
-	}
-	box.append(head, grid, foot);
-	return box;
 }

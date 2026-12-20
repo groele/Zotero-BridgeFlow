@@ -9,7 +9,8 @@ import {
 	type PaletteColorSwatch,
 } from './color-palette-extract.ts';
 import { createStudioIcon } from './color-palette-icons.ts';
-import { oklabDistance, rgbToOklab, simulateColorVision, type VisionSimulationMode } from './color-palette-science.ts';
+import { rgbToOklab, simulateColorVision, type VisionSimulationMode } from './color-palette-science.ts';
+import { buildSwatchValues } from './color-palette-swatch-values.ts';
 import { buildRecommendations } from './color-palette-proof.ts';
 import { createHtmlEl } from './color-palette-view.ts';
 
@@ -118,6 +119,11 @@ function makeGradSlider(
 }
 
 export function buildSelectedColorInspector(doc: Document, input: StudioInspectorInput): HTMLElement {
+	const group = (title: string, ...content: HTMLElement[]) => {
+		const section = createHtmlEl(doc, 'section', 'zbf-a1-insp-group');
+		section.append(createHtmlEl(doc, 'div', 'zbf-a1-sec-head', title), ...content);
+		return section;
+	};
 	const card = createHtmlEl(doc, 'section', 'zbf-a1-panel-card zbf-a1-insp');
 	const head = createHtmlEl(doc, 'div', 'zbf-a1-panel-head');
 	const tabSeg = createHtmlEl(doc, 'div', 'zbf-a1-insp-modes');
@@ -191,7 +197,6 @@ export function buildSelectedColorInspector(doc: Document, input: StudioInspecto
 		const chip = createHtmlEl(doc, 'div', 'zbf-a1-insp-swatch');
 		chip.style.setProperty('background-color', simHex, 'important');
 		const fields = createHtmlEl(doc, 'div', 'zbf-a1-insp-fields');
-		const hexRow = createHtmlEl(doc, 'div', 'zbf-a1-insp-hex-row');
 		const hexInput = doc.createElementNS(HTML_NS, 'input') as HTMLInputElement;
 		hexInput.type = 'text'; hexInput.className = 'zbf-a1-insp-hex'; hexInput.value = swatch.hex;
 		hexInput.addEventListener('change', () => {
@@ -199,8 +204,8 @@ export function buildSelectedColorInspector(doc: Document, input: StudioInspecto
 			if (parsed) input.onUpdateSingle(createSwatchFromRgb(parsed.r, parsed.g, parsed.b, swatch.ratio, swatch.pixelCount));
 			else hexInput.value = swatch.hex;
 		});
-		hexRow.append(hexInput, createHtmlEl(doc, 'span', 'zbf-a1-insp-meta', `OKLab(${lab.L.toFixed(2)}, ${lab.a.toFixed(2)}, ${lab.b.toFixed(2)})`));
-		fields.append(hexRow, createHtmlEl(doc, 'div', 'zbf-a1-insp-meta', `${swatch.rgb} · ${swatch.hsl}`));
+		hexInput.setAttribute('aria-label', tLocale('十六进制色号', 'Hex color', doc));
+		fields.appendChild(hexInput);
 		topRow.append(chip, fields);
 
 		const crRow = createHtmlEl(doc, 'div', 'zbf-a1-insp-cr-row');
@@ -214,6 +219,7 @@ export function buildSelectedColorInspector(doc: Document, input: StudioInspecto
 		fixCrBtn.textContent = tLocale('白底增强 ≥3.5', 'Enforce ≥3.5:1', doc);
 		fixCrBtn.addEventListener('click', () => input.onUpdateSingle(ensureWhiteContrast(swatch, 3.5)));
 		crRow.append(crBadges, fixCrBtn);
+		fields.appendChild(crRow);
 
 		// 3 Gradient Sliders
 		let curL = lab.L, curC = chroma, curH = hueDeg;
@@ -257,31 +263,7 @@ export function buildSelectedColorInspector(doc: Document, input: StudioInspecto
 		}
 		varSec.appendChild(varGrid);
 
-		// Perceptual Pairwise OKLab ΔE Matrix against sibling swatches
-		const deSec = createHtmlEl(doc, 'div', 'zbf-a1-sliders');
-		deSec.appendChild(createHtmlEl(doc, 'div', 'zbf-a1-sec-head', tLocale('当前视图色差  ·  OKLab ΔE', 'Current view  ·  OKLab ΔE', doc)));
-		const deGrid = createHtmlEl(doc, 'div', 'zbf-a1-de-grid');
-		input.allSwatches.forEach((other, pos) => {
-			if (pos === input.index) return;
-			const dist = oklabDistance(simulateColorVision(swatch.r, swatch.g, swatch.b, vision),
-				simulateColorVision(other.r, other.g, other.b, vision));
-			const pill = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
-			pill.type = 'button';
-			pill.className = `zbf-a1-de-pill ${dist < 0.08 ? 'is-warn' : ''}`;
-			pill.title = tLocale(`点击切换至 #${String(pos + 1).padStart(2, '0')} (${other.hex})`, `Inspect #${String(pos + 1).padStart(2, '0')} (${other.hex})`, doc);
-			const dot = createHtmlEl(doc, 'span', 'zbf-a1-de-dot');
-			dot.style.setProperty('background-color', simulateColorVision(other.r, other.g, other.b, vision).hex, 'important');
-			pill.append(
-				dot,
-				createHtmlEl(doc, 'span', 'zbf-a1-de-idx', `#${String(pos + 1).padStart(2, '0')}`),
-				createHtmlEl(doc, 'span', 'zbf-a1-de-val', dist.toFixed(3)),
-			);
-			pill.addEventListener('click', () => input.onSelectSibling(pos));
-			deGrid.appendChild(pill);
-		});
-		deSec.appendChild(deGrid);
-
-		body.append(topRow, crRow, sliders, varSec, deSec);
+		body.append(topRow, sliders, varSec, buildSwatchValues(doc, input.allSwatches, input.index, vision, input.onSelectSibling, input.onCopy));
 	} else {
 		// Global Algorithm & Tuning Tab
 		const headTools = createHtmlEl(doc, 'div', 'zbf-a1-tuner-acts');
@@ -335,7 +317,7 @@ export function buildSelectedColorInspector(doc: Document, input: StudioInspecto
 		body.append(algoHead, algoGrid, algoDesc, sliders, rampSec);
 	}
 
-	body.appendChild(buildRecommendations(doc, input.allSwatches, input));
+	body.appendChild(group(tLocale('推荐配色', 'Suggestions', doc), buildRecommendations(doc, input.allSwatches, input)));
 	card.append(head, body);
 	return card;
 }

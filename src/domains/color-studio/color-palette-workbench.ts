@@ -15,6 +15,7 @@ import {
 	type PaletteSortMode,
 } from './color-palette-extract.ts';
 import { createStudioIcon } from './color-palette-icons.ts';
+import { buildSwatchValues } from './color-palette-swatch-values.ts';
 import { buildSelectedColorInspector, type InspectorModeTab } from './color-palette-inspector.ts';
 import { evaluatePaletteDiagnostics, harmonizePalette } from './color-palette-recommend.ts';
 import { rgbToOklab, simulateColorVision, type VisionSimulationMode } from './color-palette-science.ts';
@@ -77,10 +78,11 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 	}
 	const ordered = getEffectiveOrdered(input.working, input.lShift, input.sShift, input.sortMode, input.hShift, input.algorithm);
 	const effectiveSwatches = ordered.map((x) => x.effective);
-	// 1. Unified Seamless Spectrum Card (Flush Swatches + Integrated Telemetry Footer)
+	// 1. Individual swatches and palette diagnostics
 	const spectrumCard = createHtmlEl(doc, 'section', 'zbf-a1-spectrum-card');
 	const bake = () => ordered.forEach((x) => { input.working[x.index].swatch = x.effective; });
 	const pillarsWrap = createHtmlEl(doc, 'div', 'zbf-a1-pillars');
+	pillarsWrap.setAttribute('data-format', input.format);
 	ordered.forEach((entry, pos) => {
 		const eff = entry.effective;
 		const sim = simulateColorVision(eff.r, eff.g, eff.b, input.vision);
@@ -156,11 +158,9 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 			});
 			rightTools.appendChild(delBtn);
 		}
-		tools.append(lockBtn, rightTools);
-		topRow.append(idxLabel, tools);
+		tools.append(rightTools, lockBtn);
 		// Bottom code + monochrome copy icon button
-		const codeLabel = formatColorCode(eff, input.format); pillar.title = codeLabel;
-		const bottom = createHtmlEl(doc, 'div', 'zbf-a1-pillar-bottom');
+		const codeLabel = formatColorCode(eff, input.format);
 		const codeRow = createHtmlEl(doc, 'div', 'zbf-a1-pillar-code-row');
 		const copyBtn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 		copyBtn.type = 'button'; copyBtn.className = 'zbf-a1-chip-btn zbf-a1-copy-one-btn';
@@ -178,9 +178,12 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 		copyBtn.addEventListener('click', doCopyOne);
 		codeRow.append(createHtmlEl(doc, 'span', 'zbf-a1-pillar-code', codeLabel), copyBtn);
 		const sub = createHtmlEl(doc, 'div', 'zbf-a1-pillar-sub');
-		sub.append(createHtmlEl(doc, 'span', '', `${Math.round(eff.ratio * 100)}%`), createHtmlEl(doc, 'span', '', `L${Math.round(rgbToOklab(eff.r, eff.g, eff.b).L * 100)}`));
-		bottom.append(codeRow, sub);
-		pillar.append(topRow, picker, bottom);
+		const ratio = Math.round(eff.ratio * 100) + '%';
+		const lightness = 'L' + Math.round(rgbToOklab(eff.r, eff.g, eff.b).L * 100);
+		sub.append(createHtmlEl(doc, 'span', '', ratio), createHtmlEl(doc, 'span', '', lightness));
+		pillar.title = [codeLabel, ratio, lightness].join(' · ');
+		topRow.append(idxLabel, sub, tools);
+		pillar.append(topRow, picker, codeRow);
 		pillarsWrap.appendChild(pillar);
 	});
 	if (input.working.length < 8) {
@@ -335,6 +338,8 @@ export function renderA1Stage(doc: Document, stage: HTMLElement, input: A1StageI
 	function paintPreview(colors: PaletteColorSwatch[], active = ordered.indexOf(activeEntry)) {
 		if (!input!.showOriginal) rightPanel.querySelector('.zbf-a1-scope-box')?.replaceWith(
 			buildPerceptualSpace(doc, colors, { ...input!, active, ...scopeCallbacks }));
+		leftPanel.querySelector('.zbf-a1-swatch-values')?.replaceWith(
+			buildSwatchValues(doc, colors, ordered.indexOf(activeEntry), input!.vision, scopeCallbacks.onSelect, input!.onCopy));
 		const keys = rightPanel.querySelectorAll<HTMLElement>('.zbf-a1-key');
 		const slots = rightPanel.querySelectorAll<HTMLElement>('[data-original="false"]');
 		const pillars = pillarsWrap.querySelectorAll<HTMLElement>('.zbf-a1-pillar');

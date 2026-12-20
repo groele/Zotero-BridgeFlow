@@ -8,7 +8,7 @@ import type { ColorRefineAlgorithm } from './color-palette-algorithms.ts';
 import { releaseCharts } from './color-palette-charts.ts';
 import type { ColorCodeFormat, PaletteSortMode } from './color-palette-extract.ts';
 import { createStudioIcon } from './color-palette-icons.ts';
-import { createPaletteActions, createSegmentBuilder } from './color-palette-actions.ts';
+import { buildViewSelect, createPaletteActions, createSegmentBuilder } from './color-palette-actions.ts';
 import type { InspectorModeTab } from './color-palette-inspector.ts';
 import { ensurePaletteLibraryStyles } from './color-palette-library-styles.ts';
 import { ensureColorPaletteStyles } from './color-palette-panel.ts';
@@ -103,14 +103,12 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 		// 1. Dedicated Left Library Rail
 		const rail = createHtmlEl(doc, 'aside', 'zbf-a1-rail');
 		const railHead = createHtmlEl(doc, 'div', 'zbf-a1-rail-head');
-		const railTitleWrap = createHtmlEl(doc, 'div', 'zbf-a1-rail-title-wrap');
-		const badgeEl = createHtmlEl(doc, 'span', 'zbf-a1-rail-badge', '0');
-		railTitleWrap.append(createHtmlEl(doc, 'h2', 'zbf-a1-rail-title', tLocale('科研配色库', 'Palette Studio', doc)), badgeEl);
+		const railTitle = createHtmlEl(doc, 'h2', 'zbf-a1-rail-title', tLocale('科研配色库', 'Palette Studio', doc));
 		const newPalBtn = buildNewPaletteButton(doc, win, store, (id, name) => {
 			viewTab = 'saved'; search.value = query = ''; selectedID = id; render();
 			setStatus(tLocale(`已创建：${name}`, `Created: ${name}`, doc));
 		}, setStatus);
-		railHead.append(railTitleWrap, newPalBtn);
+		railHead.append(railTitle, newPalBtn);
 		const railTop = createHtmlEl(doc, 'div', 'zbf-a1-rail-top');
 		const search = doc.createElementNS(HTML_NS, 'input') as HTMLInputElement;
 		search.type = 'search'; search.className = 'zbf-a1-search';
@@ -148,21 +146,25 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 			},
 		});
 		topControls.append(
-			buildSeg<VisionSimulationMode>([
+			buildViewSelect<VisionSimulationMode>(doc, tLocale('色觉模拟', 'Vision simulation', doc), [
 				{ value: 'normal', label: tLocale('原色', 'Normal', doc) },
 				{ value: 'deuteranopia', label: tLocale('绿色盲', 'Deutan', doc) },
 				{ value: 'protanopia', label: tLocale('红色盲', 'Protan', doc) },
 				{ value: 'grayscale', label: tLocale('灰度', 'Gray', doc) },
-			], () => vision, (v) => { vision = v; }),
-			buildSeg<PaletteSortMode>([{ value: 'ratio', label: tLocale('手动', 'Manual', doc) }, { value: 'darkness', label: tLocale('明暗', 'Dark', doc) }], () => sortMode, (v) => { sortMode = v; }),
+			], vision, (v) => { vision = v; render(); }),
+			buildViewSelect<PaletteSortMode>(doc, tLocale('色卡排序', 'Palette order', doc), [
+				{ value: 'ratio', label: tLocale('手动排序', 'Manual order', doc) },
+				{ value: 'darkness', label: tLocale('按明暗排序', 'Dark to light', doc) },
+			], sortMode, (v) => { sortMode = v; renderStageOnly(); }),
 			saveMenuCtl.output,
 		);
 		const toggle = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 		toggle.type = 'button'; toggle.textContent = tLocale('色库', 'Library', doc);
-		toggle.addEventListener('click', () => {
-			const hide = rail.getAttribute('data-closed') !== 'true';
-			rail.setAttribute('data-closed', String(hide)); toggle.setAttribute('aria-expanded', String(!hide));
-		});
+		const showRail = (open: boolean) => {
+			rail.setAttribute('data-closed', String(!open));
+			toggle.setAttribute('aria-expanded', String(open));
+		};
+		toggle.addEventListener('click', () => showRail(rail.getAttribute('data-closed') === 'true'));
 		toggle.className = 'zbf-a1-btn zbf-a1-library-toggle';
 		toggle.insertBefore(createStudioIcon(doc, 'sidebar', 14), toggle.firstChild);
 		toggle.title = tLocale('展开或收起色库', 'Toggle palette library', doc);
@@ -271,7 +273,6 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 		};
 		const render = () => {
 			const allSaved = store.listSaved();
-			badgeEl.textContent = String(allSaved.length);
 			tabSeg.querySelectorAll('.zbf-a1-seg-btn').forEach((n) => n.setAttribute('aria-pressed', String(n.getAttribute('data-value') === viewTab)));
 			const savedTabBtn = tabSeg.querySelector('[data-value="saved"]');
 			const journalTabBtn = tabSeg.querySelector('[data-value="journals"]');
@@ -319,6 +320,7 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 		void store.ensureLoaded().then(() => {
 			if (!page.isConnected) return;
 			render();
+			if (currentEntry?.saved && page.clientWidth > 0 && page.clientWidth < 1200 && !rail.hasAttribute('data-closed')) showRail(false);
 			if (store.readOnly) setStatus(tLocale('收藏文件无法安全读取，已暂停写入', 'Library read error. Writes paused.', doc));
 		});
 		render();

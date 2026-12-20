@@ -484,8 +484,13 @@ test('Cross-paper ColorPaletteStore, Palette Library modal, and main toolbar pal
 	assert.equal(page.querySelectorAll('.zbf-a1-pillar').length, 2);
 	assert.equal(page.querySelectorAll('.zbf-a1-metric').length, 3);
 	assert.equal(page.querySelector('.zbf-a1-insp').querySelectorAll('.zbf-a1-rec-card').length, 3);
+	assert.equal(page.querySelectorAll('.zbf-a1-view-select').length, 2);
+	assert.equal(page.querySelector('.zbf-a1-insp').querySelector('details'), null);
+	assert.equal(page.querySelectorAll('.zbf-a1-insp-group').length, 2);
+	assert.ok(page.querySelector('.zbf-a1-insp-meta'));
+	assert.equal(page.querySelector('[data-proof-view]'), null);
+	assert.equal(page.querySelectorAll('.zbf-a1-chart-slot').length, 2);
 	const proof = page.querySelector('.zbf-a1-proof');
-	assert.ok(proof.children[0].className.includes('zbf-a1-scope-box'));
 	assert.equal(proof.querySelectorAll('.zbf-a1-scope-svg').length, 1);
 	assert.equal(proof.querySelectorAll('.zbf-a1-check').length, 2);
 	assert.equal(proof.querySelectorAll('.zbf-a1-dm-cell').length, 0, 'Two swatches already have a single pair check');
@@ -494,10 +499,19 @@ test('Cross-paper ColorPaletteStore, Palette Library modal, and main toolbar pal
 	assert.equal(page.querySelector('.zbf-a1-mode-number').textContent, '01');
 	page.querySelector('[data-insp-tab="global"]').click();
 	assert.equal(page.querySelector('[data-insp-tab="global"]').getAttribute('aria-pressed'), 'true');
+	assert.equal(page.querySelector('.zbf-a1-insp').querySelector('details'), null);
+	assert.equal(page.querySelectorAll('.zbf-a1-rec-card').length, 3);
 	page.querySelector('[data-insp-tab="single"]').click();
 	assert.equal(page.querySelector('[data-insp-tab="single"]').tabIndex, 0);
 	assert.equal(page.querySelectorAll('.zbf-a1-var-btn').length, 5);
 	assert.equal(page.querySelectorAll('.zbf-a1-de-pill').length, 1);
+	assert.ok(page.querySelector('.zbf-a1-scope-svg'));
+	assert.equal(page.querySelectorAll('.zbf-a1-chart-svg').length, 2);
+	page.querySelector('.zbf-a1-compare').click();
+	assert.equal(page.querySelector('.zbf-a1-check').disabled, true);
+	assert.ok(page.querySelector('.zbf-a1-scope-svg'), 'Original comparison keeps OKLab visible');
+	assert.equal(page.querySelector('.zbf-a1-chart-slot').getAttribute('data-original'), 'true');
+	page.querySelector('.zbf-a1-compare').click();
 	assert.equal(page.querySelectorAll('.zbf-a1-chart-slot').length, 2, 'A single proof surface shows spectra and cluster scatter');
 
 	// Code bar removed from stage; code export moved into Save As menu
@@ -683,6 +697,53 @@ test('Direct OKLCH editing limits chroma while preserving requested lightness an
 	assert.deepEqual(fitOklchToSrgb(1, .24, 95), { r: 255, g: 255, b: 255 });
 });
 
+test('Offset spectra use up to six palette positions while scatter and code export retain all eight', async () => {
+	const { buildScientificChartSvg, buildScientificCodeSnippet } = await import('../src/domains/color-studio/color-palette-charts.ts');
+	const { doc } = makeMockDoc();
+	for (const count of [2, 5, 6, 7, 8]) {
+		const colors = Array.from({ length: count }, (_, i) => createSwatchFromRgb(i * 30, 30, 120, 1 / count, 100));
+		for (const size of [true, { width: 340, height: 240 }]) {
+			const traces = buildScientificChartSvg(doc, colors, 'normal', 'line', size);
+			const expected = colors.slice(0, 6).map((_, i) => String(i));
+			assert.deepEqual(traces.querySelectorAll('[data-series]').map(g => g.getAttribute('data-series')), expected);
+			const labels = traces.querySelectorAll('text').map(t => t.textContent).filter(t => /^0[1-8]$/.test(t));
+			assert.deepEqual(labels, expected.map((_, i) => '0' + (i + 1)));
+			const scatter = buildScientificChartSvg(doc, colors, 'normal', 'scatter', size);
+			assert.equal(scatter.querySelectorAll('ellipse').length, count);
+		}
+		assert.equal(buildScientificCodeSnippet(colors, 'py').match(/#/g).length, count);
+	}
+});
+
+test('Swatch values keep actual channels, mark the nearest peer and select by displayed position', async () => {
+	const { buildSwatchValues } = await import('../src/domains/color-studio/color-palette-swatch-values.ts');
+	const { doc } = makeMockDoc();
+	const colors = [[255, 255, 255], [13, 88, 161], [13, 88, 161], [0, 0, 0]].map(rgb => createSwatchFromRgb(...rgb));
+	let selected;
+	for (const mode of ['normal', 'grayscale']) {
+		const copied = [];
+		const panel = buildSwatchValues(doc, colors, 1, mode, pos => { selected = pos; }, code => copied.push(code));
+		const rows = panel.querySelectorAll('.zbf-a1-channel-row');
+		assert.equal(rows.length, 3);
+		assert.deepEqual(rows[0].querySelectorAll('span').map(node => node.textContent), ['RGB', '13', '88', '161']);
+		const peers = panel.querySelectorAll('.zbf-a1-de-pill');
+		assert.equal(peers.length, 3);
+		assert.deepEqual(peers.map(node => node.getAttribute('data-nearest')), ['false', 'true', 'false']);
+		assert.equal(panel.querySelector('.zbf-a1-de-val').textContent, 'ΔE 0.000');
+		assert.equal(peers[1].querySelector('.zbf-a1-de-bar').style.height, '0%');
+		assert.equal(peers[1].querySelector('.zbf-a1-de-idx').textContent, '3');
+		assert.ok(parseFloat(peers[0].querySelector('.zbf-a1-de-bar').style.height) > 0);
+		for (const row of rows) row.click();
+		assert.deepEqual(copied, [colors[1].rgb, colors[1].hsl, 'oklab(0.460 -0.039 -0.130)']);
+		assert.equal(peers[1].getAttribute('data-warn'), 'true');
+		peers[1].click();
+		assert.equal(selected, 2);
+	}
+	const single = buildSwatchValues(doc, colors.slice(0, 1), 0, 'normal', () => {}, () => {});
+	assert.equal(single.querySelector('.zbf-a1-nearest'), null);
+	assert.equal(single.querySelector('.zbf-a1-de-grid'), null);
+});
+
 test('Perception plots keep coincident samples addressable and protect read-only proofs', async () => {
 	const { buildPerceptualSpace } = await import('../src/domains/color-studio/color-palette-proof.ts');
 	const { doc } = makeMockDoc();
@@ -704,11 +765,12 @@ test('Perception plots keep coincident samples addressable and protect read-only
 	assert.equal(columns.length, 8);
 	assert.ok(columns.every(c => c.tagName === 'DIV' && c.getAttribute('role') === 'button' && c.tabIndex === 0),
 		'Host button max-height must not constrain the plot columns');
-	assert.equal(area.querySelectorAll('.zbf-a1-dm-cell').length, 28);
-	assert.equal(area.querySelectorAll('.zbf-a1-dm-cell').filter(c => c.tabIndex === 0).length, 1);
-	area.querySelector('[data-pair="0-4"]').click();
-	render({ active: 4 }).querySelector('[data-pair="0-4"]').click();
-	assert.deepEqual(selected, [4, 0]);
+	assert.equal(area.querySelector('.zbf-a1-de-matrix'), null);
+	assert.equal(area.querySelectorAll('.zbf-a1-check').length, 2);
+	area.querySelector('.zbf-a1-check').click();
+	render({ active: selected[0] }).querySelector('.zbf-a1-check').click();
+	assert.equal(selected.length, 2);
+	assert.notEqual(selected[0], selected[1], 'The closest pair remains inspectable without a matrix');
 	for (const state of [{ showOriginal: true }, { vision: 'grayscale' }, { locked: colors.map(() => true) }]) {
 		const proof = render(state);
 		assert.equal(proof.querySelectorAll('.zbf-a1-fix-btn').length, 0);
@@ -765,6 +827,7 @@ test('Perceptual deck metrics, pairwise ΔE separation, and contrast boost impro
 	assert.equal(separated.some((u) => u.pos === 0), false, 'respects locked swatch');
 	const nextColors = [...swatches];
 	for (const u of separated) nextColors[u.pos] = u.swatch;
-	const afterSep = analyzePerceptualMetrics(nextColors, 'normal', false);
-	assert.ok(afterSep.matrix[before.closest.a][before.closest.b] > before.closest.distance, 'increases OKLab distance for separated pair');
+	const pair = [nextColors[before.closest.a], nextColors[before.closest.b]];
+	const afterSep = analyzePerceptualMetrics(pair, 'normal', false);
+	assert.ok(afterSep.closest.distance > before.closest.distance, 'increases OKLab distance for separated pair');
 });
