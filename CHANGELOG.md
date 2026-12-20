@@ -1,3 +1,9 @@
+## v3.3.0 - 2026-12-20
+
+- **Word 引用模块稳健性加固**：
+  - 文档首选项置顶与焦点恢复补丁改为在 runWordCommand 通过忙碌检查后才挂载，避免 Zotero 正在执行其他集成命令时误改其弹窗或误取消其流程。
+  - 关闭文档首选项后若系统暂无前台窗口，不再直接放弃，而是安全地把焦点切回原 Word 窗口，减少首次插引被误取消。
+
 ## v3.2.9 - 2026-12-20
 
 - **根因修复：置顶补丁挂载时机错误**：Zotero 在 `Integration.getSession()` 中、早于 `Interface.addEditCitation` 调用 `setDocPrefs` 弹出「文档首选项」，旧版补丁装在命令内部而从未生效。新增 `doc-prefs-focus.ts`，在 `execCommand` 前挂载 `displayDialog` 置顶补丁与 `Session.prototype.setDocPrefs` 焦点恢复补丁，命令结束后全部撤销。

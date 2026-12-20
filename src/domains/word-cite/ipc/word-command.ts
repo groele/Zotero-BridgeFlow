@@ -11,6 +11,7 @@ export async function runWordCommand(
 	command: 'addEditCitation' | 'refresh',
 	run: (original: () => unknown, session: any) => Promise<unknown>,
 	beforeActiveDocument?: () => void,
+	setup?: () => () => void,
 ): Promise<WordCommandResult> {
 	const host = (globalThis as any).Zotero;
 	const integration = host?.Integration;
@@ -81,6 +82,8 @@ export async function runWordCommand(
 				},
 			));
 		}
+		// Installed only after the busy check so another Zotero command is never affected.
+		if (setup) disposers.push(setup());
 		await integration.execCommand(agent, command, docId, isMac ? 2 : 1);
 		return result;
 	} catch (error) {

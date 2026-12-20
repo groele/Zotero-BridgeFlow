@@ -243,3 +243,13 @@ test('watchAndRaiseProcessDialog elevates newly opened Zotero doc-prefs dialog t
 	assert.equal(attempts, 2);
 	assert.equal(state.active, state.root);
 });
+
+test('reactivateDroppedWordTarget recovers when no window owns the foreground after the dialog closes', async () => {
+	const { state, bridge } = sourceForeground();
+	assert.equal(await bridge.prepareDropCommand(() => true), true);
+	state.active = null;
+	state.requests = [];
+	assert.equal(await bridge.reactivateDroppedWordTarget(() => true), true);
+	assert.deepEqual(state.requests, [state.root]);
+	assert.equal(state.active, state.root);
+});

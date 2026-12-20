@@ -66,9 +66,10 @@ export class NativeWordWindows extends Win32BridgeService {
 				const fg = api.getForegroundWindow();
 				const root = fg && !fg.isNull() ? api.getAncestor(fg, 2) : null;
 				const fgRoot = root && !root.isNull() ? root : (fg && !fg.isNull() ? fg : null);
-				if (!fgRoot || fgRoot.isNull() || this.windowKey(api, fgRoot) === this.dropWindow) continue;
+				if (fgRoot && this.windowKey(api, fgRoot) === this.dropWindow) continue;
 				const pid = api.ctypes.uint32_t();
-				if (!api.getWindowThreadProcessId(fg, pid.address()) || pid.value !== api.getCurrentProcessId()) {
+				// No foreground window (common right after a dialog closes) is safe to recover from.
+				if (fgRoot && (!api.getWindowThreadProcessId(fgRoot, pid.address()) || pid.value !== api.getCurrentProcessId())) {
 					return this.rejectDrop('focus');
 				}
 				if (!reactivate && (requested || !delay)) continue;

@@ -250,7 +250,7 @@ export async function insertItemsIntoWord(
 	};
 
 	let committedSession: NativeSession | undefined;
-	const stopDocPrefs = installDocPrefsFocus(kernel, win32, {
+	const setupDocPrefs = () => installDocPrefsFocus(kernel, win32, {
 		verifyDrop: Boolean(verifyDrop), isCurrent: options.isCurrent ?? (() => true),
 		onLost: (cancelled) => { rejection = cancelled ? 'cancelled' : 'non-word'; },
 	});
@@ -297,7 +297,7 @@ export async function insertItemsIntoWord(
 			} finally {
 				for (const d of patchDisposers.reverse()) d();
 			}
-		}, verifyDrop ? guardWrite : undefined);
+		}, verifyDrop ? guardWrite : undefined, setupDocPrefs);
 		if (writeAttempted && (result !== 'completed' || !committedSession)) return 'uncertain-write';
 		if (rejection) return rejection;
 		if (result !== 'completed') return result;
@@ -305,7 +305,6 @@ export async function insertItemsIntoWord(
 		try { if (!options.isCurrent || options.isCurrent()) options.onCommitted?.(committedSession); } catch { /* Word has already completed */ }
 		return 'inserted';
 	} finally {
-		stopDocPrefs();
 		if (verifyDrop) win32.clearLastDroppedWordTarget();
 	}
 }
