@@ -35,6 +35,15 @@ export class Win32BridgeService {
 		return this.beginDropCommand();
 	}
 
+	async reactivateDroppedWordTarget(_current: () => boolean): Promise<boolean> {
+		if (this.lastDroppedWordWindow) this.lastDroppedWordWindow.at = Date.now();
+		return this.verifyDroppedWordTarget();
+	}
+
+	watchAndRaiseProcessDialog(): () => void {
+		return () => {};
+	}
+
 	protected lastDroppedWordWindow: { title: string; at: number } | null = null;
 
 	supportsNativeWin32(): boolean { return false; }

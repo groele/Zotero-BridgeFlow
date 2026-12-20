@@ -9,7 +9,7 @@ interface Point { address(): unknown }
 interface PointFactory { (): Point; ptr: unknown }
 interface NativeLibrary { declare(name: string, ...types: unknown[]): unknown; close(): void }
 interface NativeCtypes {
-	uintptr_t: unknown;
+	uintptr_t: unknown; intptr_t: unknown;
 	cast(pointer: NativePointer, type: unknown): { value: { toString(): string } };
 	StructType: new (name: string, fields: unknown[]) => PointFactory;
 	long: unknown; int32_t: unknown; voidptr_t: { ptr: unknown }; uint32_t: ScalarFactory;
@@ -25,7 +25,9 @@ interface NativeWin32Api {
 	getForegroundWindow(): NativePointer;
 	getCurrentProcessId(): number;
 	setForegroundWindow(window: NativePointer): number;
-	findWindowEx(parent: null, previous: NativePointer | null, name: string, title: null): NativePointer;
+	setWindowPos?(window: NativePointer, after: number, x: number, y: number, cx: number, cy: number, flags: number): number;
+	bringWindowToTop?(window: NativePointer): number;
+	findWindowEx(parent: null, previous: NativePointer | null, name: string | null, title: null): NativePointer;
 	isWindowVisible(window: NativePointer): number;
 	getClassName(window: NativePointer, buffer: NativeBuffer, size: number): number;
 	getWindowText(window: NativePointer, buffer: NativeBuffer, size: number): number;
@@ -63,18 +65,56 @@ export class NativeWordWindows extends Win32BridgeService {
 	}
 
 	// OLE can dispatch dragend while the source still owns foreground focus.
-	// Only the original editor may be activated, and only before opening Word.
+	// Only the original editor may be activated, and only before opening Word (or right after a Zotero doc-prefs dialog).
 	override async prepareDropCommand(current: () => boolean): Promise<boolean> {
+		return this.activateDropTarget(current, false);
+	}
+
+	override async reactivateDroppedWordTarget(current: () => boolean): Promise<boolean> {
+		return this.activateDropTarget(current, true);
+	}
+
+	override watchAndRaiseProcessDialog(): () => void {
+		if (!this.supportsNativeWin32()) return () => {};
+		try {
+			const api = this.getApi();
+			const selfPid = api.getCurrentProcessId();
+			const seen = new Set<string>();
+			const scan = (raise: boolean) => {
+				const pid = api.ctypes.uint32_t();
+				let cur: NativePointer | null = null;
+				for (let i = 0; i < 256; i++) {
+					cur = api.findWindowEx(null, cur, null, null);
+					if (!cur || cur.isNull()) break;
+					if (!api.isWindowVisible(cur) || !api.getWindowThreadProcessId(cur, pid.address()) || pid.value !== selfPid) continue;
+					const key = this.windowKey(api, cur);
+					if (!raise) { seen.add(key); continue; }
+					if (seen.has(key)) continue;
+					seen.add(key);
+					api.setWindowPos?.(cur, -1, 0, 0, 0, 0, 0x0043);
+					api.bringWindowToTop?.(cur);
+					api.setForegroundWindow(cur);
+				}
+			};
+			scan(false);
+			const timers = [0, 15, 35, 75, 150, 300].map(ms => setTimeout(() => { try { scan(true); } catch { /* ignore */ } }, ms));
+			return () => { for (const t of timers) clearTimeout(t); };
+		} catch { return () => {}; }
+	}
+
+	private async activateDropTarget(current: () => boolean, reactivate: boolean): Promise<boolean> {
 		const target = this.dropHandle;
 		const recorded = this.lastDroppedWordWindow;
-		if (!target || !recorded || this.commandStarted) return false;
+		if (!target || !recorded || (reactivate ? !this.commandStarted : this.commandStarted)) return false;
+		if (reactivate) recorded.at = Date.now();
 		let requested = false;
 		try {
 			const api = this.getApi();
-			for (const delay of [0, 25, 50, 100, 200]) {
+			for (const delay of (reactivate ? [25, 40, 70, 120, 200] : [0, 25, 50, 100, 200])) {
 				if (delay) await new Promise<void>(resolve => setTimeout(resolve, delay));
-				if (!current() || this.dropHandle !== target || this.commandStarted) return false;
-				if (this.beginDropCommand()) return true;
+				if (!current() || this.dropHandle !== target || (reactivate ? !this.commandStarted : this.commandStarted)) return false;
+				if (reactivate) recorded.at = Date.now();
+				if (reactivate ? this.verifyDroppedWordTarget() : this.beginDropCommand()) return true;
 				if (this.dropFailure !== 'focus') return false;
 				const fg = api.getForegroundWindow();
 				const root = fg && !fg.isNull() ? api.getAncestor(fg, 2) : null;
@@ -84,7 +124,7 @@ export class NativeWordWindows extends Win32BridgeService {
 				if (!api.getWindowThreadProcessId(fg, pid.address()) || pid.value !== api.getCurrentProcessId()) {
 					return this.rejectDrop('focus');
 				}
-				if (requested || !delay) continue;
+				if (!reactivate && (requested || !delay)) continue;
 				if (!api.getWindowThreadProcessId(target, pid.address()) || pid.value !== this.dropProcess
 					|| !api.isWindowVisible(target)
 					|| !this.isWinWordWindow(api, target)
@@ -259,6 +299,8 @@ export class NativeWordWindows extends Win32BridgeService {
 				getAncestor: user32.declare('GetAncestor', ctypes.winapi_abi, ctypes.voidptr_t, ctypes.voidptr_t, ctypes.uint32_t),
 				getCurrentProcessId: kernel32.declare('GetCurrentProcessId', ctypes.winapi_abi, ctypes.uint32_t),
 				setForegroundWindow: user32.declare('SetForegroundWindow', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t),
+				setWindowPos: user32.declare('SetWindowPos', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t, ctypes.intptr_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t, ctypes.uint32_t),
+				bringWindowToTop: user32.declare('BringWindowToTop', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t),
 				getForegroundWindow: user32.declare('GetForegroundWindow', ctypes.winapi_abi, ctypes.voidptr_t),
 				findWindowEx: user32.declare('FindWindowExW', ctypes.winapi_abi, ctypes.voidptr_t, ctypes.voidptr_t, ctypes.voidptr_t, wchar.ptr, ctypes.voidptr_t),
 				isWindowVisible: user32.declare('IsWindowVisible', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t),

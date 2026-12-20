@@ -1,3 +1,10 @@
+## v3.2.8 - 2026-12-20
+
+- **修复新建 Word 文档首次拖拽插入引文失败、样式选择弹窗沉底及延迟更新模式插引校验问题**：
+  - 针对 Gecko 140 在 Windows 上忽略 `alwaysRaised` 的平台限制，在 `NativeWordWindows` 新增 `watchAndRaiseProcessDialog`，通过 Win32 `SetWindowPos(HWND_TOPMOST)` + `BringWindowToTop` + `SetForegroundWindow` 将首次插引弹出的「文档首选项 / 选择参考文献格式」窗口强制置顶于 Word 之上。
+  - 在程序化插引期间抑制 `session.progressBar` 异步重弹抢夺焦点，并在 `session.setDocPrefs` 完成后通过 `reactivateDroppedWordTarget` 等待弹窗句柄销毁、刷新拖放计时并多次安全重试恢复同一 Word 目标窗口前台焦点。
+  - 插入新引文前预检 `_doc.canInsertField` 避免误报 `uncertain-write`，并修复关闭「自动更新引文」（`delayCitationUpdates`）后第 2 条起引文 `fieldIndex === -1` 校验误拒的问题。
+
 ## v3.2.7 - 2026-12-20
 
 - 配色库顶部常显四种色觉模式及两种排序选项。窄窗口中标题与操作分行显示。

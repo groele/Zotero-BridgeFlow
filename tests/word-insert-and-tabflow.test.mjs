@@ -233,6 +233,60 @@ test('WordCite: transactional native Word citation insertion, getActiveDocument 
 	assert.equal(appObj.getActiveDocument, origGetActive);
 	assert.equal(MockInterface.prototype.addEditCitation, origCommand);
 
+	// First-time doc-prefs dialog flow + delayCitationUpdates (fieldIndex === -1) + canInsertField guard
+	repeatCite = false;
+	targetOK = false;
+	let dialogOptsSeen = '';
+	let watchRaisedCount = 0;
+	let progressHidden = false;
+	win32.prepareDropCommand = async () => true;
+	win32.verifyDroppedWordTarget = () => targetOK;
+	win32.reactivateDroppedWordTarget = async () => { targetOK = true; return true; };
+	win32.watchAndRaiseProcessDialog = () => { watchRaisedCount++; return () => {}; };
+	globalThis.Zotero.Integration.displayDialog = async (_url, opts) => { dialogOptsSeen = opts; };
+
+	let delayUpdates = true;
+	let canInsert = true;
+	const origExec = globalThis.Zotero.Integration.execCommand;
+	const origProtoAddEdit = MockInterface.prototype.addEditCitation;
+	MockInterface.prototype.addEditCitation = async function () {
+		await this._session.setDocPrefs();
+		await this._session.cite(null);
+	};
+	globalThis.Zotero.Integration.execCommand = async function (agent, cmd, docId) {
+		const app = this.getApplication(agent, cmd, docId);
+		targetOK = true;
+		const doc = { ...(await app.getActiveDocument()), canInsertField: async () => canInsert };
+		const session = new MockSession();
+		session._doc = doc;
+		session.citationsByItemID = { 101: [0] };
+		session.data = { prefs: { delayCitationUpdates: delayUpdates, fieldType: 'Field' } };
+		session.progressBar = { dontDisplay: false, hide: () => { progressHidden = true; } };
+		session.setDocPrefs = async () => {
+			targetOK = false;
+			await this.displayDialog('chrome://zotero/content/integration/integrationDocPrefs.xhtml', '', {}, 'documentPreferences');
+		};
+		try {
+			await new MockInterface(app, doc, session)[cmd]();
+		} catch (err) {
+			if (!(err instanceof Cancelled)) await this._handleCommandError(doc, session, err);
+		}
+	};
+
+	const firstDropRes = await insertItemsIntoWord(kernel, win32, [makeRegularItem(130)], { verifyCursor: true });
+	assert.equal(firstDropRes, 'inserted');
+	assert.match(dialogOptsSeen, /\balwaysRaised\b/);
+	assert.equal(watchRaisedCount, 1);
+	assert.equal(progressHidden, true);
+	assert.equal(committedIDs.includes(130), true);
+
+	canInsert = false;
+	const blockedLocRes = await insertItemsIntoWord(kernel, win32, [makeRegularItem(131)], { verifyCursor: true });
+	assert.equal(blockedLocRes, 'field-conflict');
+	assert.equal(committedIDs.includes(131), false);
+	MockInterface.prototype.addEditCitation = origProtoAddEdit;
+	globalThis.Zotero.Integration.execCommand = origExec;
+
 	delete globalThis.Zotero;
 });
 

@@ -186,3 +186,56 @@ test('Focus recovery respects cancellation and target identity changes during th
 		if (['duplicate', 'processes'].includes(change)) assert.equal(bridge.dropFailure, change);
 	}
 });
+
+test('reactivateDroppedWordTarget refreshes expired drop timestamp and restores Word foreground after doc-prefs dialog', async () => {
+	const { state, bridge } = sourceForeground();
+	assert.equal(await bridge.prepareDropCommand(() => true), true);
+	assert.equal(state.active, state.root);
+	// Simulate Zotero doc-prefs dialog stealing focus and taking longer than 60s
+	const source = { ...state.root, pid: 777, key: '9', name: 'MozillaWindowClass', title: 'Zotero' };
+	state.active = source;
+	bridge.lastDroppedWordWindow.at = Date.now() - 90_000;
+	state.requests = [];
+	assert.equal(await bridge.reactivateDroppedWordTarget(() => true), true);
+	assert.deepEqual(state.requests, [state.root]);
+	assert.equal(state.active, state.root);
+	assert.equal(bridge.verifyDroppedWordTarget(), true);
+});
+
+test('watchAndRaiseProcessDialog elevates newly opened Zotero doc-prefs dialog to HWND_TOPMOST and reactivate retries transient Zotero focus reclaim', async () => {
+	const { state, bridge, api } = sourceForeground();
+	const zoteroMain = state.active;
+	state.visible = [zoteroMain, state.root, state.second];
+	const raised = [];
+	api.setWindowPos = (hwnd, after, _x, _y, _cx, _cy, flags) => { raised.push({ hwnd, after, flags }); return 1; };
+	api.bringWindowToTop = () => 1;
+
+	const stopWatch = bridge.watchAndRaiseProcessDialog();
+	const docPrefsDialog = { ...zoteroMain, key: '999', title: 'Document Preferences' };
+	state.visible = [docPrefsDialog, zoteroMain, state.root, state.second];
+	await new Promise(r => setTimeout(r, 45));
+	stopWatch();
+
+	assert.equal(raised.length, 1);
+	assert.equal(raised[0].hwnd, docPrefsDialog);
+	assert.equal(raised[0].after, -1);
+	assert.equal(raised[0].flags, 0x0043);
+
+	// Prepare drop (OpusApp windows only in mock findWindowEx), then simulate closing dialog reclaiming Zotero focus once
+	state.visible = [state.root, state.second];
+	state.active = zoteroMain;
+	state.requests = [];
+	assert.equal(await bridge.prepareDropCommand(() => true), true);
+	state.active = zoteroMain;
+	let attempts = 0;
+	api.setForegroundWindow = target => {
+		attempts++;
+		state.requests.push(target);
+		// Simulate dialog DestroyWindow reclaiming focus to Zotero on attempt 1, succeeding on attempt 2
+		state.active = attempts === 1 ? zoteroMain : target;
+		return 1;
+	};
+	assert.equal(await bridge.reactivateDroppedWordTarget(() => true), true);
+	assert.equal(attempts, 2);
+	assert.equal(state.active, state.root);
+});

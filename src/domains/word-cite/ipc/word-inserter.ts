@@ -50,7 +50,9 @@ interface NativeSession {
 	getFields(refresh?: boolean): Promise<NativeField[]>;
 	updateFromDocument(index: number): Promise<void>;
 	citationsByItemID: Record<string, unknown>;
-	data: { prefs: { delayCitationUpdates: boolean } };
+	data: { prefs: { delayCitationUpdates: boolean; fieldType?: string } };
+	_doc?: { canInsertField?: (fieldType?: string) => Promise<boolean> };
+	progressBar?: { dontDisplay?: boolean; hide?: (fast?: boolean) => Promise<void> | void };
 	cite(field: NativeField | null): Promise<NativeCitation[]>;
 }
 
@@ -161,6 +163,11 @@ export async function insertItemsIntoWord(
 					throw new Error('Word cursor is in an unrecognized field');
 				}
 			} else {
+				if (typeof this._doc?.canInsertField === 'function'
+					&& !(await this._doc.canInsertField(this.data?.prefs?.fieldType))) {
+					rejection = 'field-conflict';
+					throw new Error('Word cannot insert a citation field at the current cursor');
+				}
 				newField = true;
 				writeAttempted = true;
 				const raw = await this.addField(true);
@@ -209,8 +216,7 @@ export async function insertItemsIntoWord(
 			const [result] = citations;
 			const index = result.fieldIndex ?? result._fieldIndex;
 			const resultField = result.field ?? result._field;
-			if (!resultField || index === undefined || !Number.isInteger(index)
-				|| (fieldIndex >= 0 ? index !== fieldIndex : index < 0) || resultField !== activeField) {
+			if (!resultField || index === undefined || !Number.isInteger(index) || index !== fieldIndex || resultField !== activeField) {
 				throw new Error('Word returned an invalid citation field');
 			}
 			if (!this.data?.prefs?.delayCitationUpdates) await this.updateFromDocument(0);
@@ -259,7 +265,46 @@ export async function insertItemsIntoWord(
 				|| typeof session.addCitation !== 'function') throw new Error('Word citation API unavailable');
 			let wroteCitation = false;
 			let invoked = false;
-			const dispose = kernel.runtime.patch(session as unknown as Record<string, unknown>, 'cite', 'Word session',
+			const current = options.isCurrent ?? (() => true);
+			const patchDisposers: Array<() => void> = [];
+			if (session.progressBar) {
+				const pb = session.progressBar;
+				const prevDontDisplay = pb.dontDisplay;
+				pb.dontDisplay = true;
+				try { void pb.hide?.(true); } catch { /* ignore */ }
+				patchDisposers.push(() => { pb.dontDisplay = prevDontDisplay; });
+			}
+			if (typeof integration.displayDialog === 'function') {
+				patchDisposers.push(kernel.runtime.patch(integration as unknown as Record<string, unknown>, 'displayDialog', 'Word doc prefs dialog',
+					(orig) => async function (this: unknown, url: unknown, dialogOpts: unknown, io: unknown, windowType: unknown) {
+						const baseOpts = typeof dialogOpts === 'string' ? dialogOpts : '';
+						const nextOpts = /\balwaysRaised\b/i.test(baseOpts)
+							? baseOpts
+							: (baseOpts ? `${baseOpts},alwaysRaised` : 'alwaysRaised');
+						const stopRaise = win32.watchAndRaiseProcessDialog();
+						try {
+							return await Reflect.apply(orig as (...a: unknown[]) => Promise<unknown>, this, [url, nextOpts, io, windowType]);
+						} finally {
+							stopRaise();
+						}
+					},
+				));
+			}
+			if (verifyDrop && typeof (session as unknown as { setDocPrefs?: unknown }).setDocPrefs === 'function') {
+				patchDisposers.push(kernel.runtime.patch(session as unknown as Record<string, unknown>, 'setDocPrefs', 'Word doc prefs focus',
+					(orig) => async function (this: unknown, ...args: unknown[]) {
+						const res = await Reflect.apply(orig as (...a: unknown[]) => Promise<unknown>, this, args);
+						const restored = await win32.reactivateDroppedWordTarget(current);
+						if (!restored) {
+							rejection = current() ? 'non-word' : 'cancelled';
+							const Cancel = host.Exception?.UserCancelled ?? Error;
+							throw new Cancel('Word focus lost after document preferences');
+						}
+						return res;
+					},
+				));
+			}
+			patchDisposers.push(kernel.runtime.patch(session as unknown as Record<string, unknown>, 'cite', 'Word session',
 				() => async (field) => {
 					if (invoked) throw new Error('Repeated cite call in a single Word command');
 					invoked = true;
@@ -269,13 +314,13 @@ export async function insertItemsIntoWord(
 					fieldVerified = true;
 					return citations;
 				},
-			);
+			));
 			try {
 				await invoke();
 				if (!wroteCitation) throw new Error('The Word command did not insert a citation');
 				committedSession = session;
 			} finally {
-				dispose();
+				for (const d of patchDisposers.reverse()) d();
 			}
 		}, verifyDrop ? guardWrite : undefined);
 		if (writeAttempted && (result !== 'completed' || !committedSession)) return 'uncertain-write';
