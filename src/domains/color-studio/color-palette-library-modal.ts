@@ -8,7 +8,7 @@ import type { ColorRefineAlgorithm } from './color-palette-algorithms.ts';
 import { releaseCharts } from './color-palette-charts.ts';
 import type { ColorCodeFormat, PaletteSortMode } from './color-palette-extract.ts';
 import { createStudioIcon } from './color-palette-icons.ts';
-import { buildViewSelect, createPaletteActions, createSegmentBuilder } from './color-palette-actions.ts';
+import { createPaletteActions, createSegmentBuilder } from './color-palette-actions.ts';
 import type { InspectorModeTab } from './color-palette-inspector.ts';
 import { ensurePaletteLibraryStyles } from './color-palette-library-styles.ts';
 import { ensureColorPaletteStyles } from './color-palette-panel.ts';
@@ -132,7 +132,7 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 		const mainWrap = createHtmlEl(doc, 'div', 'zbf-a1-main');
 		const topbar = createHtmlEl(doc, 'header', 'zbf-a1-topbar');
 		const idGroup = createHtmlEl(doc, 'div', 'zbf-a1-id-group');
-		const topControls = createHtmlEl(doc, 'div', 'zbf-a1-top-controls');
+		const topControls = createHtmlEl(doc, 'div', 'zbf-a1-view-tools');
 		const saveMenuCtl = createPaletteActions(win, {
 			store, colors, current: () => currentEntry, format: () => format, vision: () => vision,
 			setFormat: (value) => { format = value; renderStageOnly(); },
@@ -146,16 +146,16 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 			},
 		});
 		topControls.append(
-			buildViewSelect<VisionSimulationMode>(doc, tLocale('色觉模拟', 'Vision simulation', doc), [
+			buildSeg<VisionSimulationMode>([
 				{ value: 'normal', label: tLocale('原色', 'Normal', doc) },
 				{ value: 'deuteranopia', label: tLocale('绿色盲', 'Deutan', doc) },
 				{ value: 'protanopia', label: tLocale('红色盲', 'Protan', doc) },
 				{ value: 'grayscale', label: tLocale('灰度', 'Gray', doc) },
-			], vision, (v) => { vision = v; render(); }),
-			buildViewSelect<PaletteSortMode>(doc, tLocale('色卡排序', 'Palette order', doc), [
+			], () => vision, (v) => { vision = v; }, false, tLocale('色觉模拟', 'Vision simulation', doc)),
+			createSegmentBuilder(doc, () => renderStageOnly())<PaletteSortMode>([
 				{ value: 'ratio', label: tLocale('手动排序', 'Manual order', doc) },
 				{ value: 'darkness', label: tLocale('按明暗排序', 'Dark to light', doc) },
-			], sortMode, (v) => { sortMode = v; renderStageOnly(); }),
+			], () => sortMode, (v) => { sortMode = v; }, false, tLocale('色卡排序', 'Palette order', doc)),
 			saveMenuCtl.output,
 		);
 		const toggle = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
@@ -220,7 +220,7 @@ export function openPaletteLibraryModal(opts: OpenPaletteLibraryOptions): void {
 					paperBtn.append(createHtmlEl(doc, 'span', '', cleanPaper));
 					if (canJump) {
 						paperBtn.appendChild(createStudioIcon(doc, 'link', 11));
-						paperBtn.title = tLocale('点击打开原文 PDF 对应页', 'Open source PDF page', doc);
+						paperBtn.title = cleanPaper + '\n' + tLocale('点击打开原文 PDF 对应页', 'Open source PDF page', doc);
 						paperBtn.addEventListener('click', () => { if (currentEntry?.saved) jumpSource(currentEntry.saved); });
 					}
 					idGroup.appendChild(paperBtn);

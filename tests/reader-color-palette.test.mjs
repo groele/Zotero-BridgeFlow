@@ -484,7 +484,14 @@ test('Cross-paper ColorPaletteStore, Palette Library modal, and main toolbar pal
 	assert.equal(page.querySelectorAll('.zbf-a1-pillar').length, 2);
 	assert.equal(page.querySelectorAll('.zbf-a1-metric').length, 3);
 	assert.equal(page.querySelector('.zbf-a1-insp').querySelectorAll('.zbf-a1-rec-card').length, 3);
-	assert.equal(page.querySelectorAll('.zbf-a1-view-select').length, 2);
+	const modes = page.querySelector('.zbf-a1-view-tools');
+	assert.equal(modes.querySelectorAll('.zbf-a1-seg-btn').length, 6);
+	modes.querySelector('[data-value="grayscale"]').click();
+	modes.querySelector('[data-value="darkness"]').click();
+	assert.equal(modes.querySelector('[data-value="grayscale"]').getAttribute('aria-pressed'), 'true');
+	assert.equal(modes.querySelector('[data-value="darkness"]').getAttribute('aria-pressed'), 'true');
+	modes.querySelector('[data-value="normal"]').click();
+	modes.querySelector('[data-value="ratio"]').click();
 	assert.equal(page.querySelector('.zbf-a1-insp').querySelector('details'), null);
 	assert.equal(page.querySelectorAll('.zbf-a1-insp-group').length, 2);
 	assert.ok(page.querySelector('.zbf-a1-insp-meta'));

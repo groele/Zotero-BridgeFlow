@@ -105,8 +105,12 @@ export function createPaletteActions(win: Window, actions: StudioActions) {
 }
 
 export function createSegmentBuilder(doc: Document, render: () => void) {
-	return <T extends string>(specs: ReadonlyArray<{ value: T; label: string }>, getVal: () => T, setVal: (v: T) => void, full = false) => {
+	return <T extends string>(specs: ReadonlyArray<{ value: T; label: string }>, getVal: () => T, setVal: (v: T) => void, full = false, label?: string) => {
 		const seg = createHtmlEl(doc, 'div', full ? 'zbf-a1-seg zbf-a1-seg-full' : 'zbf-a1-seg');
+		if (label) {
+			seg.setAttribute('role', 'group');
+			seg.setAttribute('aria-label', label);
+		}
 		for (const s of specs) {
 			const b = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 			b.type = 'button'; b.className = 'zbf-a1-seg-btn'; b.textContent = s.label;
@@ -121,24 +125,4 @@ export function createSegmentBuilder(doc: Document, render: () => void) {
 		}
 		return seg;
 	};
-}
-
-export function buildViewSelect<T extends string>(doc: Document, label: string, choices: readonly { value: T; label: string }[],
-	current: T, change: (value: T) => void) {
-	const select = doc.createElementNS(HTML_NS, 'select') as HTMLSelectElement;
-	select.className = 'zbf-a1-view-select';
-	select.title = label;
-	select.setAttribute('aria-label', label);
-	for (const choice of choices) {
-		const option = doc.createElementNS(HTML_NS, 'option') as HTMLOptionElement;
-		option.value = choice.value;
-		option.textContent = choice.label;
-		select.appendChild(option);
-	}
-	select.value = current;
-	select.addEventListener('change', () => {
-		const selected = choices.find((choice) => choice.value === select.value);
-		if (selected) change(selected.value);
-	});
-	return select;
 }

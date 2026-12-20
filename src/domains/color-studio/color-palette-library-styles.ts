@@ -81,14 +81,29 @@ export const PALETTE_LIBRARY_CSS = `
 
 /* 3. Main Workspace & Top Command Bar */
 .zbf-a1-main{position:relative;container:studio / inline-size;flex:1 1 auto;min-width:0;height:100%;display:flex;flex-direction:column;overflow:hidden;background:transparent}
-.zbf-a1-topbar{min-height:46px;padding:2px 2px 14px;border-block-end:none;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:transparent;flex-shrink:0}
+.zbf-a1-topbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px 14px;padding:2px 4px 14px;flex:none}
+.zbf-a1-view-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.zbf-a1-view-tools .zbf-a1-seg{background:var(--zbf-track);padding:3px;border-radius:8px}
+.zbf-a1-view-tools .zbf-a1-seg-btn{flex:none;padding:0 9px;min-height:24px;line-height:1.35}
+.zbf-a1-view-tools .zbf-a1-seg-btn[aria-pressed=true]{color:var(--zbf-accent);box-shadow:0 1px 3px #14274515,inset 0 0 0 1px var(--zbf-line)}
+.zbf-a1-view-tools .zbf-a1-seg-btn:focus-visible{outline:2px solid var(--zbf-accent)}
+.zbf-a1-topbar .zbf-a1-stage-paper{height:auto;min-height:0;line-height:1.4;margin:0}
+.zbf-a1-topbar .zbf-a1-stage-paper svg{flex:none}
+@container studio (max-width:1040px){
+ .zbf-a1-topbar{grid-template-columns:auto minmax(0,1fr);gap:7px 12px;padding-block:0 9px}
+ .zbf-a1-topbar .zbf-a1-id-group{flex-direction:row;align-items:center;gap:12px}
+ .zbf-a1-topbar .zbf-a1-name-row{flex:none;max-width:50%}
+ .zbf-a1-view-tools{grid-column:1/-1;gap:8px}
+ .zbf-a1-view-tools .zbf-a1-output{margin-inline-start:auto;border:0;padding:0}
+}
+@media(max-height:760px){
+ #zbf-palette-lib-page{padding-block:10px}
+}
 .zbf-a1-id-group{display:flex;flex:1 1 120px;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;overflow:hidden}
 .zbf-a1-stage-h1{font-size:15px;font-weight:700;letter-spacing:-0.01em;margin:0;white-space:nowrap}
 .zbf-a1-stage-paper{appearance:none;border:none;background:transparent;padding:0;font-size:12px;color:var(--zbf-muted);cursor:pointer;display:inline-flex;align-items:center;gap:4px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .zbf-a1-stage-paper:hover{color:var(--zbf-accent);text-decoration:underline}
 .zbf-a1-top-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.zbf-a1-view-select{margin:0;padding:3px 5px;border:1px solid transparent;border-radius:5px;font:inherit;color:var(--zbf-muted);background:var(--zbf-bg);cursor:pointer}
-.zbf-a1-view-select:is(:hover,:focus-visible){border-color:var(--zbf-line-strong);color:var(--zbf-ink)}
 .zbf-a1-status{font-size:12px;color:var(--zbf-good);font-weight:600;white-space:nowrap}
 
 /* 4. Scrollable Studio Canvas */
