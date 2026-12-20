@@ -212,14 +212,18 @@ test('watchAndRaiseProcessDialog elevates newly opened Zotero doc-prefs dialog t
 
 	const stopWatch = bridge.watchAndRaiseProcessDialog();
 	const docPrefsDialog = { ...zoteroMain, key: '999', title: 'Document Preferences' };
+	// Simulate Gecko rendering integrationDocPrefs.xhtml >350ms after openWindow
+	await new Promise(r => setTimeout(r, 360));
 	state.visible = [docPrefsDialog, zoteroMain, state.root, state.second];
-	await new Promise(r => setTimeout(r, 45));
+	api.setForegroundWindow = target => { state.active = target; return 1; };
+	await new Promise(r => setTimeout(r, 55));
 	stopWatch();
 
-	assert.equal(raised.length, 1);
+	assert.equal(raised.length, 2);
 	assert.equal(raised[0].hwnd, docPrefsDialog);
 	assert.equal(raised[0].after, -1);
-	assert.equal(raised[0].flags, 0x0043);
+	assert.equal(raised[0].flags, 0x0003);
+	assert.equal(raised[1].flags, 0x0043);
 
 	// Prepare drop (OpusApp windows only in mock findWindowEx), then simulate closing dialog reclaiming Zotero focus once
 	state.visible = [state.root, state.second];

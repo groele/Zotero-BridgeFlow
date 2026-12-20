@@ -1,3 +1,11 @@
+## v3.2.9 - 2026-12-20
+
+- **根因修复：置顶补丁挂载时机错误**：Zotero 在 `Integration.getSession()` 中、早于 `Interface.addEditCitation` 调用 `setDocPrefs` 弹出「文档首选项」，旧版补丁装在命令内部而从未生效。新增 `doc-prefs-focus.ts`，在 `execCommand` 前挂载 `displayDialog` 置顶补丁与 `Session.prototype.setDocPrefs` 焦点恢复补丁，命令结束后全部撤销。
+- **彻底修复首次拖拽插引「文档首选项」窗口在慢加载或后台线程锁下仍沉底的问题**：
+  - 修复 Gecko `js-ctypes` 中 `SetWindowPos` 的 `hWndInsertAfter` 参数类型（由 `intptr_t` 不可用/拒收普通数值 `-1` 改为 `ctypes.voidptr_t(-1)` 标准 `HWND_TOPMOST` 指针）。
+  - 针对 `integrationDocPrefs.xhtml` 同步加载 4 份脚本与 3 份 `.ftl` 语言包耗时常超过 `300ms` 的实际情况，将新窗口监控从短时 `300ms` 改为持续 `25ms` 轮询（最长 `12s`），直到窗口真正变为可见并进入前台。
+  - 新增 Win32 `AttachThreadInput` 跨进程前台线程输入挂载 + `ShowWindow(SW_SHOW)` + `SetWindowPos(HWND_TOPMOST)` + `BringWindowToTop` + `SetForegroundWindow` 组合提权，突破 Word 占用前台锁时 Windows 对后台进程弹窗的 Z 序压制。
+
 ## v3.2.8 - 2026-12-20
 
 - **修复新建 Word 文档首次拖拽插入引文失败、样式选择弹窗沉底及延迟更新模式插引校验问题**：

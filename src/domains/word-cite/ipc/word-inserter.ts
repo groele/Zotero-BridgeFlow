@@ -3,6 +3,7 @@ import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import { normalizeToRegularItem } from '../../../services/item-resolution.ts';
 import type { Win32BridgeService } from '../../../services/win32-bridge.ts';
 import { runWordCommand } from './word-command.ts';
+import { installDocPrefsFocus } from './doc-prefs-focus.ts';
 
 function isTransientComError(error: unknown): boolean {
 	const msg = (error instanceof Error ? error.message : String(error || '')).toLowerCase();
@@ -249,6 +250,10 @@ export async function insertItemsIntoWord(
 	};
 
 	let committedSession: NativeSession | undefined;
+	const stopDocPrefs = installDocPrefsFocus(kernel, win32, {
+		verifyDrop: Boolean(verifyDrop), isCurrent: options.isCurrent ?? (() => true),
+		onLost: (cancelled) => { rejection = cancelled ? 'cancelled' : 'non-word'; },
+	});
 	try {
 		if (verifyDrop) {
 			const current = options.isCurrent ?? (() => true);
@@ -273,36 +278,6 @@ export async function insertItemsIntoWord(
 				pb.dontDisplay = true;
 				try { void pb.hide?.(true); } catch { /* ignore */ }
 				patchDisposers.push(() => { pb.dontDisplay = prevDontDisplay; });
-			}
-			if (typeof integration.displayDialog === 'function') {
-				patchDisposers.push(kernel.runtime.patch(integration as unknown as Record<string, unknown>, 'displayDialog', 'Word doc prefs dialog',
-					(orig) => async function (this: unknown, url: unknown, dialogOpts: unknown, io: unknown, windowType: unknown) {
-						const baseOpts = typeof dialogOpts === 'string' ? dialogOpts : '';
-						const nextOpts = /\balwaysRaised\b/i.test(baseOpts)
-							? baseOpts
-							: (baseOpts ? `${baseOpts},alwaysRaised` : 'alwaysRaised');
-						const stopRaise = win32.watchAndRaiseProcessDialog();
-						try {
-							return await Reflect.apply(orig as (...a: unknown[]) => Promise<unknown>, this, [url, nextOpts, io, windowType]);
-						} finally {
-							stopRaise();
-						}
-					},
-				));
-			}
-			if (verifyDrop && typeof (session as unknown as { setDocPrefs?: unknown }).setDocPrefs === 'function') {
-				patchDisposers.push(kernel.runtime.patch(session as unknown as Record<string, unknown>, 'setDocPrefs', 'Word doc prefs focus',
-					(orig) => async function (this: unknown, ...args: unknown[]) {
-						const res = await Reflect.apply(orig as (...a: unknown[]) => Promise<unknown>, this, args);
-						const restored = await win32.reactivateDroppedWordTarget(current);
-						if (!restored) {
-							rejection = current() ? 'non-word' : 'cancelled';
-							const Cancel = host.Exception?.UserCancelled ?? Error;
-							throw new Cancel('Word focus lost after document preferences');
-						}
-						return res;
-					},
-				));
 			}
 			patchDisposers.push(kernel.runtime.patch(session as unknown as Record<string, unknown>, 'cite', 'Word session',
 				() => async (field) => {
@@ -330,6 +305,7 @@ export async function insertItemsIntoWord(
 		try { if (!options.isCurrent || options.isCurrent()) options.onCommitted?.(committedSession); } catch { /* Word has already completed */ }
 		return 'inserted';
 	} finally {
+		stopDocPrefs();
 		if (verifyDrop) win32.clearLastDroppedWordTarget();
 	}
 }

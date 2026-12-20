@@ -1,38 +1,5 @@
 import { normalizeWordTitleForMatch, Win32BridgeService, type DropTargetResult } from './win32-bridge.ts';
-
-interface NativePointer { isNull(): boolean }
-interface NativeNumber { value: number; address(): unknown }
-interface NativeBuffer { length: number; readString(): string }
-interface ScalarFactory { (value?: number): NativeNumber; ptr: unknown }
-interface BufferFactory { ptr: unknown; array(length: number): () => NativeBuffer }
-interface Point { address(): unknown }
-interface PointFactory { (): Point; ptr: unknown }
-interface NativeLibrary { declare(name: string, ...types: unknown[]): unknown; close(): void }
-interface NativeCtypes {
-	uintptr_t: unknown; intptr_t: unknown;
-	cast(pointer: NativePointer, type: unknown): { value: { toString(): string } };
-	StructType: new (name: string, fields: unknown[]) => PointFactory;
-	long: unknown; int32_t: unknown; voidptr_t: { ptr: unknown }; uint32_t: ScalarFactory;
-	jschar: BufferFactory; winapi_abi: unknown; open(name: string): NativeLibrary;
-}
-interface NativeWin32Api {
-	ctypes: NativeCtypes; POINT: PointFactory; user32: NativeLibrary; kernel32: NativeLibrary;
-	getCursorPos(point: unknown): number; windowFromPoint(point: Point): NativePointer;
-	getWindowThreadProcessId(window: NativePointer, process: unknown): number;
-	openProcess(flags: number, inherit: boolean, id: number): NativePointer;
-	queryFullProcessImageName(process: NativePointer, flags: number, buffer: NativeBuffer, size: unknown): number;
-	closeHandle(process: NativePointer): number; getAncestor(window: NativePointer, flags: number): NativePointer;
-	getForegroundWindow(): NativePointer;
-	getCurrentProcessId(): number;
-	setForegroundWindow(window: NativePointer): number;
-	setWindowPos?(window: NativePointer, after: number, x: number, y: number, cx: number, cy: number, flags: number): number;
-	bringWindowToTop?(window: NativePointer): number;
-	findWindowEx(parent: null, previous: NativePointer | null, name: string | null, title: null): NativePointer;
-	isWindowVisible(window: NativePointer): number;
-	getClassName(window: NativePointer, buffer: NativeBuffer, size: number): number;
-	getWindowText(window: NativePointer, buffer: NativeBuffer, size: number): number;
-	pathBuffer: NativeBuffer; titleBuffer: NativeBuffer;
-}
+import { openWin32Api, startProcessDialogRaiser, type NativePointer, type NativeWin32Api } from './native-win32-api.ts';
 
 /**
  * Shared Win32 ctypes bridge with deterministic handle disposal on shutdown.
@@ -78,27 +45,7 @@ export class NativeWordWindows extends Win32BridgeService {
 		if (!this.supportsNativeWin32()) return () => {};
 		try {
 			const api = this.getApi();
-			const selfPid = api.getCurrentProcessId();
-			const seen = new Set<string>();
-			const scan = (raise: boolean) => {
-				const pid = api.ctypes.uint32_t();
-				let cur: NativePointer | null = null;
-				for (let i = 0; i < 256; i++) {
-					cur = api.findWindowEx(null, cur, null, null);
-					if (!cur || cur.isNull()) break;
-					if (!api.isWindowVisible(cur) || !api.getWindowThreadProcessId(cur, pid.address()) || pid.value !== selfPid) continue;
-					const key = this.windowKey(api, cur);
-					if (!raise) { seen.add(key); continue; }
-					if (seen.has(key)) continue;
-					seen.add(key);
-					api.setWindowPos?.(cur, -1, 0, 0, 0, 0, 0x0043);
-					api.bringWindowToTop?.(cur);
-					api.setForegroundWindow(cur);
-				}
-			};
-			scan(false);
-			const timers = [0, 15, 35, 75, 150, 300].map(ms => setTimeout(() => { try { scan(true); } catch { /* ignore */ } }, ms));
-			return () => { for (const t of timers) clearTimeout(t); };
+			return startProcessDialogRaiser(api, (hwnd) => this.windowKey(api, hwnd));
 		} catch { return () => {}; }
 	}
 
@@ -269,51 +216,12 @@ export class NativeWordWindows extends Win32BridgeService {
 	private getApi(): NativeWin32Api {
 		if (this.cached) return this.cached;
 		if (Date.now() < this.retryAfter) throw new Error('Native Word window service temporarily unavailable');
-		try { return this.openApi(); } catch (error) {
+		try {
+			this.cached = openWin32Api();
+			return this.cached;
+		} catch (error) {
 			this.retryAfter = Date.now() + 2000;
 			throw error;
-		}
-	}
-
-	private openApi(): NativeWin32Api {
-		const ctypes = (globalThis as any).ChromeUtils
-			.importESModule('resource://gre/modules/ctypes.sys.mjs')
-			.ctypes as NativeCtypes & { char16_t?: BufferFactory };
-		const wchar = ctypes.char16_t ?? ctypes.jschar;
-		const POINT = new ctypes.StructType('BridgeFlowDropPoint', [
-			{ x: ctypes.long }, { y: ctypes.long },
-		]);
-		let user32: NativeLibrary | undefined;
-		let kernel32: NativeLibrary | undefined;
-		try {
-			user32 = ctypes.open('user32.dll');
-			kernel32 = ctypes.open('kernel32.dll');
-			this.cached = {
-				ctypes, POINT, user32, kernel32,
-				getCursorPos: user32.declare('GetCursorPos', ctypes.winapi_abi, ctypes.int32_t, POINT.ptr),
-				windowFromPoint: user32.declare('WindowFromPoint', ctypes.winapi_abi, ctypes.voidptr_t, POINT),
-				getWindowThreadProcessId: user32.declare('GetWindowThreadProcessId', ctypes.winapi_abi, ctypes.uint32_t, ctypes.voidptr_t, ctypes.uint32_t.ptr),
-				openProcess: kernel32.declare('OpenProcess', ctypes.winapi_abi, ctypes.voidptr_t, ctypes.uint32_t, ctypes.int32_t, ctypes.uint32_t),
-				queryFullProcessImageName: kernel32.declare('QueryFullProcessImageNameW', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t, ctypes.uint32_t, wchar.ptr, ctypes.uint32_t.ptr),
-				closeHandle: kernel32.declare('CloseHandle', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t),
-				getAncestor: user32.declare('GetAncestor', ctypes.winapi_abi, ctypes.voidptr_t, ctypes.voidptr_t, ctypes.uint32_t),
-				getCurrentProcessId: kernel32.declare('GetCurrentProcessId', ctypes.winapi_abi, ctypes.uint32_t),
-				setForegroundWindow: user32.declare('SetForegroundWindow', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t),
-				setWindowPos: user32.declare('SetWindowPos', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t, ctypes.intptr_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t, ctypes.int32_t, ctypes.uint32_t),
-				bringWindowToTop: user32.declare('BringWindowToTop', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t),
-				getForegroundWindow: user32.declare('GetForegroundWindow', ctypes.winapi_abi, ctypes.voidptr_t),
-				findWindowEx: user32.declare('FindWindowExW', ctypes.winapi_abi, ctypes.voidptr_t, ctypes.voidptr_t, ctypes.voidptr_t, wchar.ptr, ctypes.voidptr_t),
-				isWindowVisible: user32.declare('IsWindowVisible', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t),
-				getClassName: user32.declare('GetClassNameW', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t, wchar.ptr, ctypes.int32_t),
-				getWindowText: user32.declare('GetWindowTextW', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t, wchar.ptr, ctypes.int32_t),
-				pathBuffer: wchar.array(32768)(),
-				titleBuffer: wchar.array(1024)(),
-			} as unknown as NativeWin32Api;
-			return this.cached;
-		} catch (err) {
-			try { kernel32?.close(); } catch { /* ignore */ }
-			try { user32?.close(); } catch { /* ignore */ }
-			throw err;
 		}
 	}
 

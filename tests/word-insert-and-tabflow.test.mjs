@@ -105,6 +105,7 @@ test('WordCite: transactional native Word citation insertion, getActiveDocument 
 		isWin: true,
 		Integration: {
 			Interface: MockInterface,
+			Session: MockSession,
 			CitationField: class { constructor(f) { this._field = f; } async getNoteIndex() { return 0; } async delete() { return this._field?.delete?.(); } },
 			Citation: class { constructor(f) { this.field = f; this.citationItems = []; } async prepareForEditing() { prepare(); } },
 			Field: { loadExisting: async (f) => f },
@@ -262,10 +263,7 @@ test('WordCite: transactional native Word citation insertion, getActiveDocument 
 		session.citationsByItemID = { 101: [0] };
 		session.data = { prefs: { delayCitationUpdates: delayUpdates, fieldType: 'Field' } };
 		session.progressBar = { dontDisplay: false, hide: () => { progressHidden = true; } };
-		session.setDocPrefs = async () => {
-			targetOK = false;
-			await this.displayDialog('chrome://zotero/content/integration/integrationDocPrefs.xhtml', '', {}, 'documentPreferences');
-		};
+
 		try {
 			await new MockInterface(app, doc, session)[cmd]();
 		} catch (err) {
@@ -273,6 +271,12 @@ test('WordCite: transactional native Word citation insertion, getActiveDocument 
 		}
 	};
 
+	const integ = globalThis.Zotero.Integration;
+	const integrationSessionProto = (i) => i.Session.prototype;
+	integrationSessionProto(integ).setDocPrefs = async function () {
+		targetOK = false;
+		await integ.displayDialog('chrome://zotero/content/integration/integrationDocPrefs.xhtml', '', {}, 'documentPreferences');
+	};
 	const firstDropRes = await insertItemsIntoWord(kernel, win32, [makeRegularItem(130)], { verifyCursor: true });
 	assert.equal(firstDropRes, 'inserted');
 	assert.match(dialogOptsSeen, /\balwaysRaised\b/);
