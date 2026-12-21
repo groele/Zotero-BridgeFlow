@@ -15,9 +15,10 @@ import {
 export class WordIntegrationPoller {
 	private timer: number | null = null;
 	private viewRefreshTimer: number | null = null;
-	private postExecTimer: number | null = null;
 	private unpatchExec: (() => void) | null = null;
 	private unpatchGetSession: (() => void) | null = null;
+	private unpatchUpdateDoc: (() => void) | null = null;
+	private unpatchWriteDelayed: (() => void) | null = null;
 	private running = false;
 	private stopEpoch = 0;
 	private activePoll: Promise<boolean> | null = null;
@@ -56,11 +57,14 @@ export class WordIntegrationPoller {
 		this.stopEpoch++;
 		if (this.timer !== null) { clearTimeout(this.timer); this.timer = null; }
 		if (this.viewRefreshTimer !== null) { clearTimeout(this.viewRefreshTimer); this.viewRefreshTimer = null; }
-		if (this.postExecTimer !== null) { clearTimeout(this.postExecTimer); this.postExecTimer = null; }
 		this.unpatchExec?.();
 		this.unpatchExec = null;
 		this.unpatchGetSession?.();
 		this.unpatchGetSession = null;
+		this.unpatchUpdateDoc?.();
+		this.unpatchUpdateDoc = null;
+		this.unpatchWriteDelayed?.();
+		this.unpatchWriteDelayed = null;
 		this.execDepth = 0;
 		this.pendingCmdDocHint = '';
 		this.emptyStreakBySession.clear();
@@ -69,15 +73,10 @@ export class WordIntegrationPoller {
 	}
 
 	notifyCommittedSession(session?: any): Promise<boolean> {
-		// A confirmed insert schedules a full read now. Keep the timer for external commands.
-		if (session && this.postExecTimer !== null && !this.execDepth) {
-			clearTimeout(this.postExecTimer);
-			this.postExecTimer = null;
-		}
 		const epoch = this.stopEpoch;
 		const previous = this.committedTail ?? this.activePoll;
 		const task = Promise.resolve(previous).catch(() => false).then(() => {
-			return this.stopEpoch === epoch ? this.runPoll(true, session) : false;
+			return this.stopEpoch === epoch ? this.runPoll(true, session, true) : false;
 		});
 		this.committedTail = task;
 		const release = () => { if (this.committedTail === task) this.committedTail = null; };
@@ -95,7 +94,7 @@ export class WordIntegrationPoller {
 		return task;
 	}
 
-	private async runPoll(allowDuringExec: boolean, committedSession?: any): Promise<boolean> {
+	private async runPoll(allowDuringExec: boolean, committedSession?: any, immediateRefresh = false): Promise<boolean> {
 		if (!allowDuringExec && this.execDepth > 0) return false;
 		const integration = (globalThis as any).Zotero?.Integration;
 		if (!allowDuringExec && integration?.currentDoc) return false;
@@ -184,7 +183,10 @@ export class WordIntegrationPoller {
 		const changed = this.tracker.syncSessions(rawSessions);
 		if (changed) {
 			this.idleRounds = 0;
-			if (this.running) this.scheduleItemsViewRefresh();
+			if (this.running) {
+				if (immediateRefresh) this.refreshItemsViewNow();
+				else this.scheduleItemsViewRefresh();
+			}
 		}
 		else { this.idleRounds = Math.min(20, this.idleRounds + 1); }
 		return changed;
@@ -205,6 +207,9 @@ export class WordIntegrationPoller {
 		}
 		if (!missingObj && idxCount > 0 && itemCount === 0 && this.orphanOnlySyncedCount.get(session) === idxCount) {
 			return true;
+		}
+		if (this.execDepth > 0 || (globalThis as { Zotero?: { Integration?: { currentDoc?: unknown } } }).Zotero?.Integration?.currentDoc) {
+			return false;
 		}
 		let guard: ReturnType<typeof setTimeout> | undefined;
 		try {
@@ -235,6 +240,15 @@ export class WordIntegrationPoller {
 
 	private extractSessionCitations(session: any) {
 		return extractSessionCitationsWithOrphans(session).citations;
+	}
+
+	refreshItemsViewNow(): void {
+		if (this.viewRefreshTimer !== null) {
+			clearTimeout(this.viewRefreshTimer);
+			this.viewRefreshTimer = null;
+		}
+		if (!this.kernel.prefs?.get?.('wordCite.column.enable')) return;
+		refreshAllMainItemsViews();
 	}
 
 	scheduleItemsViewRefresh(): void {
@@ -290,13 +304,35 @@ export class WordIntegrationPoller {
 							this.execDepth = Math.max(0, this.execDepth - 1);
 							this.pendingCmdDocHint = '';
 							this.idleRounds = 0;
-							if (this.postExecTimer !== null) clearTimeout(this.postExecTimer);
-							this.postExecTimer = setTimeout(() => { this.postExecTimer = null; if (this.running) void this.pollOnce().catch((err) => this.kernel.logger.error('word-cite:poll', err)); }, 150) as unknown as number;
+							if (this.running && this.execDepth === 0) {
+								void this.notifyCommittedSession(integration.currentSession || undefined).catch((err) => this.kernel.logger.error('word-cite:poll', err));
+							}
 						}
 					}
 				},
 			);
 		}
+
+		const sessionProto = integration.Session?.prototype as Record<string, unknown> | undefined;
+		const hookEpoch = this.stopEpoch;
+		const poller = this;
+		const hookSessionWrite = (method: 'updateDocument' | 'writeDelayedCitation'): (() => void) | null => {
+			if (!sessionProto || typeof sessionProto[method] !== 'function') return null;
+			return this.kernel.runtime.patch(
+				sessionProto,
+				method,
+				'Zotero.Integration.Session',
+				(orig) => async function (this: unknown, ...args: unknown[]) {
+					const res = await Promise.resolve(Reflect.apply(orig, this, args));
+					if (poller.running && poller.stopEpoch === hookEpoch) {
+						void poller.notifyCommittedSession(this).catch((err) => poller.kernel.logger.error('word-cite:poll', err));
+					}
+					return res;
+				},
+			);
+		};
+		if (!this.unpatchUpdateDoc) this.unpatchUpdateDoc = hookSessionWrite('updateDocument');
+		if (!this.unpatchWriteDelayed) this.unpatchWriteDelayed = hookSessionWrite('writeDelayedCitation');
 	}
 
 	private scheduleNext(): void {

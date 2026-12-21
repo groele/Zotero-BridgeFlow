@@ -216,3 +216,76 @@ test('a Word document read failure preserves its prior citations while another d
 	assert.deepEqual([...tracker.getSession('b').itemCitations.keys()], [3]);
 	assert.equal(errors.length, 1);
 });
+
+test('WordIntegrationPoller refreshes citation numbers immediately when updateDocument finishes without waiting for execCommand finally or debounce', async (t) => {
+	const previous = globalThis.Zotero;
+	const kernel = new PluginKernel();
+	const tracker = new WordSessionTracker(kernel.bus, { probeForegroundWordTitle: () => '' });
+	const poller = new WordIntegrationPoller(kernel, tracker);
+	t.after(() => { poller.stop(); kernel.runtime.unregisterAll(); globalThis.Zotero = previous; });
+
+	let invalidateCalls = 0;
+	class FakeSession {
+		constructor() {
+			this.sessionID = 'doc-instant';
+			this.agent = 'WinWord';
+			this.citationsByIndex = { 0: { citationItems: [{ id: 10 }] } };
+			this.citationsByItemID = { 10: [{}] };
+		}
+		async updateDocument() {
+			this.citationsByIndex[1] = { citationItems: [{ id: 20 }] };
+			this.citationsByItemID[20] = [{}];
+		}
+		async writeDelayedCitation() {
+			this.citationsByIndex[2] = { citationItems: [{ id: 30 }] };
+			this.citationsByItemID[30] = [{}];
+		}
+	}
+	const session = new FakeSession();
+	let releaseFinally;
+	const holdFinally = new Promise(r => { releaseFinally = r; });
+	const integration = {
+		Session: FakeSession,
+		sessions: { 'doc-instant': session },
+		currentSession: session,
+		currentDoc: null,
+		async execCommand() {
+			integration.currentDoc = {};
+			try {
+				await session.updateDocument();
+				// Simulate Zotero's slow finally (progressBar.hide 300ms + COM cleanup/activate)
+				await holdFinally;
+			} finally {
+				integration.currentDoc = null;
+			}
+		},
+	};
+	globalThis.Zotero = {
+		Integration: integration,
+		getMainWindows: () => [{
+			ZoteroPane: {
+				itemsView: {
+					invalidateRowCache() {},
+					tree: { invalidate() { invalidateCalls++; } },
+				},
+			},
+		}],
+	};
+
+	poller.start();
+	await new Promise(r => setTimeout(r, 15));
+	invalidateCalls = 0;
+
+	const cmdPromise = integration.execCommand();
+	// Only yield microtasks — execCommand's slow finally has NOT completed yet and debounce (120ms) has NOT elapsed!
+	await new Promise(r => setTimeout(r, 15));
+	assert.equal(tracker.getCitationDisplayForItem(20), '[2]');
+	assert.equal(invalidateCalls >= 1, true);
+
+	await session.writeDelayedCitation();
+	await new Promise(r => setTimeout(r, 15));
+	assert.equal(tracker.getCitationDisplayForItem(30), '[3]');
+
+	releaseFinally();
+	await cmdPromise;
+});
