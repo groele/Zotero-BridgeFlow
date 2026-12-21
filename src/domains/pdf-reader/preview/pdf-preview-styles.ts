@@ -69,6 +69,21 @@ export const PREVIEW_CSS = `
 	background: var(--accent-blue10, rgba(64, 114, 229, 0.14)) !important;
 	border-color: var(--accent-blue30, rgba(64, 114, 229, 0.35)) !important;
 }
+.zbf-preview-attachments:popover-open {
+	position: fixed; inset: auto; margin: 0; padding: 4px; box-sizing: border-box;
+	overflow: auto; background: Canvas; color: CanvasText; border: 1px solid GrayText;
+	border-radius: 8px; box-shadow: 0 4px 16px #0002;
+}
+.zbf-preview-attachments > button {
+	appearance: none; display: block; box-sizing: border-box; width: 100%; height: 30px;
+	margin: 0; padding: 0 8px; border: none; border-radius: 4px; text-align: start;
+	font: 13px system-ui; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+	color: inherit; background: transparent; cursor: pointer; transition: none;
+}
+.zbf-preview-attachments > button::before { content: ''; display: inline-block; width: 20px; }
+.zbf-preview-attachments > button[aria-checked=true]::before { content: '✓'; }
+.zbf-preview-attachments > button[aria-checked=true] { background: color-mix(in srgb, Highlight 16%, Canvas); }
+.zbf-preview-attachments > button:hover { background: Highlight; color: HighlightText; }
 .ztf-pdf-compare-select, .ztf-pdf-att-select, .ztf-pdf-folder-select {
 	appearance: none !important; -moz-appearance: none !important;
 	flex: 1 1 auto; min-inline-size: 0; max-inline-size: 100%;

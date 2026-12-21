@@ -1,3 +1,4 @@
+import { bindAttachmentMenu } from './attachment-menu.ts';
 import { isChineseLocale } from '../../../kernel/locale.ts';
 import type { CompareMode, PdfAttachmentEntry } from './pdf-renderer.ts';
 
@@ -243,6 +244,7 @@ export function createCompareBar(
 		selectEl.value = String(val);
 		onChange(val === cur.currentAttachmentID ? 'self' : 'sibling', val);
 	};
+	bindAttachmentMenu(selectEl, signal, switchAttachment);
 	const cycleAttachment = (delta: number) => {
 		const opts = Array.from(selectEl.options || []) as HTMLOptionElement[];
 		if (opts.length <= 1) return;

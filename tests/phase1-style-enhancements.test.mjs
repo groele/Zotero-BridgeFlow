@@ -222,3 +222,34 @@ test('Phase 1.2: remark syncs safely with Extra field and RemarkColumnController
 	infoNote.unregister();
 	delete globalThis.Zotero;
 });
+
+test('attachment popup fixes its anchor and commits only a current option on click', async () => {
+	const { bindAttachmentMenu } = await import('../src/domains/pdf-reader/preview/attachment-menu.ts');
+	let open, menu, top = 200;
+	const chosen = [];
+	const doc = {
+		defaultView: { innerHeight: 600, innerWidth: 800 },
+		createElementNS: () => ({
+			style: {}, setAttribute(k, v) { this[k] = v; }, addEventListener() {},
+			replaceChildren(...rows) { this.rows = rows; }, showPopover() {}, hidePopover() {},
+		}),
+	};
+	const select = {
+		ownerDocument: doc, showPopover() {}, focus() {}, getAttribute: () => 'list',
+		parentElement: { append(el) { menu = el; } },
+		getBoundingClientRect: () => ({ bottom: top + 25, top, left: 600, width: 180 }),
+		addEventListener(_, fn) { open = fn; },
+	};
+	select.options = [1, 2, 3, 4].map(value => ({ parentNode: select, value, selected: value === 3 }));
+	bindAttachmentMenu(select, new AbortController().signal, id => chosen.push(id));
+	open({ button: 0, preventDefault() {}, stopPropagation() {} });
+	top = 100;
+	assert.equal(menu.style.top, '228px');
+	assert.equal(menu.rows[2]['aria-checked'], 'true');
+	menu.rows[2].onclick();
+	select.options[1].parentNode = null;
+	menu.rows[1].onclick();
+	assert.deepEqual(chosen, []);
+	menu.rows[3].onclick();
+	assert.deepEqual(chosen, [4]);
+});
