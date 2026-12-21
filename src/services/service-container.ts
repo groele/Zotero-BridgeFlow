@@ -4,11 +4,13 @@ import type { PluginKernel } from '../kernel/plugin-kernel.ts';
 import { CitationHistoryStore } from './citation-history-store.ts';
 import { UnifiedClipboardService } from './clipboard-service.ts';
 import { CslFormattingEngine } from './csl-engine.ts';
+import { FigureBookmarksStore } from './figure-bookmarks-store.ts';
 import { invalidateResolvedItemCache } from './item-resolution.ts';
 import { ItemRatingsDiskCache, setActiveRatingsCache } from './item-ratings-cache.ts';
 import { MetadataRemindersDiskCache } from './metadata-reminders-cache.ts';
 import { ItemPanePositionCoordinator } from './pane-positioner.ts';
 import { ItemPaneRegistryService } from './item-pane-registry.ts';
+import { ResearchStore } from './research-data-store.ts';
 import { resetSharedAnnotationLinkIndex } from './annotations/annotation-link-index.ts';
 import { BriefNoteUndoBuffer, getSharedBriefNoteUndoBuffer } from './brief-note-migration.ts';
 import { clearPdfCoverCache, configurePdfCoverCacheDirectory, disposePdfCoverService } from './pdf-cover-service.ts';
@@ -21,6 +23,8 @@ export class ServiceContainer {
 	public readonly history: CitationHistoryStore;
 	public readonly ratings: ItemRatingsDiskCache;
 	public readonly reminders: MetadataRemindersDiskCache;
+	public readonly figureBookmarks: FigureBookmarksStore;
+	public readonly research: ResearchStore;
 	public readonly itemPanes: ItemPaneRegistryService;
 	public readonly panePositions: ItemPanePositionCoordinator;
 	public readonly win32: Win32BridgeService;
@@ -38,6 +42,9 @@ export class ServiceContainer {
 		this.ratings = new ItemRatingsDiskCache();
 		setActiveRatingsCache(this.ratings);
 		this.reminders = new MetadataRemindersDiskCache();
+		const initialCacheDir = kernel.prefs.get('inspector.lookup.cacheDirectory');
+		this.figureBookmarks = new FigureBookmarksStore(initialCacheDir);
+		this.research = new ResearchStore(initialCacheDir);
 		this.itemPanes = new ItemPaneRegistryService();
 		this.panePositions = new ItemPanePositionCoordinator();
 		this.win32 = new NativeWordWindows();
@@ -54,7 +61,13 @@ export class ServiceContainer {
 
 	async init(): Promise<void> {
 		this.syncHistoryConfig();
-		await Promise.all([this.history.init(), this.ratings.init(), this.reminders.init()]);
+		await Promise.all([
+			this.history.init(),
+			this.ratings.init(),
+			this.reminders.init(),
+			this.figureBookmarks.ensureLoaded(),
+			this.research.ensureLoaded(),
+		]);
 		if (this.kernel.isDisposed) return;
 
 		this.kernel.disposables.add(
@@ -100,6 +113,8 @@ export class ServiceContainer {
 			this.cacheRootApplied = true;
 			this.ratings.configure(customDir);
 			this.reminders.configure(customDir);
+			this.figureBookmarks.configure(customDir);
+			this.research.configure(customDir);
 			configurePdfCoverCacheDirectory(customDir);
 		}
 	}

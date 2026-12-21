@@ -4,7 +4,7 @@ import type { WorkspaceStateStore } from '../store/state-store.ts';
 
 export interface Paper {
 	id:number; itemType?:string; key:string; libraryID:number; parentItemID?:number; deleted?:boolean;
-	attachmentFilename?:string; annotationText?:string; annotationComment?:string; annotationPosition?:string;
+	attachmentFilename?:string; annotationType?:string; annotationText?:string; annotationComment?:string; annotationPosition?:string;
 	getField?(key:string):string; getAttachments?():number[]; getAnnotations?():Paper[];
 	isPDFAttachment?():boolean; isRegularItem?():boolean;
 }
@@ -14,27 +14,29 @@ interface Host {
 		getAll(lib:number,top:boolean,deleted:boolean,ids:true):Promise<number[]>;getAsync(ids:number[]):Promise<Paper[]>}};
 }
 export function sources(win:Window) {
-	const {ZoteroPane:pane,Zotero:{Items:items}}=win as unknown as Host;
+	const host=win as unknown as Partial<Host>;
+	const pane=host.ZoteroPane;
+	const items=host.Zotero?.Items ?? (globalThis as unknown as Partial<Host>).Zotero?.Items;
 	function find(ref:string) {
 		const [lib,key]=ref.split(':');
-		if (!key || !Number(lib)) return;
+		if (!key || !Number(lib) || !items?.getByLibraryAndKey) return;
 		const item=items.getByLibraryAndKey(Number(lib),key);
 		return item?.deleted ? undefined : item;
 	}
 	function regular(list:Paper[]) {
 		const out=new Map<string,Paper>();
 		for (const raw of list) {
-			const item=raw.parentItemID ? items.get(raw.parentItemID) : raw;
+			const item=raw.parentItemID ? items?.get?.(raw.parentItemID) : raw;
 			if (item && !item.deleted && item.isRegularItem?.() && itemRef(item)) out.set(itemRef(item),item);
 		}
 		return [...out.values()];
 	}
 	function pdfs(item:Paper) {
-		return (item.getAttachments?.() ?? []).map(id=>items.get(id)).filter((a):a is Paper=>!!a && !a.deleted && !!a.isPDFAttachment?.());
+		return (item.getAttachments?.() ?? []).map(id=>items?.get?.(id)).filter((a):a is Paper=>!!a && !a.deleted && !!a.isPDFAttachment?.());
 	}
 	async function* library(signal:AbortSignal) {
 		const lib=resolveActivePaneLibraryID(pane);
-		if (!lib) throw new Error('Select a library');
+		if (!lib || !items?.getAll || !items?.getAsync) throw new Error('Select a library');
 		const ids=await items.getAll(lib,true,false,true);
 		for(let pos=0;pos<ids.length && !signal.aborted;pos+=128) {
 			const batch=await items.getAsync(ids.slice(pos,pos+128));
@@ -43,14 +45,14 @@ export function sources(win:Window) {
 	}
 	async function jump(row:Evidence) {
 		const pdf=find(row.attachment);
-		const parent=pdf ? items.get(pdf.parentItemID || 0) : undefined;
+		const parent=pdf ? items?.get?.(pdf.parentItemID || 0) : undefined;
 		if (!pdf || !parent || parent.deleted || itemRef(parent)!==row.item) throw new Error('PDF unavailable');
 		const ann=find(row.annotation);
 		const loc=ann?.parentItemID===pdf.id ? {annotationID:ann.key} : {};
 		if (!await openAttachmentReaderTab(pdf.id,{pageIndex:Math.max(0,Number(row.page)-1),...loc})) throw new Error('Cannot open PDF');
 	}
-	return {selected:regular(pane.getSelectedItems()),find,pdfs,jump,library,byId:(id:number)=>items.get(id),
-		collection:()=>regular(pane.getSelectedCollections?.()[0]?.getChildItems() ?? [])};
+	return {selected:regular(pane?.getSelectedItems?.() ?? []),find,pdfs,jump,library,byId:(id:number)=>items?.get?.(id),
+		collection:()=>regular(pane?.getSelectedCollections?.()?.[0]?.getChildItems?.() ?? [])};
 }
 export type Sources=ReturnType<typeof sources>;
 export function title(item:Paper) {return item.getField?.('title') || item.attachmentFilename || item.key;}

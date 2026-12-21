@@ -3,6 +3,7 @@ import { findPdfFigureCrop, type FigureThumbnailTarget } from './reader-figure-c
 import {
 	buildPageTextZones,
 	getCachedPdfPageTextItems,
+	isCanvasBlank,
 	trimCanvasWhitespace,
 	type PageTextZones,
 	type RawPdfTextItem,
@@ -10,7 +11,11 @@ import {
 } from './reader-figure-crop-zones.ts';
 import { collectPdfGraphics, isTuple4, type OperatorList } from './reader-pdf-operators.ts';
 
-export { buildPageTextZones, collectPdfGraphics, findPdfFigureCrop, trimCanvasWhitespace, type FigureThumbnailTarget, type PageTextZones };
+export { buildPageTextZones, collectPdfGraphics, findPdfFigureCrop, isCanvasBlank, trimCanvasWhitespace, type FigureThumbnailTarget, type PageTextZones };
+
+export const FIGURE_RENDER_MIN_SIDE = 240;
+export const FIGURE_RENDER_MAX_SIDE = 2048;
+export const FIGURE_RENDER_DEFAULT_SIDE = 440;
 
 interface ThumbnailPage {
 	view: Rect;
@@ -34,6 +39,10 @@ export interface FigureThumbnail {
 
 export interface FigureThumbnailRendererOptions {
 	readonly includePixels?: boolean;
+	readonly maxSide?: number;
+	readonly autoCrop?: boolean;
+	readonly trimWhitespace?: boolean;
+	readonly fallbackFullPage?: boolean;
 }
 
 interface FigureLayout {
@@ -102,6 +111,14 @@ export function createReaderFigureThumbnailRenderer(
 	options?: FigureThumbnailRendererOptions,
 ): (target: FigureThumbnailTarget, signal: AbortSignal) => Promise<FigureThumbnail | null> {
 	const includePixels = Boolean(options?.includePixels);
+	const rawSide = Number(options?.maxSide);
+	const maxSide = Number.isFinite(rawSide) && rawSide > 0
+		? Math.max(FIGURE_RENDER_MIN_SIDE, Math.min(FIGURE_RENDER_MAX_SIDE, Math.round(rawSide)))
+		: FIGURE_RENDER_DEFAULT_SIDE;
+	const autoCrop = options?.autoCrop !== false;
+	const trimWhitespace = options?.trimWhitespace !== false;
+	const fallbackFullPage = options?.fallbackFullPage !== false;
+	const jpegQuality = maxSide >= 1600 ? 0.9 : 0.87;
 	const win = unwrapXray(viewWin) as Window & typeof globalThis;
 	const opts = (props: object) => Object.assign(new (win.Object ?? Object)(), props);
 
@@ -109,8 +126,9 @@ export function createReaderFigureThumbnailRenderer(
 		const raw = await awaitCrossCompartment<ThumbnailPage | undefined>(pdf.getPage?.(target.pageNumber), win);
 		const page = unwrapXray(raw);
 		if (signal.aborted || !page?.getViewport || !page.render || !isTuple4(page.view)) return null;
-		const crop = await resolveFigureCrop(win, pdf, target, page);
+		const crop = autoCrop ? await resolveFigureCrop(win, pdf, target, page) : null;
 		if (signal.aborted) return null;
+		if (autoCrop && !crop && !fallbackFullPage) return null;
 
 		const base = page.getViewport(opts({ scale: 1 }));
 		const renderRegion = async (
@@ -122,7 +140,7 @@ export function createReaderFigureThumbnailRenderer(
 			const width = Math.abs(bounds[2] - bounds[0]);
 			const height = Math.abs(bounds[3] - bounds[1]);
 			if (signal.aborted || !(width > 0 && height > 0)) return null;
-			const scale = Math.min(440 / width, 440 / height);
+			const scale = Math.min(maxSide / width, maxSide / height);
 			const viewport = page.getViewport(opts({ scale }));
 			const canvas = win.document.createElement('canvas');
 			canvas.width = Math.ceil(width * scale);
@@ -138,28 +156,30 @@ export function createReaderFigureThumbnailRenderer(
 				await awaitCrossCompartment(task.promise, win);
 				if (signal.aborted) return null;
 				if (region) {
-					const trimRes = trimCanvasWhitespace(win, canvas, context);
-					if (trimRes.blank) return { url: '', cropped: false, blank: true };
-					if (trimRes.canvas !== canvas) trimmed = trimRes.canvas;
+					if (trimWhitespace) {
+						const trimRes = trimCanvasWhitespace(win, canvas, context);
+						if (trimRes.blank) return { url: '', cropped: false, blank: true };
+						if (trimRes.canvas !== canvas) trimmed = trimRes.canvas;
+					} else if (fallbackFullPage && isCanvasBlank(context, canvas.width, canvas.height)) {
+						return { url: '', cropped: false, blank: true };
+					}
 				}
 				const outCanvas = trimmed ?? canvas;
+				const outWidth = outCanvas.width > 0 ? outCanvas.width : undefined;
+				const outHeight = outCanvas.height > 0 ? outCanvas.height : undefined;
 				let pixels: Uint8ClampedArray | undefined;
-				let outWidth: number | undefined;
-				let outHeight: number | undefined;
 				if (includePixels && outCanvas.width > 0 && outCanvas.height > 0) {
 					try {
 						const outCtx = trimmed ? trimmed.getContext('2d') : context;
 						const imgData = outCtx?.getImageData?.(0, 0, outCanvas.width, outCanvas.height);
 						if (imgData?.data) {
 							pixels = new Uint8ClampedArray(imgData.data);
-							outWidth = outCanvas.width;
-							outHeight = outCanvas.height;
 						}
 					} catch {
 						pixels = undefined;
 					}
 				}
-				const url = outCanvas.toDataURL('image/jpeg', 0.87);
+				const url = outCanvas.toDataURL('image/jpeg', jpegQuality);
 				return url.startsWith('data:image/jpeg;')
 					? { url, cropped: Boolean(region), blank: false, pixels, width: outWidth, height: outHeight }
 					: null;
@@ -174,13 +194,25 @@ export function createReaderFigureThumbnailRenderer(
 			}
 		};
 
-		const rendered = await renderRegion(crop);
-		if (rendered?.blank && crop) {
-			const fallback = await renderRegion(null);
-			return fallback && !fallback.blank
-				? { url: fallback.url, cropped: false, pixels: fallback.pixels, width: fallback.width, height: fallback.height }
-				: null;
+		let rendered: { url: string; cropped: boolean; blank: boolean; pixels?: Uint8ClampedArray; width?: number; height?: number } | null = null;
+		if (crop) {
+			try {
+				rendered = await renderRegion(crop);
+			} catch {
+				if (signal.aborted) return null;
+				rendered = { url: '', cropped: false, blank: true };
+			}
+			if (!rendered || rendered.blank) {
+				if (!fallbackFullPage || signal.aborted) return null;
+				const fallback = await renderRegion(null);
+				return fallback && !fallback.blank
+					? { url: fallback.url, cropped: false, pixels: fallback.pixels, width: fallback.width, height: fallback.height }
+					: null;
+			}
+			return { url: rendered.url, cropped: rendered.cropped, pixels: rendered.pixels, width: rendered.width, height: rendered.height };
 		}
+
+		rendered = await renderRegion(null);
 		return rendered && !rendered.blank
 			? { url: rendered.url, cropped: rendered.cropped, pixels: rendered.pixels, width: rendered.width, height: rendered.height }
 			: null;

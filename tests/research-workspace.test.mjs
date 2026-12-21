@@ -107,6 +107,7 @@ test('disabled commands disappear independently and restore without restarting',
 		commands:{register:def=>{commands=def;return ()=>{};}}},{});
 	const ids=()=>commands.build({},null).map(c=>c.id);
 	assert.equal(ids().length,5);
+	assert.ok(ids().includes('cmd:research-desk'));
 	disabled.add('workspace.research.search');
 	assert.equal(ids().length,4);
 	disabled.add('workspace.research.enable');

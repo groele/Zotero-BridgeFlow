@@ -11,6 +11,51 @@ import type {
 	WorkspaceGroupSummary,
 } from './types.ts';
 
+export interface FigureLibrarySeed {
+	readonly itemID?: number;
+	readonly attachmentID?: number;
+	readonly annotationID?: number;
+	readonly page?: number;
+	readonly figure?: string;
+	readonly excerpt?: string;
+}
+
+export interface FigureBookmarkAnchor {
+	readonly kind: 'figure' | 'table' | 'annotation';
+	readonly pageNumber: number;
+	readonly pageLabel?: string;
+	readonly rect?: readonly [number, number, number, number];
+	readonly x?: number;
+	readonly endX?: number;
+	readonly y?: number;
+	readonly bottomY?: number;
+}
+
+export interface FigureBookmarkQuery {
+	readonly attachmentID?: number;
+	readonly annotationID?: number;
+	readonly page?: number;
+	readonly figure?: string;
+}
+
+export interface FigureBookmarkInput extends FigureBookmarkQuery {
+	readonly itemID?: number;
+	readonly pageLabel?: string;
+	readonly kind?: 'figure' | 'table' | 'annotation';
+	readonly caption?: string;
+	readonly thumbnailDataUrl?: string;
+	readonly width?: number;
+	readonly height?: number;
+	readonly anchor?: FigureBookmarkAnchor;
+}
+
+export interface FigureBookmarkToggleResult {
+	readonly ok: boolean;
+	readonly saved: boolean;
+	readonly id?: string;
+	readonly error?: string;
+}
+
 export interface WorkspacePort {
 	focusOrOpenItem(req: OpenItemRequestPayload, preferredWin?: Window): Promise<'focused' | 'opened' | 'not-found'>;
 	groupOpenTabsByItemIDs(groupName: string, itemIDs: readonly number[], preferredWin?: Window): { groupId: string; count: number } | null;
@@ -24,6 +69,12 @@ export interface WorkspacePort {
 		targetAttID: number,
 		parentID: number,
 	): () => void;
+	openResearchDesk?(win?: Window, seed?: FigureLibrarySeed): boolean;
+	openFigureLibrary?(win?: Window, seed?: FigureLibrarySeed): boolean;
+	isFigureBookmarked?(query: FigureBookmarkQuery): boolean;
+	toggleFigureBookmark?(input: FigureBookmarkInput): Promise<FigureBookmarkToggleResult>;
+	getFigureBookmarkCount?(): number;
+	subscribeFigureBookmarks?(listener: () => void): Disposable;
 }
 
 export interface WordCitePort {
@@ -59,6 +110,23 @@ export interface InspectorLookupCandidate {
 
 export interface PdfReaderPort {
 	renderEvidencePage(attachmentID: number, page: number, canvas: HTMLCanvasElement, signal: AbortSignal): Promise<void>;
+	renderFigureSnapshot?(
+		attachmentID: number,
+		target: FigureBookmarkAnchor,
+		signal: AbortSignal,
+	): Promise<{ readonly url: string; readonly cropped: boolean; readonly width?: number; readonly height?: number } | null>;
+	navigateReaderToFigure?(
+		attachmentID: number,
+		target: FigureBookmarkAnchor,
+	): Promise<boolean>;
+}
+
+export interface ImagesPort {
+	openFigureLibrary(win?: Window, seed?: FigureLibrarySeed): boolean;
+	isFigureBookmarked(query: FigureBookmarkQuery): boolean;
+	toggleFigureBookmark(input: FigureBookmarkInput): Promise<FigureBookmarkToggleResult>;
+	getFigureBookmarkCount(): number;
+	subscribeFigureBookmarks(listener: () => void): Disposable;
 }
 
 export interface InspectorPort {
@@ -76,6 +144,7 @@ export interface DomainPortMap {
 	'visual-notes': VisualNotesPort;
 	inspector: InspectorPort;
 	'pdf-reader': PdfReaderPort;
+	images: ImagesPort;
 }
 
 export type DomainPortId = keyof DomainPortMap;

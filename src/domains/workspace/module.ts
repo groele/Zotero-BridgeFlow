@@ -1,4 +1,4 @@
-import { researchCommands } from './research-commands.ts';
+import { createResearchController } from './research-commands.ts';
 import { DisposableStack } from '../../kernel/disposable.ts';
 import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
 import type { CitationBadgeInfo, Disposable, DomainModule, OpenItemRequestPayload, ReaderNeighborsPayload, SpotlightProvider, WorkspaceGroupSummary } from '../../kernel/types.ts';
@@ -51,6 +51,7 @@ export class WorkspaceDomainModule implements DomainModule {
 	private readonly readingNotesFacade: SharedReadingNotesFacade;
 	private readonly disposables = new DisposableStack();
 	private readonly windows = new Map<Window, WorkspaceWindowUI>();
+	private researchCtl: ReturnType<typeof createResearchController> | null = null;
 	private active = false;
 	private latestBadges: ReadonlyMap<number, CitationBadgeInfo> = new Map();
 	private maintenanceTimer: ReturnType<typeof setInterval> | null = null;
@@ -67,7 +68,10 @@ export class WorkspaceDomainModule implements DomainModule {
 
 	constructor(kernel: PluginKernel, services: ServiceContainer) {
 		this.kernel = kernel;
-		this.store = new WorkspaceStateStore(kernel.prefs);
+		this.store = new WorkspaceStateStore(kernel.prefs, {
+			figureBookmarks: services?.figureBookmarks,
+			research: services?.research,
+		});
 		this.tabs = new WorkspaceTabController(kernel.prefs, this.store, services.clipboard, kernel.bus);
 		this.spotlight = new WorkspaceSpotlightEngine(kernel.prefs, this.store, this.tabs, kernel.commands);
 		this.neighbors = new ReaderNeighborPublisher(kernel.bus);
@@ -84,7 +88,9 @@ export class WorkspaceDomainModule implements DomainModule {
 		if (this.active) return;
 		this.active = true;
 		this.disposables.reset();
-		this.disposables.add(researchCommands(this.kernel, this.store));
+		const research = createResearchController(this.kernel, this.store);
+		this.researchCtl = research;
+		this.disposables.add(() => { research.dispose(); if (this.researchCtl === research) this.researchCtl = null; });
 		this.disposables.add(this.kernel.ports.register('workspace', {
 			focusOrOpenItem: (req, win) => this.focusOrOpenItem(req, win),
 			groupOpenTabsByItemIDs: (name, ids, win) => this.groupOpenTabsByItemIDs(name, ids, win),
@@ -93,6 +99,13 @@ export class WorkspaceDomainModule implements DomainModule {
 			getReaderNeighbors: (win) => this.getReaderNeighbors(win),
 			registerSpotlightProvider: (provider) => this.registerSpotlightProvider(provider),
 			createAttachmentHandoff: (owner, cur, target, parent) => createAttachmentStoreHandoff(this.store, owner, cur, target, parent),
+			openResearchDesk: (win, seed) => research.openResearchDesk(win || this.getTargetWindow(), seed),
+			openFigureLibrary: (win, seed) => Boolean(this.kernel.ports.get('images')?.openFigureLibrary(win || this.getTargetWindow() || undefined, seed)),
+			isFigureBookmarked: (query) => Boolean(this.kernel.ports.get('images')?.isFigureBookmarked(query)),
+			toggleFigureBookmark: (input) => this.kernel.ports.get('images')?.toggleFigureBookmark(input)
+				?? Promise.resolve({ ok: false, saved: false, error: 'Figure library unavailable' }),
+			getFigureBookmarkCount: () => this.kernel.ports.get('images')?.getFigureBookmarkCount() ?? 0,
+			subscribeFigureBookmarks: (listener) => this.kernel.ports.get('images')?.subscribeFigureBookmarks(listener) ?? (() => {}),
 		}));
 		this.disposables.add(this.store.onChange((change) => { if (change !== 'reading') this.queueRefresh(); }));
 		this.disposables.add(this.kernel.prefs.observeKeys([...WATCHED_WORKSPACE_PREFS], () => this.refreshAllWindows()));
@@ -186,6 +199,7 @@ export class WorkspaceDomainModule implements DomainModule {
 	}
 
 	onMainWindowUnload(win: Window): void {
+		this.researchCtl?.closeWindow(win);
 		const ui = this.windows.get(win);
 		if (!ui) return;
 		ui.destroy();
@@ -240,23 +254,16 @@ export class WorkspaceDomainModule implements DomainModule {
 
 	getReadingNotesFacade(): SharedReadingNotesFacade { return this.readingNotesFacade; }
 
-	getGroupSummaries(): readonly WorkspaceGroupSummary[] {
-		return buildWorkspaceGroupSummaries(this.windows.keys(), this.tabs, this.store);
-	}
-
+	getGroupSummaries(): readonly WorkspaceGroupSummary[] { return buildWorkspaceGroupSummaries(this.windows.keys(), this.tabs, this.store); }
 	getReaderNeighbors(win?: Window): ReaderNeighborsPayload | null {
 		const targetWin = win || this.getTargetWindow();
 		return targetWin ? computeReaderNeighbors(targetWin, this.tabs.buildTrackedTabs(targetWin)) : null;
 	}
-
 	setCitationBadges(badges: ReadonlyMap<number, CitationBadgeInfo>): void {
 		this.latestBadges = new Map(badges);
 		for (const ui of this.windows.values()) ui.setCitationBadges(badges);
 	}
-
-	registerSpotlightProvider(provider: SpotlightProvider): Disposable {
-		return this.spotlight.registerProvider(provider);
-	}
+	registerSpotlightProvider(provider: SpotlightProvider): Disposable { return this.spotlight.registerProvider(provider); }
 
 	async focusOrOpenItem(req: OpenItemRequestPayload, preferredWin?: Window): Promise<'focused' | 'opened' | 'not-found'> {
 		const win = preferredWin || this.getTargetWindow();

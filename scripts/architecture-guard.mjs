@@ -235,16 +235,16 @@ check('Preferences XHTML zero hardcoded CJK & subsystem horizontal tabs', () => 
 	const panelTags = [...stripped.matchAll(/<html:section\b[^>]*role="tabpanel"[^>]*>/g)].map((m) => m[0]);
 	const selectedCount = tabTags.filter((tag) => /aria-selected="true"/.test(tag)).length;
 	const visiblePanels = panelTags.filter((tag) => !/\bhidden\s*=/.test(tag)).length;
-	if (tabTags.length !== 9 || panelTags.length !== 9 || selectedCount !== 1 || visiblePanels !== 1) {
-		throw new Error(`Expected 9 horizontal subsystem tabs & panels with 1 active (tabs=${tabTags.length}, panels=${panelTags.length}, selected=${selectedCount}, visible=${visiblePanels})`);
+	if (tabTags.length !== 10 || panelTags.length !== 10 || selectedCount !== 1 || visiblePanels !== 1) {
+		throw new Error(`Expected 10 horizontal subsystem tabs & panels with 1 active (tabs=${tabTags.length}, panels=${panelTags.length}, selected=${selectedCount}, visible=${visiblePanels})`);
 	}
 });
 
 check('Debt baseline stays cleared', () => {
 	if (baseline.debtCleared !== true) throw Error('Debt baseline reopened');
 });
-check('Workspace HTML controls use the XHTML namespace', () => {
-	for (const f of srcFiles.filter(f => /[\\/]domains[\\/]workspace[\\/]/.test(f))) {
+check('Workspace and Images HTML controls use the XHTML namespace', () => {
+	for (const f of srcFiles.filter(f => /[\\/]domains[\\/](?:workspace|images)[\\/]/.test(f))) {
 		if (/\.createElement\(/.test(fs.readFileSync(f, 'utf8'))) throw Error(path.relative(root, f));
 	}
 });
@@ -383,6 +383,23 @@ check('Type-safety as-any budget in src/domains and src/prefs', () => {
 	if (domainsAny > 236 || prefsAny > 39) {
 		throw new Error(`as-any budget exceeded (domains=${domainsAny}/236, prefs=${prefsAny}/39)`);
 	}
+});
+
+// 22. Images domain decoupling: PDF reader figure/annotation library hooks must use images port & modules.images.enable
+check('Images domain decoupling in PDF reader figure library hooks', () => {
+	const targets = [
+		'src/domains/pdf-reader/figure-inspector-bookmarks.ts',
+		'src/domains/pdf-reader/figure-inspector-controller.ts',
+		'src/domains/pdf-reader/annotation-tools.ts',
+	];
+	const hits = [];
+	for (const rel of targets) {
+		const txt = fs.readFileSync(path.join(root, rel), 'utf8');
+		if (/ports\??\.get\??\(['"]workspace['"]\)|modules\.workspace\.enable|workspace\.research\.enable/.test(txt)) {
+			hits.push(rel);
+		}
+	}
+	if (hits.length) throw new Error(`PDF reader figure hooks still coupled to workspace: ${hits.join(', ')}`);
 });
 
 console.log(`\nArchitecture guard summary: ${passed} passed, ${failures.length} failed.`);

@@ -1,4 +1,5 @@
 import { createFigureNavigation } from '../../services/host/reader-figure-navigation.ts';
+import type { ImagesPort } from '../../kernel/domain-ports.ts';
 import { tLocale } from '../../kernel/locale.ts';
 import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
 import type { Disposable } from '../../kernel/types.ts';
@@ -9,12 +10,17 @@ import {
 	isReaderClosedOrUninitialized,
 	resolveReaderOwnerWindow,
 	scanPendingReaders,
-	unwrapXray,
 	waitForReaderPageLabels,
 } from '../../services/host/host-queries.ts';
-import { getReaderPdfSurface } from '../../services/host/reader-margin-adapter.ts';
-import { createReaderFigureThumbnailRenderer } from '../../services/host/reader-figure-thumbnail.ts';
-import { applyReaderLabels, extractPdfFiguresIndex, type PdfIndexDocLike } from '../../services/pdf-figures/figure-index-extract.ts';
+import { applyReaderLabels, type PdfIndexDocLike } from '../../services/pdf-figures/figure-index-extract.ts';
+import {
+	canUseFigureLibrary,
+	createInspectorPreviewRenderer,
+	extractInspectorFigures,
+	toggleInspectorFigureBookmark,
+	waitForReaderPdfContext,
+	type PdfViewerAppWindow,
+} from './figure-inspector-bookmarks.ts';
 import {
 	FIG_INSPECTOR_BTN_CLASS,
 	FigureInspectorPanel,
@@ -23,54 +29,65 @@ import {
 } from './figure-inspector-panel.ts';
 
 export { FIG_INSPECTOR_BTN_CLASS };
-interface PdfViewerAppWindow extends Window {
-	PDFViewerApplication?: { pdfDocument?: PdfIndexDocLike };
-}
 
 interface ReaderLike {
 	type?: string;
 }
 
+interface AttachedInspectorEntry {
+	btn: HTMLButtonElement | null;
+	refreshLibrary: () => void;
+	reloadExtract: () => void;
+	dispose: () => void;
+}
+
 export class ReaderFigureInspectorController {
 	private readonly kernel: PluginKernel;
-	private readonly attached = new Map<object, { btn: HTMLButtonElement | null; dispose: () => void }>();
+	private readonly attached = new Map<object, AttachedInspectorEntry>();
 	private readonly pendingReaders = new Set<object>();
 	private notifierSub: Disposable | null = null;
 	private unregisterToolbar: Disposable | null = null;
+	private bookmarkSub: Disposable | null = null;
+	private subscribedPort: ImagesPort | null = null;
 	private active = false;
 
-	constructor(kernel: PluginKernel) {
-		this.kernel = kernel;
-	}
-
+	constructor(kernel: PluginKernel) { this.kernel = kernel; }
 	isEnabled(): boolean {
-		return Boolean(this.kernel.prefs.get('visualNotes.figureInspector.enable'));
+		return Boolean(this.kernel.prefs.get('modules.images.enable') && this.kernel.prefs.get('visualNotes.figureInspector.enable'));
 	}
 
 	start(): void {
 		if (this.active) return;
 		this.active = true;
 		this.registerToolbarHook();
+		this.ensureBookmarkSubscription();
 		this.sync();
 		this.notifierSub = this.kernel.notifier?.subscribe?.(['tab'], ({ event }) => {
 			if (!this.active || !this.isEnabled()) return;
-			if (event === 'add' || event === 'select' || event === 'open') {
-				this.scanOpenReaders();
-			} else if (event === 'close') {
-				this.pruneClosed();
-			}
+			if (event === 'add' || event === 'select' || event === 'open') this.scanOpenReaders();
+			else if (event === 'close') this.pruneClosed();
 		}) ?? null;
 	}
 
 	stop(): void {
 		this.active = false;
-		this.notifierSub?.();
-		this.notifierSub = null;
-		this.unregisterToolbar?.();
-		this.unregisterToolbar = null;
+		this.notifierSub?.(); this.notifierSub = null;
+		this.unregisterToolbar?.(); this.unregisterToolbar = null;
+		this.bookmarkSub?.(); this.bookmarkSub = null;
+		this.subscribedPort = null;
 		this.pendingReaders.clear();
 		for (const entry of [...this.attached.values()]) entry.dispose();
 		this.attached.clear();
+	}
+
+	syncFigureLibraryState(): void {
+		this.ensureBookmarkSubscription();
+		for (const entry of this.attached.values()) entry.refreshLibrary();
+	}
+
+	syncExtractConfig(): void {
+		if (!this.active || !this.isEnabled()) return;
+		for (const entry of this.attached.values()) entry.reloadExtract();
 	}
 
 	toggleActiveReader(tabID: string): boolean {
@@ -101,6 +118,20 @@ export class ReaderFigureInspectorController {
 		try { this.attachToDocument(reader, toolbarAppend, eventDoc); }
 		catch (err) { this.kernel.logger.error('figure-inspector:attach', err); }
 	}
+
+	private ensureBookmarkSubscription(): void {
+		const port = this.kernel.ports?.get?.('images') ?? null;
+		if (port === this.subscribedPort) return;
+		this.bookmarkSub?.();
+		this.bookmarkSub = null;
+		this.subscribedPort = null;
+		if (!port || typeof port.subscribeFigureBookmarks !== 'function') return;
+		this.subscribedPort = port;
+		this.bookmarkSub = port.subscribeFigureBookmarks(() => {
+			for (const entry of this.attached.values()) entry.refreshLibrary();
+		});
+	}
+
 	private attachToDocument(reader: object, toolbarAppend?: (...els: Element[]) => void, eventDoc?: Document): void {
 		if (!this.active || !this.isEnabled() || isReaderClosedOrUninitialized(reader)) return;
 		const typed = reader as ReaderLike;
@@ -116,9 +147,10 @@ export class ReaderFigureInspectorController {
 			this.attached.delete(reader);
 		}
 		if (!chromeDoc) return;
-		const entry = this.bindReaderChrome(reader, chromeDoc, toolbarAppend);
-		this.attached.set(reader, entry);
+		this.ensureBookmarkSubscription();
+		this.attached.set(reader, this.bindReaderChrome(reader, chromeDoc, toolbarAppend));
 	}
+
 	private ensureInSidebarTablist(chromeDoc: Document, btn: HTMLButtonElement): void {
 		const tablist = findReaderSidebarTablist(chromeDoc);
 		if (!tablist || btn.parentElement === tablist) return;
@@ -128,39 +160,18 @@ export class ReaderFigureInspectorController {
 		tablist.appendChild(btn);
 		if (oldSec?.classList?.contains?.('section') && oldSec.childElementCount === 0) oldSec.remove();
 	}
-	private resolvePdfContext(reader: object): {
-		attachmentID: number;
-		viewWin: PdfViewerAppWindow | null;
-		pdfDoc: PdfIndexDocLike | null;
-	} {
-		const surface = getReaderPdfSurface(reader);
-		if (!surface) return { attachmentID: 0, viewWin: null, pdfDoc: null };
-		const viewWin = unwrapXray(surface.primaryWin as PdfViewerAppWindow);
-		const rawApp = unwrapXray(viewWin?.PDFViewerApplication);
-		const pdfDoc = unwrapXray(rawApp?.pdfDocument ?? null);
-		return { attachmentID: surface.attachmentID, viewWin, pdfDoc };
-	}
-	private async waitForPdfContext(reader: object, signal: AbortSignal): Promise<{
-		attachmentID: number;
-		viewWin: PdfViewerAppWindow | null;
-		pdfDoc: PdfIndexDocLike | null;
-	}> {
-		for (let i = 0; i < 40; i++) {
-			if (signal.aborted) return { attachmentID: 0, viewWin: null, pdfDoc: null };
-			const ctx = this.resolvePdfContext(reader);
-			if (ctx.pdfDoc) return ctx;
-			await new Promise<void>((resolve) => setTimeout(resolve, 100));
-		}
-		return this.resolvePdfContext(reader);
-	}
+
 	private bindReaderChrome(
 		reader: object,
 		chromeDoc: Document,
 		toolbarAppend?: (...els: Element[]) => void,
-	): { btn: HTMLButtonElement | null; dispose: () => void } {
+	): AttachedInspectorEntry {
 		const navigation = createFigureNavigation(reader);
 		let scanAbort: AbortController | null = null;
 		let btn: HTMLButtonElement | null = null;
+		let currentAttachmentID = 0;
+		let currentViewWin: PdfViewerAppWindow | null = null;
+		let currentPdfDoc: PdfIndexDocLike | null = null;
 		const syncButton = (open: boolean) => {
 			btn?.classList.toggle('active', open);
 			btn?.setAttribute('aria-expanded', String(open));
@@ -168,18 +179,33 @@ export class ReaderFigureInspectorController {
 		};
 
 		const panel = new FigureInspectorPanel(chromeDoc, {
-			onJump: (entry) => {
-				panel.setCanReturn(navigation.jump(entry));
+			onJump: (entry) => { panel.setCanReturn(navigation.jump(entry)); },
+			onBack: () => { navigation.back(); panel.setCanReturn(false); },
+			onClose: () => { navigation.cancel(); scanAbort?.abort(); syncButton(false); },
+			canOpenLibrary: () => canUseFigureLibrary(this.kernel),
+			onOpenLibrary: () => {
+				const openFig = this.kernel.ports?.get?.('images')?.openFigureLibrary;
+				if (!openFig || !canUseFigureLibrary(this.kernel)) return;
+				const mainWin = (globalThis as { Zotero?: { getMainWindow?: () => Window | null } }).Zotero?.getMainWindow?.() ?? undefined;
+				openFig(mainWin);
 			},
-			onBack: () => {
-				navigation.back();
-				panel.setCanReturn(false);
-			},
-			onClose: () => {
-				navigation.cancel();
-				scanAbort?.abort();
-				syncButton(false);
-			},
+			getLibraryCount: () => this.kernel.ports?.get?.('images')?.getFigureBookmarkCount?.() ?? 0,
+			canBookmark: () => canUseFigureLibrary(this.kernel) && Boolean(this.kernel.ports?.get?.('images')?.toggleFigureBookmark),
+			isBookmarked: (entry) => Boolean(
+				currentAttachmentID
+				&& this.kernel.ports?.get?.('images')?.isFigureBookmarked?.({
+					attachmentID: currentAttachmentID,
+					page: entry.pageNumber,
+					figure: entry.label,
+				}),
+			),
+			onToggleBookmark: (entry, cachedThumb) => toggleInspectorFigureBookmark(this.kernel, entry, {
+				attachmentID: currentAttachmentID,
+				viewWin: currentViewWin,
+				pdfDoc: currentPdfDoc,
+				cachedThumb,
+				chromeDoc,
+			}),
 		});
 
 		const onKeyDown = (ev: Event) => {
@@ -199,35 +225,25 @@ export class ReaderFigureInspectorController {
 		chromeDoc.addEventListener?.('click', onClick, true);
 
 		let openingSidebar = false;
-		const togglePanel = async () => {
-			if (openingSidebar) return;
-			if (panel.isOpen()) { panel.hide(); return; }
+		const loadEntries = async (showLoadingState: boolean) => {
 			scanAbort?.abort();
 			const controller = makeAbortController(chromeDoc.defaultView);
 			scanAbort = controller;
-			const sidebarToggle = chromeDoc.getElementById?.('sidebarToggle');
-			if (!chromeDoc.getElementById?.('sidebarContent') && sidebarToggle) {
-				openingSidebar = true;
-				try {
-					sidebarToggle.click();
-					for (let i = 0; i < 20 && !controller.signal.aborted && !chromeDoc.getElementById('sidebarContent'); i++) {
-						await new Promise<void>((resolve) => setTimeout(resolve, 20));
-					}
-				} finally { openingSidebar = false; }
-			}
-			if (controller.signal.aborted || !chromeDoc.getElementById?.('sidebarContent')) return;
-			panel.showLoading();
+			if (showLoadingState) panel.showLoading();
 			syncButton(true);
 			try {
-				const { attachmentID, pdfDoc, viewWin } = await this.waitForPdfContext(reader, controller.signal);
+				const { attachmentID, pdfDoc, viewWin } = await waitForReaderPdfContext(reader, controller.signal);
 				if (controller.signal.aborted) return;
+				currentAttachmentID = attachmentID;
+				currentViewWin = viewWin;
+				currentPdfDoc = pdfDoc;
 				if (!pdfDoc) {
 					panel.showError(tLocale('PDF 文档仍在加载，请稍后再试', 'PDF document is still loading, please retry', chromeDoc));
 					return;
 				}
-				const renderer = viewWin ? createReaderFigureThumbnailRenderer(viewWin, pdfDoc) : undefined;
+				const renderer = createInspectorPreviewRenderer(this.kernel, viewWin, pdfDoc);
 				const labels = waitForReaderPageLabels(reader, controller.signal).catch(() => undefined);
-				const entries = await extractPdfFiguresIndex(attachmentID, pdfDoc, controller.signal, undefined, partial => {
+				const entries = await extractInspectorFigures(this.kernel, attachmentID, pdfDoc, controller.signal, (partial) => {
 					if (!controller.signal.aborted) panel.setEntries(partial, renderer, true);
 				});
 				if (controller.signal.aborted) return;
@@ -240,6 +256,22 @@ export class ReaderFigureInspectorController {
 				}
 			}
 		};
+		const togglePanel = async () => {
+			if (openingSidebar) return;
+			if (panel.isOpen()) { panel.hide(); return; }
+			const sidebarToggle = chromeDoc.getElementById?.('sidebarToggle');
+			if (!chromeDoc.getElementById?.('sidebarContent') && sidebarToggle) {
+				openingSidebar = true;
+				try {
+					sidebarToggle.click();
+					for (let i = 0; i < 20 && !chromeDoc.getElementById('sidebarContent'); i++) {
+						await new Promise<void>((resolve) => setTimeout(resolve, 20));
+					}
+				} finally { openingSidebar = false; }
+			}
+			if (!chromeDoc.getElementById?.('sidebarContent')) return;
+			await loadEntries(true);
+		};
 		btn = mountFigureInspectorButton(chromeDoc, () => { void togglePanel(); }, toolbarAppend);
 		let obs: MutationObserver | null = null;
 		const ownerWin = resolveReaderOwnerWindow(reader) as (Window & { MutationObserver?: typeof MutationObserver }) | null;
@@ -250,24 +282,19 @@ export class ReaderFigureInspectorController {
 				obs = new Obs(() => {
 					if (!this.active || !this.isEnabled()) return;
 					panel.closeIfDetached();
-					if (btn && btn.isConnected) {
-						this.ensureInSidebarTablist(chromeDoc, btn);
-					} else {
-						btn = mountFigureInspectorButton(chromeDoc, () => { void togglePanel(); });
-					}
+					if (btn && btn.isConnected) this.ensureInSidebarTablist(chromeDoc, btn);
+					else btn = mountFigureInspectorButton(chromeDoc, () => { void togglePanel(); });
 					syncButton(panel.isOpen());
 				});
 				obs.observe(root, { childList: true, subtree: true });
-			} catch {
-				obs = null;
-			}
+			} catch { obs = null; }
 		}
 		return {
 			get btn() { return btn; },
+			refreshLibrary: () => { panel.refreshLibraryState(); },
+			reloadExtract: () => { if (panel.isOpen()) void loadEntries(false); },
 			dispose: () => {
-				navigation.cancel();
-				obs?.disconnect();
-				scanAbort?.abort();
+				navigation.cancel(); obs?.disconnect(); scanAbort?.abort();
 				chromeDoc.removeEventListener?.('keydown', onKeyDown, true);
 				chromeDoc.removeEventListener?.('click', onClick, true);
 				const sec = btn?.parentElement;
@@ -277,15 +304,14 @@ export class ReaderFigureInspectorController {
 			},
 		};
 	}
+
 	private registerToolbarHook(): void {
 		if (this.unregisterToolbar || !this.kernel.notifier) return;
 		const readerApi = (globalThis as {
-			Zotero?: {
-				Reader?: {
-					registerEventListener?: (ev: string, fn: (e: { reader?: object; doc?: Document; append?: (...els: Element[]) => void }) => void, id: string) => void;
-					unregisterEventListener?: (ev: string, fn: (e: { reader?: object }) => void) => void;
-				};
-			};
+			Zotero?: { Reader?: {
+				registerEventListener?: (ev: string, fn: (e: { reader?: object; doc?: Document; append?: (...els: Element[]) => void }) => void, id: string) => void;
+				unregisterEventListener?: (ev: string, fn: (e: { reader?: object }) => void) => void;
+			} };
 		}).Zotero?.Reader;
 		if (typeof readerApi?.registerEventListener !== 'function') return;
 		const handler = (event: { reader?: object; doc?: Document; append?: (...els: Element[]) => void }) => {
@@ -297,26 +323,21 @@ export class ReaderFigureInspectorController {
 			this.unregisterToolbar = () => {
 				try { readerApi.unregisterEventListener?.('renderToolbar', handler); } catch { /* ignore */ }
 			};
-		} catch {
-			this.unregisterToolbar = null;
-		}
+		} catch { this.unregisterToolbar = null; }
 	}
+
 	private scanOpenReaders(): void {
 		scanPendingReaders(
 			this.pendingReaders,
 			() => this.active && this.isEnabled(),
 			(doc) => Boolean(doc.querySelector?.('.toolbar') || findReaderSidebarTablist(doc)),
-			(reader) => {
-				this.attachReader(reader);
-			},
+			(reader) => { this.attachReader(reader); },
 		);
 	}
+
 	private pruneClosed(): void {
 		for (const [reader, entry] of [...this.attached.entries()]) {
-			if (isReaderClosedOrUninitialized(reader)) {
-				entry.dispose();
-				this.attached.delete(reader);
-			}
+			if (isReaderClosedOrUninitialized(reader)) { entry.dispose(); this.attached.delete(reader); }
 		}
 	}
 }

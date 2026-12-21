@@ -5,11 +5,13 @@ import { SpotlightFusionBridge } from './bridges/spotlight-fusion-bridge.ts';
 import { VisualNotesBridge } from './bridges/visual-notes-bridge.ts';
 import { ColorStudioDomainModule } from './domains/color-studio/module.ts';
 import { DailyFolderDomainModule } from './domains/daily-folder/module.ts';
+import { ImagesDomainModule } from './domains/images/module.ts';
 import { InspectorDomainModule } from './domains/inspector/module.ts';
 import { PdfReaderDomainModule } from './domains/pdf-reader/module.ts';
 import { VisualNotesDomainModule } from './domains/visual-notes/module.ts';
 import { WordCiteDomainModule } from './domains/word-cite/module.ts';
 import { WorkspaceDomainModule } from './domains/workspace/module.ts';
+import { createFigureLibraryViewAdapter } from './domains/workspace/research/figure-gallery-host.ts';
 import { PluginKernel } from './kernel/plugin-kernel.ts';
 import type { HostPrefsAdapter } from './kernel/pref-service.ts';
 import type { PluginInfo } from './kernel/types.ts';
@@ -27,6 +29,7 @@ export class BridgeFlowApp {
 	public readonly dailyFolder: DailyFolderDomainModule;
 	public readonly pdfReader: PdfReaderDomainModule;
 	public readonly colorStudio: ColorStudioDomainModule;
+	public readonly images: ImagesDomainModule;
 	public _ftlRegistered = false;
 
 	constructor(options: { prefAdapter?: HostPrefsAdapter } = {}) {
@@ -40,6 +43,7 @@ export class BridgeFlowApp {
 		this.dailyFolder = new DailyFolderDomainModule(this.kernel, this.services);
 		this.pdfReader = new PdfReaderDomainModule(this.kernel, this.services);
 		this.colorStudio = new ColorStudioDomainModule(this.kernel, this.services);
+		this.images = new ImagesDomainModule(this.kernel, this.services, createFigureLibraryViewAdapter());
 
 		this.kernel.registerDomain(this.workspace);
 		this.kernel.registerDomain(this.inspector);
@@ -48,6 +52,7 @@ export class BridgeFlowApp {
 		this.kernel.registerDomain(this.dailyFolder);
 		this.kernel.registerDomain(this.pdfReader);
 		this.kernel.registerDomain(this.colorStudio);
+		this.kernel.registerDomain(this.images);
 
 		this.kernel.registerBridge(new CopyHistoryBridge(this.kernel, this.services));
 		this.kernel.registerBridge(new CiteBadgeBridge(this.kernel, this.workspace));

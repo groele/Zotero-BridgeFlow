@@ -166,12 +166,13 @@ export interface BridgeFlowEventMap {
 	'word:recover-orphans-request': { readonly sessionID?: string; readonly keys?: readonly string[]; readonly requestId?: string; readonly source?: 'panel' | 'spotlight'; readonly win?: Window };
 	'word:recover-orphans-result': WordRecoverOrphansResultPayload;
 	'pdf-reader:availability': { readonly active: boolean };
+	'images:availability': { readonly active: boolean };
 	'inspector:clear-cache': { readonly target: 'memory' | 'disk' | 'all' };
 }
 
 export type BridgeFlowEventName = keyof BridgeFlowEventMap;
 
-export type DomainId = 'workspace' | 'inspector' | 'word-cite' | 'visual-notes' | 'daily-folder' | 'pdf-reader' | 'color-studio';
+export type DomainId = 'workspace' | 'inspector' | 'word-cite' | 'visual-notes' | 'daily-folder' | 'pdf-reader' | 'color-studio' | 'images';
 
 export interface DomainModule {
 	readonly id: DomainId;

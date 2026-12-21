@@ -4,6 +4,7 @@ import {
 	notifyGalleryCoverScroll,
 	requestGalleryPdfCover,
 } from '../../../services/pdf-cover-service.ts';
+import { insertInMainToolbarSlot } from '../../../services/main-toolbar-slot.ts';
 import { createToolbarArt } from './gallery-icons.ts';
 import { galEl } from './gallery-styles.ts';
 
@@ -199,9 +200,7 @@ export function syncVisualNotesToolbarGroup(opts: {
 		tbGroup = galEl(doc, 'div');
 		tbGroup.id = 'zbf-items-tb-group';
 		tbGroup.className = 'zbf-items-tb-group';
-		const anchor = toolbar.querySelector(':scope > spacer[flex="1"]') || toolbar.lastElementChild;
-		if (anchor) toolbar.insertBefore(tbGroup, anchor);
-		else toolbar.appendChild(tbGroup);
+		insertInMainToolbarSlot(doc, toolbar, tbGroup, 'zbf-items-tb-group');
 	}
 	const focusedButton = tbGroup.contains(doc.activeElement) ? doc.activeElement?.id : null;
 	tbGroup.textContent = '';

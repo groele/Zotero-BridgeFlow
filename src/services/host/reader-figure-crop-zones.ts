@@ -169,6 +169,30 @@ export function expandWithAxisLabels(
 	}
 }
 
+export function isCanvasBlank(
+	context: CanvasRenderingContext2D,
+	width: number,
+	height: number,
+): boolean {
+	if (width < 16 || height < 16 || typeof context.getImageData !== 'function') {
+		return false;
+	}
+	try {
+		const data = unwrapXray(context.getImageData(0, 0, width, height))?.data;
+		if (!data || data.length < width * height * 4) return false;
+		let inkPixels = 0;
+		for (let i = 0; i < width * height * 4; i += 4) {
+			if (data[i] < 246 || data[i + 1] < 246 || data[i + 2] < 246) {
+				inkPixels++;
+				if (inkPixels >= 20) return false;
+			}
+		}
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 export function trimCanvasWhitespace(
 	win: Window & typeof globalThis,
 	source: HTMLCanvasElement,

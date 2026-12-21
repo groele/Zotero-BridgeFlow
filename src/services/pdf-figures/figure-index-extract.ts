@@ -2,12 +2,17 @@ import { beginsSupplement, embeddedFigures, hasGarbledText, precedingIllustratio
 import { yieldToHost } from '../cooperative-scheduling.ts';
 import { awaitCrossCompartment, unwrapXray } from '../host/host-queries.ts';
 import type { Rect } from '../host/reader-figure-crop-zones.ts';
+import { filterEntriesByExtractScope, type FigureExtractScope } from './figure-extract-config.ts';
 import { groupPageLines, type PdfTextItemLike } from './figure-line-grouping.ts';
 import {
 	findPrevSameColumnLine,
 	scoreCaptionCandidate,
 	type GroupedPdfLine,
 } from './figure-caption-scoring.ts';
+
+export interface ExtractPdfFiguresOptions {
+	readonly scope?: FigureExtractScope;
+}
 
 export interface PdfFigureEntry {
 	readonly id: string;
@@ -233,15 +238,23 @@ export async function extractPdfFiguresIndex(
 	signal?: AbortSignal,
 	readerPageLabels?: readonly string[],
 	onPreview?: (entries: readonly PdfFigureEntry[]) => void,
+	options?: ExtractPdfFiguresOptions,
 ): Promise<readonly PdfFigureEntry[]> {
 	if (signal?.aborted) return [];
+	const scope = options?.scope ?? 'all';
+	const emitPreview = onPreview
+		? (entries: readonly PdfFigureEntry[]) => {
+			const scoped = filterEntriesByExtractScope(entries, scope);
+			if (scoped.length) onPreview(scoped);
+		}
+		: undefined;
 	const pdfDoc = unwrapXray(rawPdfDoc);
 	const hit = figureIndexCache.get(attachmentID);
 	if (hit && pdfDoc && hit.document.deref() === pdfDoc) {
 		hit.entries = applyReaderLabels(hit.entries, readerPageLabels);
 		figureIndexCache.delete(attachmentID);
 		figureIndexCache.set(attachmentID, hit);
-		return hit.entries;
+		return filterEntriesByExtractScope(hit.entries, scope);
 	}
 	if (!pdfDoc || typeof pdfDoc.getPage !== 'function') return [];
 	const total = Math.min(200, Math.max(0, Number(pdfDoc.numPages || 0)));
@@ -293,13 +306,13 @@ export async function extractPdfFiguresIndex(
 			captionPages.add(p);
 			best.set(key, { entry, score: candidate.score });
 		}
-		if (onPreview && best.size && p < total && scored.length && (!lastPreview || p - lastPreview >= 12)) {
-			onPreview(snapshot());
+		if (emitPreview && best.size && p < total && scored.length && (!lastPreview || p - lastPreview >= 12)) {
+			emitPreview(snapshot());
 			lastPreview = p;
 		}
 		if (p % 12 === 0) await yieldToHost();
 	}
-	const all = best.size ? snapshot() : await embeddedFigures(pdfDoc, sparse, signal, onPreview);
+	const all = best.size ? snapshot() : await embeddedFigures(pdfDoc, sparse, signal, emitPreview);
 	const pageLabels = await labels;
 	if (signal?.aborted) return [];
 	for (let i = 0; i < all.length; i++) {
@@ -316,5 +329,5 @@ export async function extractPdfFiguresIndex(
 		}
 		figureIndexCache.set(attachmentID, { document: new WeakRef(pdfDoc), entries: all });
 	}
-	return all;
+	return filterEntriesByExtractScope(all, scope);
 }

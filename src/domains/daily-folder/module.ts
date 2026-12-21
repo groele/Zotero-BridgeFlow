@@ -4,6 +4,7 @@ import { tLocale } from '../../kernel/locale.ts';
 import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
 import type { DomainModule } from '../../kernel/types.ts';
 import type { UnifiedClipboardService } from '../../services/clipboard-service.ts';
+import { insertInMainToolbarSlot } from '../../services/main-toolbar-slot.ts';
 import type { ServiceContainer } from '../../services/service-container.ts';
 import { DailyFolderPopupController } from './calendar-popup.ts';
 import { ensureDailyFolderStyles } from './calendar-styles.ts';
@@ -282,9 +283,7 @@ export class DailyFolderDomainModule implements DomainModule {
 			entry.popup.toggle(btn);
 			btn.setAttribute('aria-pressed', String(entry.popup.isOpen()));
 		});
-		const anchor = toolbar.querySelector(':scope > spacer[flex="1"]') || toolbar.lastElementChild;
-		if (anchor) toolbar.insertBefore(btn, anchor);
-		else toolbar.appendChild(btn);
+		insertInMainToolbarSlot(doc, toolbar, btn, DAILY_FOLDER_BUTTON_ID);
 		entry.button = btn;
 	}
 

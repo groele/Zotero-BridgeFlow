@@ -1,3 +1,4 @@
+import { FigureBookmarksStore } from './figure-bookmarks.ts';
 import { ResearchStore } from './research-data.ts';
 import { normalizeBriefNoteText } from '../../../services/brief-note-codec.ts';
 import { pickReadingNotesState, pickWorkspaceLayoutState } from './workspace-schema.ts';
@@ -33,6 +34,7 @@ type StoreChange = 'layout' | 'notes' | 'session' | 'reading' | 'notes-local-cle
 export class WorkspaceStateStore {
 	public state: WorkspaceState = createEmptyWorkspaceState();
 	public readonly research: ResearchStore;
+	public readonly figureBookmarks: FigureBookmarksStore;
 	public readonly diskCache: WorkspaceDiskCache;
 	public readonly readingCache: ReadingProgressDiskCache;
 	public readonly notesCache: BriefNotesDiskCache;
@@ -43,10 +45,14 @@ export class WorkspaceStateStore {
 	private readonly prefs: UnifiedPrefService;
 	private readonly listeners = new Set<(change: StoreChange) => void>();
 
-	constructor(prefs: UnifiedPrefService) {
+	constructor(
+		prefs: UnifiedPrefService,
+		shared?: { readonly figureBookmarks?: FigureBookmarksStore; readonly research?: ResearchStore },
+	) {
 		this.prefs = prefs;
 		const customDir = prefs.get('inspector.lookup.cacheDirectory');
-		this.research = new ResearchStore(customDir);
+		this.research = shared?.research ?? new ResearchStore(customDir);
+		this.figureBookmarks = shared?.figureBookmarks ?? new FigureBookmarksStore(customDir);
 		this.diskCache = new WorkspaceDiskCache(customDir);
 		this.readingCache = new ReadingProgressDiskCache(customDir);
 		this.notesCache = new BriefNotesDiskCache(customDir);
@@ -66,7 +72,7 @@ export class WorkspaceStateStore {
 		this.lastError = res.lastError;
 	}
 
-	async initDiskCache(): Promise<boolean> { const [ok] = await Promise.all([hydrateWorkspaceDiskCaches(this), this.research.load()]); return ok; }
+	async initDiskCache(): Promise<boolean> { const [ok] = await Promise.all([hydrateWorkspaceDiskCaches(this), this.research.ensureLoaded(), this.figureBookmarks.ensureLoaded()]); return ok; }
 
 	save(immediateDisk = false, change: StoreChange = 'layout'): void {
 		if (!this.readOnlyGuard) {

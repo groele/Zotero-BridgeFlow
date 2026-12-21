@@ -4,8 +4,13 @@ import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
 import type { PrefKey } from '../../kernel/pref-schema.ts';
 import type { DomainModule } from '../../kernel/types.ts';
 import { clearFigureIndexCache } from '../../services/pdf-figures/figure-index-extract.ts';
+import {
+	buildThumbnailRendererOptions,
+	FIGURE_EXTRACT_PREF_KEYS,
+	readFigureExtractConfig,
+} from '../../services/pdf-figures/figure-extract-config.ts';
 import type { ServiceContainer } from '../../services/service-container.ts';
-import { renderEvidencePage } from './preview/evidence-preview.ts';
+import { navigateReaderToFigure, renderEvidencePage, renderFigureSnapshot } from './preview/evidence-preview.ts';
 import { PdfPreviewSectionController } from './preview/pdf-preview-section.ts';
 import { PdfFolderSectionController } from './preview/pdf-folder-section.ts';
 import { ReaderAttachmentSwitcher } from './switcher/reader-attachment-switcher.ts';
@@ -29,6 +34,9 @@ const PDF_READER_WATCHED_PREFS: readonly PrefKey[] = [
 	'visualNotes.marginNotes.rememberLastPdf',
 	'workspace.enableReaderAttachmentSwitcher',
 	'workspace.readerSwitcherIncludeSnapshots',
+	'modules.images.enable',
+	'workspace.research.figures',
+	...FIGURE_EXTRACT_PREF_KEYS,
 ];
 
 export class PdfReaderDomainModule implements DomainModule {
@@ -85,9 +93,21 @@ export class PdfReaderDomainModule implements DomainModule {
 		this.disposables.add(this.kernel.prefs.observeKeys(
 			['inspector.pdfPreview.position', 'inspector.pdfFolder.position'], () => this.services.panePositions.queueAll(),
 		));
-		// Evidence comparison uses its own workspace switch, independent of the item pane.
-		this.disposables.add(this.kernel.ports.register('pdf-reader', { renderEvidencePage }));
+		// Evidence comparison and visual figure library use workspace switches, independent of the item pane.
+		this.disposables.add(this.kernel.ports.register('pdf-reader', {
+			renderEvidencePage,
+			renderFigureSnapshot: (attachmentID, target, signal) => renderFigureSnapshot(
+				attachmentID,
+				target,
+				signal,
+				buildThumbnailRendererOptions(readFigureExtractConfig(this.kernel.prefs), 'snapshot'),
+			),
+			navigateReaderToFigure,
+		}));
 		this.kernel.bus.emit('pdf-reader:availability', { active: true });
+		this.disposables.add(this.kernel.bus.on('images:availability', () => {
+			if (this.active) this.figureInspector.syncFigureLibraryState();
+		}));
 
 		this.disposables.add(this.kernel.prefs.observeKeys([...PDF_READER_WATCHED_PREFS], (key) => {
 			if (!this.active) return;
@@ -98,6 +118,19 @@ export class PdfReaderDomainModule implements DomainModule {
 				this.annotationTools.citationPreview.sync();
 			} else if (key === 'visualNotes.figureInspector.enable') {
 				this.figureInspector.sync();
+			} else if (key === 'modules.images.enable' || key === 'workspace.research.figures') {
+				if (key === 'modules.images.enable') this.figureInspector.sync();
+				this.figureInspector.syncFigureLibraryState();
+				if (key === 'modules.images.enable' && this.kernel.prefs.get('modules.images.enable')) {
+					void this.kernel.syncDomainStates?.().then(() => {
+						if (this.active) {
+							this.figureInspector.sync();
+							this.figureInspector.syncFigureLibraryState();
+						}
+					});
+				}
+			} else if (FIGURE_EXTRACT_PREF_KEYS.includes(key)) {
+				this.figureInspector.syncExtractConfig();
 			} else if (key === 'workspace.enableReaderAttachmentSwitcher' || key === 'workspace.readerSwitcherIncludeSnapshots') {
 				this.attachmentSwitcher.syncPref();
 			} else {
@@ -121,7 +154,7 @@ export class PdfReaderDomainModule implements DomainModule {
 				const activeTabID = String((win as { Zotero_Tabs?: { selectedID?: string } }).Zotero_Tabs?.selectedID || '');
 				const isReaderTab = Boolean(activeTabID && activeTabID !== 'zotero-pane');
 				return [
-					...(isReaderTab && this.kernel.prefs.get('visualNotes.figureInspector.enable') ? [{
+					...(isReaderTab && this.kernel.prefs.get('modules.images.enable') && this.kernel.prefs.get('visualNotes.figureInspector.enable') ? [{
 						id: 'cmd:toggle-figure-inspector',
 						title: tLocale('> 打开当前 PDF 图表目录', '> Browse PDF Figures & Tables', doc),
 						subtitle: tLocale('按需提取当前 PDF 的 Figure / Table 题注并支持快速跳转', 'Extract Figure / Table captions in the active PDF for quick jump', doc),

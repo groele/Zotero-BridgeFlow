@@ -39,9 +39,9 @@ function host(t) {
 	return { io, files, calls };
 }
 
-test('all seven registered domain toggles stop and restart only their owner without an explicit resync', async t => {
+test('all eight registered domain toggles stop and restart only their owner without an explicit resync', async t => {
 	const app = appWithHostObservers();
-	const domains = [app.workspace, app.inspector, app.wordCite, app.visualNotes, app.dailyFolder, app.pdfReader, app.colorStudio];
+	const domains = [app.workspace, app.inspector, app.wordCite, app.visualNotes, app.dailyFolder, app.pdfReader, app.colorStudio, app.images];
 	const active = new Set();
 	for (const domain of domains) {
 		domain.start = () => { active.add(domain.id); };
@@ -51,15 +51,15 @@ test('all seven registered domain toggles stop and restart only their owner with
 	}
 	t.after(() => app.kernel.shutdown());
 	await app.kernel.start();
-	assert.equal(active.size, 7);
+	assert.equal(active.size, 8);
 	for (const domain of domains) {
 		app.kernel.prefs.set(domain.enabledPref, false);
 		await new Promise(resolve => setImmediate(resolve));
 		assert.equal(active.has(domain.id), false, domain.id);
-		assert.equal(active.size, 6);
+		assert.equal(active.size, 7);
 		app.kernel.prefs.set(domain.enabledPref, true);
 		await new Promise(resolve => setImmediate(resolve));
-		assert.equal(active.size, 7);
+		assert.equal(active.size, 8);
 	}
 });
 

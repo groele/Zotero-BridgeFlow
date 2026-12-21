@@ -5,6 +5,7 @@ import type { PrefKey } from '../../kernel/pref-schema.ts';
 import type { DomainModule } from '../../kernel/types.ts';
 import { openLibraryItem } from '../../services/open-library-item.ts';
 import { getSharedColorPaletteStore } from '../../services/color-palette-store.ts';
+import { insertInMainToolbarSlot } from '../../services/main-toolbar-slot.ts';
 import type { ServiceContainer } from '../../services/service-container.ts';
 import { ReaderColorPaletteController } from './color-palette-controller.ts';
 import { closePaletteLibraryModal, openPaletteLibraryModal } from './color-palette-library-modal.ts';
@@ -214,9 +215,7 @@ export class ColorStudioDomainModule implements DomainModule {
 		btn.setAttribute('aria-label', tip);
 		btn.appendChild(createPaletteStudioToolbarIcon(doc) as unknown as Node);
 		btn.addEventListener('click', () => { this.openPaletteLibrary(win); });
-		const anchor = toolbar.querySelector(':scope > spacer[flex="1"]') || toolbar.lastElementChild;
-		if (anchor) toolbar.insertBefore(btn, anchor);
-		else toolbar.appendChild(btn);
+		insertInMainToolbarSlot(doc, toolbar, btn, COLOR_STUDIO_PALETTE_BTN_ID);
 		this.windows.set(win, btn);
 	}
 }

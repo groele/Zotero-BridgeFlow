@@ -57,6 +57,49 @@ export function buildFigureInspectorIcon(doc: Document): SVGSVGElement {
 	return svg;
 }
 
+export function buildBookmarkIcon(doc: Document, saved: boolean): SVGSVGElement {
+	const svg = doc.createElementNS(SVG_NS, 'svg') as unknown as SVGSVGElement;
+	svg.setAttribute('width', '15');
+	svg.setAttribute('height', '15');
+	svg.setAttribute('viewBox', '0 0 20 20');
+	svg.setAttribute('fill', 'none');
+	svg.setAttribute('aria-hidden', 'true');
+	const path = doc.createElementNS(SVG_NS, 'path');
+	path.setAttribute('d', 'M5.25 3.25H14.75C15.3 3.25 15.75 3.7 15.75 4.25V16.65C15.75 17.07 15.27 17.31 14.94 17.05L10 13.2L5.06 17.05C4.73 17.31 4.25 17.07 4.25 16.65V4.25C4.25 3.7 4.7 3.25 5.25 3.25Z');
+	path.setAttribute('stroke', 'currentColor');
+	path.setAttribute('stroke-width', '1.6');
+	path.setAttribute('stroke-linejoin', 'round');
+	path.setAttribute('fill', saved ? 'currentColor' : 'none');
+	svg.appendChild(path);
+	return svg;
+}
+
+export function buildFigureLibraryIcon(doc: Document): SVGSVGElement {
+	const svg = doc.createElementNS(SVG_NS, 'svg') as unknown as SVGSVGElement;
+	svg.setAttribute('width', '14');
+	svg.setAttribute('height', '14');
+	svg.setAttribute('viewBox', '0 0 20 20');
+	svg.setAttribute('fill', 'none');
+	svg.setAttribute('aria-hidden', 'true');
+	for (const [x, y, w, h] of [
+		['2.5', '2.5', '6.2', '8.2'],
+		['11.3', '2.5', '6.2', '5.5'],
+		['2.5', '13', '6.2', '4.5'],
+		['11.3', '10.3', '6.2', '7.2'],
+	] as const) {
+		const rect = doc.createElementNS(SVG_NS, 'rect');
+		rect.setAttribute('x', x);
+		rect.setAttribute('y', y);
+		rect.setAttribute('width', w);
+		rect.setAttribute('height', h);
+		rect.setAttribute('rx', '1.4');
+		rect.setAttribute('stroke', 'currentColor');
+		rect.setAttribute('stroke-width', '1.5');
+		svg.appendChild(rect);
+	}
+	return svg;
+}
+
 export function mountFigureInspectorButton(
 	chromeDoc: Document,
 	onClick: () => void,
