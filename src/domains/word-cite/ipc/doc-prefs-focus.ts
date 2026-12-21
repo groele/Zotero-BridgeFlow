@@ -19,9 +19,15 @@ export function installDocPrefsFocus(
 				const baseOpts = typeof dialogOpts === 'string' ? dialogOpts : '';
 				const nextOpts = /\balwaysRaised\b/i.test(baseOpts) ? baseOpts : (baseOpts ? `${baseOpts},alwaysRaised` : 'alwaysRaised');
 				const stopRaise = win32.watchAndRaiseProcessDialog();
+				const startedAt = Date.now();
+				// Only pull focus until the dialog owns it, so child windows such as Manage Styles stay usable.
 				const pollDom = setInterval(() => {
 					try {
 						const cw = integration.currentWindow as (Window & { closed?: boolean }) | false;
+						if (Date.now() - startedAt > 4000 || (cw && !cw.closed && cw.document?.hasFocus?.())) {
+							clearInterval(pollDom);
+							return;
+						}
 						if (cw && !cw.closed) cw.focus?.();
 					} catch { /* ignore */ }
 				}, 40);

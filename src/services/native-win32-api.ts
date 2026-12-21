@@ -29,6 +29,7 @@ export interface NativeWin32Api {
 	bringWindowToTop?(window: NativePointer): number;
 	showWindow?(window: NativePointer, cmdShow: number): number;
 	hwndTopmost?: unknown;
+	hwndNoTopmost?: unknown;
 	findWindowEx(parent: null, previous: NativePointer | null, name: string | null, title: null): NativePointer;
 	isWindowVisible(window: NativePointer): number;
 	getClassName(window: NativePointer, buffer: NativeBuffer, size: number): number;
@@ -67,6 +68,8 @@ export function startProcessDialogRaiser(
 			api.bringWindowToTop?.(hwnd);
 			api.setForegroundWindow(hwnd);
 			api.setWindowPos?.(hwnd, top, 0, 0, 0, 0, 0x0043);
+			// Drop TOPMOST once in front, so later Zotero windows (Manage Styles) are not hidden behind it.
+			if (api.hwndNoTopmost) api.setWindowPos?.(hwnd, api.hwndNoTopmost, 0, 0, 0, 0, 0x0013);
 		} finally {
 			if (attachedFrom) api.attachThreadInput?.(attachedFrom, selfTid, 0);
 		}
@@ -131,6 +134,7 @@ export function openWin32Api(): NativeWin32Api {
 			bringWindowToTop: user32.declare('BringWindowToTop', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t),
 			showWindow: user32.declare('ShowWindow', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t, ctypes.int32_t),
 			hwndTopmost: (ctypes.voidptr_t as unknown as (v: number) => unknown)(-1),
+			hwndNoTopmost: (ctypes.voidptr_t as unknown as (v: number) => unknown)(-2),
 			getForegroundWindow: user32.declare('GetForegroundWindow', ctypes.winapi_abi, ctypes.voidptr_t),
 			findWindowEx: user32.declare('FindWindowExW', ctypes.winapi_abi, ctypes.voidptr_t, ctypes.voidptr_t, ctypes.voidptr_t, wchar.ptr, ctypes.voidptr_t),
 			isWindowVisible: user32.declare('IsWindowVisible', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t),

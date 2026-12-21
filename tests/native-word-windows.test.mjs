@@ -209,6 +209,7 @@ test('watchAndRaiseProcessDialog elevates newly opened Zotero doc-prefs dialog t
 	const raised = [];
 	api.setWindowPos = (hwnd, after, _x, _y, _cx, _cy, flags) => { raised.push({ hwnd, after, flags }); return 1; };
 	api.bringWindowToTop = () => 1;
+	api.hwndNoTopmost = -2;
 
 	const stopWatch = bridge.watchAndRaiseProcessDialog();
 	const docPrefsDialog = { ...zoteroMain, key: '999', title: 'Document Preferences' };
@@ -219,7 +220,9 @@ test('watchAndRaiseProcessDialog elevates newly opened Zotero doc-prefs dialog t
 	await new Promise(r => setTimeout(r, 55));
 	stopWatch();
 
-	assert.equal(raised.length, 2);
+	assert.equal(raised.length, 3);
+	assert.equal(raised[2].after, -2);
+	assert.equal(raised[2].flags, 0x0013);
 	assert.equal(raised[0].hwnd, docPrefsDialog);
 	assert.equal(raised[0].after, -1);
 	assert.equal(raised[0].flags, 0x0003);
