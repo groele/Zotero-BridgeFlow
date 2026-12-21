@@ -135,6 +135,36 @@ test('Phase 1.1: single-PDF reader mode keeps compare bar visible with Self and 
 	assert.equal(neighborCtrl.rightBtn.style.display, 'none');
 });
 
+test('PDF preview compare select preserves option nodes and avoids colliding bullet prefix on switch', () => {
+	const doc = createFakeDoc();
+	const ac = new AbortController();
+	const st = { mode: 'sibling', pickedAttachmentID: null, currentAttachmentID: 10, tabType: 'reader' };
+	const ui = createCompareBar(doc, ac.signal, () => st, () => {});
+	const entries = [
+		{ id: 10, title: 'Main.pdf', shortLabel: 'Main.pdf', fullTitle: 'Main.pdf', attachment: {} },
+		{ id: 20, title: 'SI.pdf', shortLabel: 'SI.pdf', fullTitle: 'SI.pdf', attachment: {} },
+		{ id: 30, title: 'Extra.pdf', shortLabel: 'Extra.pdf', fullTitle: 'Extra.pdf', attachment: {} },
+	];
+
+	syncCompareBar(ui, st, entries, 20);
+	assert.equal(ui.attRow.className, 'ztf-pdf-att-row');
+	assert.equal(ui.attRow.style.display, 'flex');
+	assert.equal(ui.selectEl.children.length, 3);
+	const firstOpt = ui.selectEl.children[0];
+	const thirdOpt = ui.selectEl.children[2];
+	assert.equal(firstOpt.textContent.startsWith('●'), false);
+	assert.match(firstOpt.textContent, /\[主视图\]|\[Main\]/);
+	assert.equal(ui.selectEl.value, '20');
+	assert.equal(ui.countLabel.textContent, 'PDF 2/3');
+
+	// Switching active attachment within the same list must NOT destroy/recreate option nodes
+	syncCompareBar(ui, st, entries, 30);
+	assert.equal(ui.selectEl.children[0], firstOpt);
+	assert.equal(ui.selectEl.children[2], thirdOpt);
+	assert.equal(ui.selectEl.value, '30');
+	assert.equal(ui.countLabel.textContent, 'PDF 3/3');
+});
+
 test('Phase 1.2: remark syncs safely with Extra field and RemarkColumnController displays brief notes', async () => {
 	const originalExtra = 'DOI: 10.1000/xyz\nCitation Key: smith2024';
 	const updated = upsertRemarkInExtra(originalExtra, '核心实验基线');

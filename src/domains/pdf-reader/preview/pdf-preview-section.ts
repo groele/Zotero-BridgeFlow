@@ -298,8 +298,10 @@ export class PdfPreviewSectionController {
 		state.compare.currentAttachmentID = 0;
 		if (ctrl) { ctrl.activeSide = null; ctrl.activeReaderTabID = null; }
 		const allowNeighbor = this.kernel.prefs.get('inspector.pdfPreview.neighborCompareEnable');
-		syncCompareBar(state.compareUI, state.compare, [], 0);
-		if (ctrl) syncNeighborCompareButtons(ctrl, state.compareUI.bar, nextTabType, 0, allowNeighbor ? this.latestNeighbors : null);
+		if (!sameOwner) {
+			syncCompareBar(state.compareUI, state.compare, [], 0);
+			if (ctrl) syncNeighborCompareButtons(ctrl, state.compareUI.bar, nextTabType, 0, allowNeighbor ? this.latestNeighbors : null);
+		}
 		state.item = item ?? null;
 		const now = Date.now();
 		const rapidScrub = Boolean(item && itemChanged && state.lastSwitchAt && (now - state.lastSwitchAt) < 260);

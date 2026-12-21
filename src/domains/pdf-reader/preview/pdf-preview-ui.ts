@@ -1,3 +1,4 @@
+import { isChineseLocale } from '../../../kernel/locale.ts';
 import type { CompareMode, PdfAttachmentEntry } from './pdf-renderer.ts';
 
 type SectionOwner = Element & { open?: boolean; collapsible?: boolean; empty?: boolean };
@@ -23,6 +24,7 @@ const STATUS_FALLBACKS: Record<string, string> = {
 
 export interface CompareBarUI {
 	bar: HTMLDivElement;
+	attRow?: HTMLDivElement;
 	countLabel: HTMLSpanElement;
 	prevAttBtn: HTMLButtonElement;
 	swapBtn: HTMLButtonElement;
@@ -230,7 +232,9 @@ export function createCompareBar(
 	selfBtn.setAttribute('data-l10n-id', 'zbf-pdf-compare-self');
 	const selectEl = createXhtmlEl(doc, 'select');
 	selectEl.className = 'ztf-pdf-compare-select';
-	selectEl.setAttribute('data-l10n-id', 'zbf-pdf-compare-select');
+	const attRow = createXhtmlEl(doc, 'div');
+	attRow.className = 'ztf-pdf-att-row';
+	attRow.append(prevAttBtn, selectEl, nextAttBtn);
 	const switchAttachment = (val: number) => {
 		if (!val) return;
 		const cur = getState();
@@ -267,45 +271,44 @@ export function createCompareBar(
 	selectEl.addEventListener('change', () => {
 		switchAttachment(Number(selectEl.value || 0));
 	}, { signal });
-	bar.append(countLabel, prevAttBtn, selectEl, nextAttBtn, swapBtn, selfBtn);
-	return { bar, countLabel, prevAttBtn, swapBtn, selfBtn, selectEl, nextAttBtn };
+	bar.append(attRow, countLabel, swapBtn, selfBtn);
+	return { bar, attRow, countLabel, prevAttBtn, swapBtn, selfBtn, selectEl, nextAttBtn };
 }
 
 export function syncCompareBar(ui: CompareBarUI, st: CompareState, entries: readonly PdfAttachmentEntry[], activeAttachmentID: number): void {
-	const isReaderSingle = st.tabType === 'reader' && entries.length >= 1;
-	const visible = entries.length > 1 || isReaderSingle;
+	const isReader = st.tabType === 'reader';
+	const visible = entries.length > 1 || (isReader && entries.length >= 1);
 	ui.bar.style.display = visible ? 'flex' : 'none';
 	if (!visible) return;
 	const multiAtt = entries.length > 1;
-	ui.prevAttBtn.style.display = multiAtt ? 'inline-flex' : 'none';
-	ui.nextAttBtn.style.display = multiAtt ? 'inline-flex' : 'none';
+	if (ui.attRow) ui.attRow.style.display = multiAtt ? 'flex' : 'none';
+	ui.prevAttBtn.style.display = ui.nextAttBtn.style.display = ui.swapBtn.style.display = ui.countLabel.style.display = multiAtt ? 'inline-flex' : 'none';
 	ui.selectEl.style.display = multiAtt ? 'block' : 'none';
-	ui.swapBtn.style.display = multiAtt ? 'inline-flex' : 'none';
-	ui.countLabel.style.display = multiAtt ? 'inline-flex' : 'none';
-	const showSelf = st.tabType === 'reader' && st.currentAttachmentID > 0;
-	ui.selfBtn.style.display = showSelf ? 'inline-flex' : 'none';
+	ui.selfBtn.style.display = isReader && st.currentAttachmentID > 0 ? 'inline-flex' : 'none';
 	const isSelf = st.mode === 'self' || (st.currentAttachmentID > 0 && activeAttachmentID === st.currentAttachmentID);
-	if (isSelf) ui.selfBtn.setAttribute('data-active', 'true');
-	else ui.selfBtn.removeAttribute('data-active');
+	if (isSelf) ui.selfBtn.setAttribute('data-active', 'true'); else ui.selfBtn.removeAttribute('data-active');
 	const doc = ui.bar.ownerDocument;
 	if (!doc) return;
-	ui.selectEl.textContent = '';
-	let activeIdx = 0;
-	entries.forEach((entry, idx) => {
-		if (entry.id === activeAttachmentID) activeIdx = idx;
-		const opt = createXhtmlEl(doc, 'option');
-		opt.value = String(entry.id);
-		const isCurrent = st.currentAttachmentID > 0 && entry.id === st.currentAttachmentID;
-		const compact = entry.shortLabel || entry.title;
-		opt.textContent = isCurrent ? `● ${idx + 1}. ${compact}` : `${idx + 1}. ${compact}`;
-		opt.title = `${idx + 1}. ${entry.fullTitle || entry.title}`;
-		ui.selectEl.append(opt);
-	});
-	if (activeAttachmentID) ui.selectEl.value = String(activeAttachmentID);
-	const activeEntry = entries[activeIdx];
-	if (activeEntry) {
-		ui.selectEl.title = `${activeIdx + 1}. ${activeEntry.fullTitle || activeEntry.title}`;
+	const mainTag = isChineseLocale(doc) ? ' [主视图]' : ' [Main]';
+	const sig = entries.map((e, i) => `${e.id}:${isReader && st.currentAttachmentID > 0 && e.id === st.currentAttachmentID ? 1 : 0}:${i}:${e.shortLabel || e.title}`).join('|');
+	if (ui.selectEl.getAttribute?.('data-sig') !== sig) {
+		ui.selectEl.setAttribute?.('data-sig', sig);
+		ui.selectEl.textContent = '';
+		entries.forEach((entry, idx) => {
+			const opt = createXhtmlEl(doc, 'option');
+			opt.value = String(entry.id);
+			const isCurrent = isReader && st.currentAttachmentID > 0 && entry.id === st.currentAttachmentID;
+			const compact = entry.shortLabel || entry.title;
+			opt.textContent = isCurrent ? `${idx + 1}. ${compact}${mainTag}` : `${idx + 1}. ${compact}`;
+			opt.title = `${idx + 1}. ${entry.fullTitle || entry.title}`;
+			ui.selectEl.append(opt);
+		});
 	}
+	const activeIdx = Math.max(0, entries.findIndex((e) => e.id === activeAttachmentID));
+	const nextVal = activeAttachmentID ? String(activeAttachmentID) : '';
+	if (nextVal && ui.selectEl.value !== nextVal) ui.selectEl.value = nextVal;
+	const activeEntry = entries[activeIdx];
+	if (activeEntry) ui.selectEl.title = `${activeIdx + 1}. ${activeEntry.fullTitle || activeEntry.title}`;
 	ui.countLabel.textContent = `PDF ${activeIdx + 1}/${entries.length}`;
 }
 

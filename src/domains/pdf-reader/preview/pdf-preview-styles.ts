@@ -52,6 +52,10 @@ export const PREVIEW_CSS = `
 	padding-top: 3px; margin-top: 2px;
 	border-top: 1px dashed var(--fill-quinary, color-mix(in srgb, currentColor 8%, transparent));
 }
+.ztf-pdf-att-row {
+	display: flex; align-items: center; flex-wrap: nowrap; gap: 3px;
+	flex: 1 0 100%; inline-size: 100%; min-inline-size: 0;
+}
 .ztf-pdf-compare-count {
 	flex-shrink: 0; padding: 1px 5px; border-radius: 999px;
 	background: var(--accent-blue10, rgba(64, 114, 229, 0.12));
@@ -78,6 +82,7 @@ export const PREVIEW_CSS = `
 	overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
 	transition: border-color 0.14s ease, background-color 0.14s ease;
 }
+.ztf-pdf-compare-select { flex: 1 1 0; inline-size: 0; min-inline-size: 0; }
 .ztf-pdf-compare-select:hover, .ztf-pdf-att-select:hover, .ztf-pdf-folder-select:hover {
 	border-color: var(--accent-blue50, rgba(64, 114, 229, 0.45));
 	background-color: var(--fill-quinary, rgba(127, 127, 127, 0.11));

@@ -38,6 +38,7 @@ export function disposePreviewDocument(state: PreviewState, clearAttachments = f
 		state.attachments = [];
 		state.attSelect.textContent = '';
 		state.attSelect.style.display = 'none';
+		if (state.viewportEl.style) state.viewportEl.style.minBlockSize = '';
 	}
 	const oldDoc = state.pdfDoc;
 	state.pdfDoc = null;
@@ -50,10 +51,14 @@ export async function loadAttachmentPreviewDoc(
 	att: any,
 	onError: (err: unknown) => void,
 ): Promise<void> {
+	const prevHeight = Number(state.viewportEl.clientHeight || state.viewportEl.offsetHeight || 0);
 	disposePreviewDocument(state, false);
 	const gen = state.generation;
 	state.loading = true;
 	state.attachment = att;
+	if (prevHeight > 0 && state.viewportEl.style) {
+		state.viewportEl.style.minBlockSize = `${prevHeight}px`;
+	}
 	const nextAttID = Number(att?.id) || 0;
 	if (nextAttID > 0 && state.ownerID > 0) {
 		try {
@@ -68,11 +73,16 @@ export async function loadAttachmentPreviewDoc(
 		} catch { /* ignore */ }
 	}
 	syncPreviewControls(state);
-	applyStatusMessage(state.statusEl, 'zbf-pdf-preview-loading');
+	if (prevHeight <= 0) applyStatusMessage(state.statusEl, 'zbf-pdf-preview-loading');
 	try {
 		const filePath = await resolveAttachmentPath(att);
 		if (state.generation !== gen) return;
-		if (!filePath) { state.loading = false; applyStatusMessage(state.statusEl, 'zbf-pdf-preview-missing-file'); return; }
+		if (!filePath) {
+			state.loading = false;
+			if (state.viewportEl.style) state.viewportEl.style.minBlockSize = '';
+			applyStatusMessage(state.statusEl, 'zbf-pdf-preview-missing-file');
+			return;
+		}
 		const pdfDoc = await openPdfDocumentFromFile(filePath, state.doc);
 		if (state.generation !== gen) { void Promise.resolve(pdfDoc.destroy?.()).catch(() => {}); return; }
 		state.loading = false;
@@ -82,9 +92,14 @@ export async function loadAttachmentPreviewDoc(
 		const rememberedPage = attID > 0 ? (state.pageByAttachment.get(attID) || 1) : 1;
 		state.currentPage = state.numPages > 0 ? Math.max(1, Math.min(state.numPages, rememberedPage)) : 0;
 		ensureSectionConnected(state.body, state.root, state.customSection, state.collapsible);
-		if (!state.numPages) { applyStatusMessage(state.statusEl, 'zbf-pdf-preview-unavailable'); return; }
+		if (!state.numPages) {
+			if (state.viewportEl.style) state.viewportEl.style.minBlockSize = '';
+			applyStatusMessage(state.statusEl, 'zbf-pdf-preview-unavailable');
+			return;
+		}
 		applyStatusMessage(state.statusEl, '');
 		buildPreviewSlots(state, gen, onError);
+		if (state.viewportEl.style) state.viewportEl.style.minBlockSize = '';
 		if (state.currentPage > 1) {
 			jumpToPreviewPage(state, state.currentPage, onError);
 		} else {
@@ -93,6 +108,7 @@ export async function loadAttachmentPreviewDoc(
 	} catch (error) {
 		if (state.generation === gen) {
 			state.loading = false;
+			if (state.viewportEl.style) state.viewportEl.style.minBlockSize = '';
 			onError(error);
 			applyStatusMessage(state.statusEl, 'zbf-pdf-preview-error');
 		}
