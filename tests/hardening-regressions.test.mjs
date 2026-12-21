@@ -216,3 +216,32 @@ test('a Word document read failure preserves its prior citations while another d
 	assert.deepEqual([...tracker.getSession('b').itemCitations.keys()], [3]);
 	assert.equal(errors.length, 1);
 });
+
+test('verified drag commit paints immediately and stale background reads cannot undo renumbering', async t => {
+	const original = globalThis.Zotero;
+	const tracker = new WordSessionTracker({ emit() {} }, { probeForegroundWordTitle: () => '' });
+	const kernel = new PluginKernel();
+	kernel.prefs.get = key => key === 'wordCite.column.enable' ? true : 60000;
+	const poller = new WordIntegrationPoller(kernel, tracker);
+	t.after(() => { poller.stop(); globalThis.Zotero = original; });
+	const snapshot = ids => ({ sessionID: 'doc', citationsByIndex: ids.map(id => ({ citationItems: [{ id }] })) });
+	let release, started;
+	const reading = new Promise(resolve => { started = resolve; });
+	const slow = { updateFromDocument: () => new Promise(resolve => { release = resolve; started(); }) };
+	const paints = [];
+	const itemsView = { invalidateRowCache(all) { paints.push(all); },
+		tree: { invalidate() { paints.push(tracker.getSession('doc').itemCitations.get(10).ordinal); } } };
+	globalThis.Zotero = { Integration: { sessions: { doc: snapshot([10]), slow } },
+		getMainWindows: () => [{ ZoteroPane: { itemsView } }] };
+	poller.running = true;
+	poller.scheduleItemsViewRefresh();
+	const pending = poller.pollOnce();
+	await reading;
+	const commit = poller.notifyCommittedSession(snapshot([11, 10]));
+	release();
+	assert.deepEqual(paints, [true, 2]);
+	assert.equal(await commit, true);
+	assert.equal(await pending, false);
+	assert.equal(tracker.getSession('doc').itemCitations.get(11).ordinal, 1);
+	assert.equal(poller.viewRefreshTimer, null);
+});

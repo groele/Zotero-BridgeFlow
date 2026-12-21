@@ -6,6 +6,7 @@ import type { WordSessionTracker } from '../ipc/session-tracker.ts';
 export class CitationColumnController {
 	private readonly registeredKeys = new Set<string>();
 	private active = false;
+	private registering = false;
 	private scope = '';
 	setScope(id: string): void { this.scope = id; }
 	private cachedSessionID: string | null | undefined;
@@ -36,6 +37,7 @@ export class CitationColumnController {
 		const regFn = manager?.registerColumn || manager?.registerColumns;
 		if (typeof regFn !== 'function') return;
 		this.active = true;
+		if (this.registering) return;
 
 		const descriptor = {
 			dataKey: 'bridgeflowCitation',
@@ -65,7 +67,11 @@ export class CitationColumnController {
 				else if (!this.active && this.registeredKeys.size) this.flushUnregister();
 			};
 			if (res && typeof (res as Promise<unknown>).then === 'function') {
-				void (res as Promise<unknown>).then(recordKey, () => { this.active = false; });
+				this.registering = true;
+				void Promise.resolve(res).then(value => {
+					this.registering = false;
+					recordKey(value);
+				}, () => { this.registering = false; this.active = false; });
 			} else {
 				recordKey(res);
 			}
@@ -75,6 +81,8 @@ export class CitationColumnController {
 	}
 
 	unregister(): void {
+		this.cachedSessionAt = 0;
+		this.cachedSessionID = undefined;
 		this.active = false;
 		this.flushUnregister();
 	}

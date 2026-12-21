@@ -38,6 +38,7 @@ export class WordCiteDomainModule implements DomainModule {
 	private collectionDebounceTimer: number | null = null;
 	private recoveringOrphans = false;
 	private active = false;
+	private generation = 0;
 
 	private readonly kernel: PluginKernel;
 	private readonly services: ServiceContainer;
@@ -65,7 +66,7 @@ export class WordCiteDomainModule implements DomainModule {
 
 	async citeCurrentSelection(win?: Window): Promise<void> {
 		const items = resolveActiveSelectionForWord(win);
-		if (items.length) await this.dragCite.insertItems(items);
+		if (items.length) await this.dragCite.insertItems(items, undefined, win);
 	}
 
 	async resyncNow(): Promise<boolean> {
@@ -76,6 +77,7 @@ export class WordCiteDomainModule implements DomainModule {
 	start(): void {
 		if (this.active) return;
 		this.active = true;
+		const generation = ++this.generation;
 		this.disposables.reset();
 		this.notifiedOrphanSigs.clear();
 		void this.collections.purgeStaleCollections();
@@ -120,7 +122,7 @@ export class WordCiteDomainModule implements DomainModule {
 			poller: this.poller,
 			dragCite: this.dragCite,
 			win32: this.win32,
-			isActive: () => this.active,
+			isActive: () => this.active && generation === this.generation,
 			isRecovering: () => this.recoveringOrphans,
 			setRecovering: (v) => { this.recoveringOrphans = v; },
 			resyncNow: () => this.resyncNow(),
@@ -210,6 +212,10 @@ export class WordCiteDomainModule implements DomainModule {
 		if (this.active) this.wordCiteSection.refreshAll();
 	}
 
+	async finishPendingWrites(): Promise<void> {
+		await Promise.all([this.collections.whenIdle(), this.tagGovernance.whenIdle()]);
+	}
+
 	stop(): void {
 		if (!this.active) return;
 		this.active = false;
@@ -222,7 +228,6 @@ export class WordCiteDomainModule implements DomainModule {
 			clearTimeout(this.collectionDebounceTimer);
 			this.collectionDebounceTimer = null;
 		}
-		this.recoveringOrphans = false;
 		this.notifiedOrphanSigs.clear();
 		clearRelinkedItemUris();
 		this.disposables.disposeAll();
@@ -231,7 +236,7 @@ export class WordCiteDomainModule implements DomainModule {
 		this.dragCite.disposeAll();
 		void this.collections.clearAll();
 		if (!this.kernel.prefs.get('modules.wordCite.enable')) {
-			void this.tagGovernance.stripAllManagedTags();
+			void this.tagGovernance.stripAllManagedTags().catch(error => this.kernel.logger.error('word-cite:tag-cleanup', error));
 		}
 		this.tracker.clear();
 	}
@@ -252,7 +257,8 @@ export class WordCiteDomainModule implements DomainModule {
 		this.tagDebounceTimer = setTimeout(() => {
 			this.tagDebounceTimer = null;
 			if (!this.active) return;
-			void this.tagGovernance.syncCitedItems(this.tracker.getUnionCitedItemIDs());
+			void this.tagGovernance.syncCitedItems(this.tracker.getUnionCitedItemIDs())
+				.catch(error => this.kernel.logger.error('word-cite:tag-sync', error));
 		}, Math.max(0, delay));
 	}
 

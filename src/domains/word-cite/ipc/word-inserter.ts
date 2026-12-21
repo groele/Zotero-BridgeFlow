@@ -2,7 +2,7 @@ import type { WordInsertResultPayload } from '../../../kernel/types.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import { normalizeToRegularItem } from '../../../services/item-resolution.ts';
 import type { Win32BridgeService } from '../../../services/win32-bridge.ts';
-import { runWordCommand } from './word-command.ts';
+import { releaseWordPatches, runWordCommand } from './word-command.ts';
 import { installDocPrefsFocus } from './doc-prefs-focus.ts';
 
 function isTransientComError(error: unknown): boolean {
@@ -169,6 +169,7 @@ export async function insertItemsIntoWord(
 					rejection = 'field-conflict';
 					throw new Error('Word cannot insert a citation field at the current cursor');
 				}
+				guardWrite();
 				newField = true;
 				writeAttempted = true;
 				const raw = await this.addField(true);
@@ -230,14 +231,16 @@ export async function insertItemsIntoWord(
 			if (newField && createdField && !committed) {
 				try {
 					// WinWord caches field codes on each proxy. Refresh before destructive cleanup.
-					const fields = await this.getFields(true);
-					const rollback = fields[await findCitationFieldIndex(fields, createdField, true)];
-					if (!rollback || (await rollback.getCode()).trim() !== 'TEMP') {
-						throw new Error('Citation field changed before rollback');
-					}
-					const removeField = rollback.delete;
-					if (!removeField) throw new Error('Cannot remove temporary citation field');
-					await retryComCall(() => removeField.call(rollback));
+					const placeholder = createdField;
+					await retryComCall(async () => {
+						const fields = await this.getFields(true);
+						const rollback = fields[await findCitationFieldIndex(fields, placeholder, true)];
+						if (!rollback || (await rollback.getCode()).trim() !== 'TEMP') {
+							throw new Error('Citation field changed before rollback');
+						}
+						if (!rollback.delete) throw new Error('Cannot remove temporary citation field');
+						await rollback.delete();
+					});
 					await this.updateFromDocument(0);
 					writeAttempted = false;
 				} catch (cleanupErr) {
@@ -276,7 +279,7 @@ export async function insertItemsIntoWord(
 				const pb = session.progressBar;
 				const prevDontDisplay = pb.dontDisplay;
 				pb.dontDisplay = true;
-				try { void pb.hide?.(true); } catch { /* ignore */ }
+				try { void Promise.resolve(pb.hide?.(true)).catch(() => {}); } catch { /* ignore */ }
 				patchDisposers.push(() => { pb.dontDisplay = prevDontDisplay; });
 			}
 			patchDisposers.push(kernel.runtime.patch(session as unknown as Record<string, unknown>, 'cite', 'Word session',
@@ -295,7 +298,7 @@ export async function insertItemsIntoWord(
 				if (!wroteCitation) throw new Error('The Word command did not insert a citation');
 				committedSession = session;
 			} finally {
-				for (const d of patchDisposers.reverse()) d();
+				releaseWordPatches(kernel, patchDisposers);
 			}
 		}, verifyDrop ? guardWrite : undefined, setupDocPrefs);
 		if (writeAttempted && (result !== 'completed' || !committedSession)) return 'uncertain-write';
@@ -309,10 +312,10 @@ export async function insertItemsIntoWord(
 	}
 }
 
-export async function refreshActiveWordDocument(kernel: PluginKernel, expectedSessionID?: string): Promise<boolean> {
+export async function refreshActiveWordDocument(kernel: PluginKernel, expectedSessionID?: string, isCurrent: () => boolean = () => true): Promise<boolean> {
 	let invoked = false;
 	const result = await runWordCommand(kernel, 'refresh', async (invoke, session) => {
-		if (expectedSessionID && session?.sessionID !== expectedSessionID) return;
+		if (!isCurrent() || (expectedSessionID && session?.sessionID !== expectedSessionID)) return;
 		invoked = true;
 		return invoke();
 	});

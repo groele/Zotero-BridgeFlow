@@ -80,10 +80,11 @@ export class BridgeFlowApp {
 		return probeHostCapabilities(win);
 	}
 
-	shutdown(): void {
+	shutdown(): Promise<void> {
 		this.kernel.shutdown();
 		this.workspace.flushPendingNotes();
 		this.services.dispose();
+		return this.wordCite.finishPendingWrites();
 	}
 }
 

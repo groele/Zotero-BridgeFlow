@@ -1,5 +1,5 @@
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
-import type { OrphanCitationInfo } from '../../../kernel/types.ts';
+import type { RawWordSession } from './session-types.ts';
 import type { Win32BridgeService } from '../../../services/win32-bridge.ts';
 import { extractSessionCitationsWithOrphans } from '../orphan/orphan-extraction.ts';
 import type { WordSessionTracker } from './session-tracker.ts';
@@ -19,6 +19,7 @@ export class WordIntegrationPoller {
 	private unpatchExec: (() => void) | null = null;
 	private unpatchGetSession: (() => void) | null = null;
 	private running = false;
+	private commitRevision = 0;
 	private stopEpoch = 0;
 	private activePoll: Promise<boolean> | null = null;
 	private committedTail: Promise<boolean> | null = null;
@@ -54,6 +55,8 @@ export class WordIntegrationPoller {
 	stop(): void {
 		this.running = false;
 		this.stopEpoch++;
+		this.activePoll = null;
+		this.committedTail = null;
 		if (this.timer !== null) { clearTimeout(this.timer); this.timer = null; }
 		if (this.viewRefreshTimer !== null) { clearTimeout(this.viewRefreshTimer); this.viewRefreshTimer = null; }
 		if (this.postExecTimer !== null) { clearTimeout(this.postExecTimer); this.postExecTimer = null; }
@@ -69,15 +72,30 @@ export class WordIntegrationPoller {
 	}
 
 	notifyCommittedSession(session?: any): Promise<boolean> {
-		// A confirmed insert schedules a full read now. Keep the timer for external commands.
+		// A confirmed insert supplies its own snapshot. Keep the timer for external commands.
 		if (session && this.postExecTimer !== null && !this.execDepth) {
 			clearTimeout(this.postExecTimer);
 			this.postExecTimer = null;
 		}
 		const epoch = this.stopEpoch;
+		// A verified write already carries its Word session. Do not wait on unrelated COM reads.
+		let direct = false;
+		try {
+			direct = !!(this.running && session?.sessionID && session.citationsByIndex
+				&& Object.keys(session.citationsByIndex).length && !this.updating.has(session)
+				&& (typeof session.updateFromDocument !== 'function' || Object.keys(session.citationsByItemID ?? {}).length));
+		} catch (error) {
+			this.kernel.logger.error('word-cite:commit-snapshot', error);
+			session = undefined;
+		}
+		if (direct) {
+			this.commitRevision++;
+			return this.runPoll(true, session, true);
+		}
+		const revision = this.commitRevision;
 		const previous = this.committedTail ?? this.activePoll;
 		const task = Promise.resolve(previous).catch(() => false).then(() => {
-			return this.stopEpoch === epoch ? this.runPoll(true, session) : false;
+			return this.stopEpoch === epoch && revision === this.commitRevision ? this.runPoll(true, session) : false;
 		});
 		this.committedTail = task;
 		const release = () => { if (this.committedTail === task) this.committedTail = null; };
@@ -95,11 +113,17 @@ export class WordIntegrationPoller {
 		return task;
 	}
 
-	private async runPoll(allowDuringExec: boolean, committedSession?: any): Promise<boolean> {
+	private async runPoll(allowDuringExec: boolean, committedSession?: any, direct = false): Promise<boolean> {
 		if (!allowDuringExec && this.execDepth > 0) return false;
 		const integration = (globalThis as any).Zotero?.Integration;
 		if (!allowDuringExec && integration?.currentDoc) return false;
-		const sessionsMap = integration?.sessions;
+		const revision = this.commitRevision;
+		const registry = integration?.sessions;
+		const sessionsMap = direct ? undefined : registry;
+		const existing = direct ? this.tracker.getAllSessions() : [];
+		const positions = new Map(existing.map((s, i) => [s.sessionID, i]));
+		const knownCount = direct ? Math.max(positions.size + Number(!positions.has(String(committedSession.sessionID))),
+			registry instanceof Map ? registry.size : Object.keys(registry ?? {}).length) : 0;
 		if (!sessionsMap && !committedSession) {
 			this.idleRounds = Math.min(20, this.idleRounds + 1);
 			return false;
@@ -119,60 +143,54 @@ export class WordIntegrationPoller {
 		}
 		const entries = [...merged.entries()];
 		const activeIDs = new Set<string>();
-		const rawSessions: Array<{
-			sessionID: string;
-			documentPath: string;
-			citations: Array<{ itemID: number; ordinal: number; shortText: string; occurrences?: number }>;
-			orphans?: readonly OrphanCitationInfo[];
-			delayCitationUpdates?: boolean;
-		}> = [];
+		const rawSessions: RawWordSession[] = [];
+		const stale = () => revision !== this.commitRevision || this.stopEpoch !== epoch
+			|| (!allowDuringExec && (this.execDepth > 0 || integration?.currentDoc));
+		const retain = (sessionID: string) => {
+			const previous = this.tracker.getSession(sessionID);
+			if (previous) rawSessions.push({
+				sessionID, documentPath: previous.documentPath,
+				citations: [...previous.itemCitations].map(([itemID, info]) => ({ itemID, ...info })),
+				orphans: previous.orphans, delayCitationUpdates: previous.delayCitationUpdates,
+			});
+		};
 
-		for (const [rawID, session] of entries) {
+		for (const [sessionID, session] of entries) {
 			if (!session) continue;
-			const agent = String(session.agent || 'WinWord');
-			if (!/(WinWord|MacWord|Word)/i.test(agent)) continue;
-			const sessionID = String(rawID);
-			activeIDs.add(sessionID);
-
-			let ready = await this.ensureConsistentSnapshot(session);
-			if (this.stopEpoch !== epoch || (!allowDuringExec && (this.execDepth > 0 || integration?.currentDoc))) return false;
-			const prevTracked = this.tracker.getSession(sessionID);
-			let extracted: ReturnType<typeof extractSessionCitationsWithOrphans> = { citations: [], orphans: [] };
-			if (ready) {
-				try {
-					extracted = extractSessionCitationsWithOrphans(session);
-				} catch (err) {
-					ready = false;
-					this.kernel.logger.error('word-cite:extract-session', err);
+			try {
+				if (!/(WinWord|MacWord|Word)/i.test(String(session.agent || 'WinWord'))) continue;
+				activeIDs.add(sessionID);
+				const ready = direct || await this.ensureConsistentSnapshot(session);
+				if (stale()) return false;
+				if (!ready) {
+					this.emptyStreakBySession.delete(sessionID);
+					retain(sessionID);
+					continue;
 				}
+				const { citations, orphans } = extractSessionCitationsWithOrphans(session);
+				if (!citations.length && !orphans.length) {
+					const streak = (this.emptyStreakBySession.get(sessionID) ?? 0) + 1;
+					this.emptyStreakBySession.set(sessionID, streak);
+					if (streak < 2 && this.tracker.getSession(sessionID)) {
+						retain(sessionID);
+						continue;
+					}
+				} else this.emptyStreakBySession.delete(sessionID);
+				const documentPath = this.resolveSessionDocumentPath(sessionID, session, knownCount || entries.length);
+				const delayCitationUpdates = Boolean(session?.data?.prefs?.delayCitationUpdates);
+				rawSessions.push({ sessionID, documentPath, citations, orphans, delayCitationUpdates });
+			} catch (error) {
+				if (stale()) return false;
+				activeIDs.add(sessionID);
+				this.emptyStreakBySession.delete(sessionID);
+				retain(sessionID);
+				this.kernel.logger.error('word-cite:read-session', error);
 			}
-			const { citations: parsed, orphans } = extracted;
-			const empty = parsed.length === 0 && orphans.length === 0;
-			const streak = (this.emptyStreakBySession.get(sessionID) ?? 0) + 1;
-			if (ready && empty) this.emptyStreakBySession.set(sessionID, streak);
-			else this.emptyStreakBySession.delete(sessionID);
-			if (!ready || (empty && streak < 2 && prevTracked)) {
-				if (prevTracked) rawSessions.push({
-					sessionID, documentPath: prevTracked.documentPath,
-					citations: [...prevTracked.itemCitations].map(([itemID, info]) => ({ itemID, ...info })),
-					orphans: prevTracked.orphans,
-					delayCitationUpdates: prevTracked.delayCitationUpdates,
-				});
-				continue;
-			}
-			const docPath = this.resolveSessionDocumentPath(sessionID, session, entries.length);
-			const delayCitationUpdates = Boolean(session?.data?.prefs?.delayCitationUpdates);
-			rawSessions.push({ sessionID, documentPath: docPath, citations: parsed, orphans, delayCitationUpdates });
 		}
 
 		if (!sessionsMap) {
 			for (const tracked of this.tracker.getAllSessions()) {
-				if (!activeIDs.has(tracked.sessionID)) rawSessions.push({
-					sessionID: tracked.sessionID, documentPath: tracked.documentPath,
-					citations: [...tracked.itemCitations].map(([itemID, info]) => ({ itemID, ...info })),
-					orphans: tracked.orphans,
-					delayCitationUpdates: tracked.delayCitationUpdates,
-				});
+				if (!activeIDs.has(tracked.sessionID)) retain(tracked.sessionID);
 			}
 		} else {
 			for (const key of this.emptyStreakBySession.keys()) if (!activeIDs.has(key)) this.emptyStreakBySession.delete(key);
@@ -180,13 +198,19 @@ export class WordIntegrationPoller {
 			for (const key of this.lastWinProbeAt.keys()) if (!activeIDs.has(key)) this.lastWinProbeAt.delete(key);
 		}
 
-		if (this.stopEpoch !== epoch || (!allowDuringExec && (this.execDepth > 0 || integration?.currentDoc))) return false;
-		const changed = this.tracker.syncSessions(rawSessions);
+		if (stale()) return false;
+		if (direct) rawSessions.sort((a, b) => (positions.get(a.sessionID) ?? positions.size) - (positions.get(b.sessionID) ?? positions.size));
+		const changed = this.tracker.syncSessions(rawSessions, committedSession?.sessionID);
 		if (changed) {
 			this.idleRounds = 0;
-			if (this.running) this.scheduleItemsViewRefresh();
+			if (this.running && !allowDuringExec) this.scheduleItemsViewRefresh();
 		}
 		else { this.idleRounds = Math.min(20, this.idleRounds + 1); }
+		if (this.running && allowDuringExec && (changed || committedSession)) {
+			if (this.viewRefreshTimer !== null) clearTimeout(this.viewRefreshTimer);
+			this.viewRefreshTimer = null;
+			if (this.kernel.prefs.get('wordCite.column.enable')) refreshAllMainItemsViews();
+		}
 		return changed;
 	}
 
@@ -209,7 +233,11 @@ export class WordIntegrationPoller {
 		let guard: ReturnType<typeof setTimeout> | undefined;
 		try {
 			this.updating.add(session);
-			const updatePromise = Promise.resolve().then(() => session.updateFromDocument(0))
+			const epoch = this.stopEpoch;
+			const updatePromise = Promise.resolve().then(() => {
+				if (epoch !== this.stopEpoch) throw new Error('Word polling stopped');
+				return session.updateFromDocument(0);
+			})
 				.then(() => true, () => false).finally(() => this.updating.delete(session));
 			const ok = await Promise.race([
 				updatePromise,

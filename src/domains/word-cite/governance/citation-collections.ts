@@ -207,6 +207,10 @@ export class WordCitationCollectionManager {
 			.catch((err) => this.kernel.logger.error('word-cite:collections', err));
 	}
 
+	whenIdle(): Promise<void> {
+		return this.syncQueue;
+	}
+
 	clearAll(): Promise<void> {
 		const run = this.syncQueue.then(async () => {
 			for (const [win, timer] of this.pendingTimers.entries()) {
@@ -261,73 +265,70 @@ export class WordCitationCollectionManager {
 			}
 		}
 
+		for (const ses of sessions) {
+			try { await this.syncDocument(ses, ZoteroObj); }
+			catch (error) { this.kernel.logger.error('word-cite:collection-sync', error); }
+		}
+	}
+
+	private async syncDocument(ses: WordSessionRecord, ZoteroObj: any): Promise<void> {
 		const userLibID = ZoteroObj.Libraries.userLibraryID;
 		const hostItems = ZoteroObj.Items;
-
-		for (const ses of sessions) {
-			let col = this.sessionCollections.get(ses.sessionID);
-			const colName = ses.displayName;
-			if (!col || col.deleted) {
-				col = new ZoteroObj.Collection();
-				col._isBridgeFlowCollection = true;
-				col.libraryID = userLibID;
-				col.name = colName;
-				try {
-					col.addRelation?.(TEMP_COLLECTION_RELATION, TEMP_COLLECTION_MARKER);
-				} catch { /* ignore */ }
-				if (col.key) this.trackedCollectionKeys.add(String(col.key));
-				await col.saveTx?.({ skipSelect: true });
-				if (col.key) {
-					this.trackedCollectionKeys.add(String(col.key));
-					this.savePersistedKeys();
-				}
-				this.sessionCollections.set(ses.sessionID, col);
-				this.repositionAllViews(ZoteroObj);
-			} else if (col.name !== colName) {
-				const prevName = col.name;
-				col.name = colName;
-				try {
-					await col.saveTx?.({ skipSelect: true });
-					this.repositionAllViews(ZoteroObj);
-				} catch {
-					col.name = prevName;
-				}
-			}
-
-			const targetIDs = [...ses.itemCitations.keys()].filter((id) => {
-				if (!Number.isSafeInteger(id) || id <= 0) return false;
-				if (typeof hostItems?.get !== 'function') return true;
-				const item = hostItems.get(id);
-				if (!item) return false;
-				const inTrash = typeof item.inTrash === 'function' ? item.inTrash() === true : item.inTrash === true;
-				if (item.deleted === true || inTrash) return false;
-				if (item.libraryID != null && col.libraryID != null && item.libraryID !== col.libraryID) return false;
-				return typeof item.isTopLevelItem !== 'function' || item.isTopLevelItem();
-			});
-
-			const existingRaw: any[] = col.getChildItems?.(true) || [];
-			const existingIDs = existingRaw
-				.map((x) => (typeof x === 'number' ? x : Number(x?.id || 0)))
-				.filter((id) => Number.isSafeInteger(id) && id > 0);
-			const targetSet = new Set(targetIDs);
-			const currentSet = new Set(existingIDs);
-			const toRemove = existingIDs.filter((id) => !targetSet.has(id));
-			const toAdd = targetIDs.filter((id) => !currentSet.has(id));
-			if (!toRemove.length && !toAdd.length) continue;
-
+		let col = this.sessionCollections.get(ses.sessionID);
+		const colName = ses.displayName;
+		if (!col || col.deleted) {
+			col = new ZoteroObj.Collection();
+			col._isBridgeFlowCollection = true;
+			col.libraryID = userLibID;
+			col.name = colName;
 			try {
-				if (typeof ZoteroObj.DB?.executeTransaction === 'function') {
-					await ZoteroObj.DB.executeTransaction(async () => {
-						if (toRemove.length) await col.removeItems?.(toRemove);
-						if (toAdd.length) await col.addItems?.(toAdd);
-					});
-				} else {
-					if (toRemove.length) await col.removeItems?.(toRemove);
-					if (toAdd.length) await col.addItems?.(toAdd);
-				}
-			} catch (err) {
-				this.kernel.logger.error('word-cite:collection-sync', err);
+				col.addRelation?.(TEMP_COLLECTION_RELATION, TEMP_COLLECTION_MARKER);
+			} catch { /* ignore */ }
+			if (col.key) this.trackedCollectionKeys.add(String(col.key));
+			await col.saveTx?.({ skipSelect: true });
+			if (col.key) {
+				this.trackedCollectionKeys.add(String(col.key));
+				this.savePersistedKeys();
 			}
+			this.sessionCollections.set(ses.sessionID, col);
+			this.repositionAllViews(ZoteroObj);
+		} else if (col.name !== colName) {
+			const prevName = col.name;
+			col.name = colName;
+			try {
+				await col.saveTx?.({ skipSelect: true });
+				this.repositionAllViews(ZoteroObj);
+			} catch {
+				col.name = prevName;
+			}
+		}
+		const targetIDs = [...ses.itemCitations.keys()].filter((id) => {
+			if (!Number.isSafeInteger(id) || id <= 0) return false;
+			if (typeof hostItems?.get !== 'function') return true;
+			const item = hostItems.get(id);
+			if (!item) return false;
+			const inTrash = typeof item.inTrash === 'function' ? item.inTrash() === true : item.inTrash === true;
+			if (item.deleted === true || inTrash) return false;
+			if (item.libraryID != null && col.libraryID != null && item.libraryID !== col.libraryID) return false;
+			return typeof item.isTopLevelItem !== 'function' || item.isTopLevelItem();
+		});
+		const existingRaw: any[] = col.getChildItems?.(true) || [];
+		const existingIDs = existingRaw
+			.map((x) => (typeof x === 'number' ? x : Number(x?.id || 0)))
+			.filter((id) => Number.isSafeInteger(id) && id > 0);
+		const targetSet = new Set(targetIDs);
+		const currentSet = new Set(existingIDs);
+		const toRemove = existingIDs.filter((id) => !targetSet.has(id));
+		const toAdd = targetIDs.filter((id) => !currentSet.has(id));
+		if (!toRemove.length && !toAdd.length) return;
+		if (typeof ZoteroObj.DB?.executeTransaction === 'function') {
+			await ZoteroObj.DB.executeTransaction(async () => {
+				if (toRemove.length) await col.removeItems?.(toRemove);
+				if (toAdd.length) await col.addItems?.(toAdd);
+			});
+		} else {
+			if (toRemove.length) await col.removeItems?.(toRemove);
+			if (toAdd.length) await col.addItems?.(toAdd);
 		}
 	}
 

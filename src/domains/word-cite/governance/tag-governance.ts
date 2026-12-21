@@ -12,7 +12,7 @@ const MANAGED_TAG_IDS_PREF = 'extensions.zotero.bridgeflow.wordCite.managedTagIt
 const defaultResolveItem = (id: number): any => (globalThis as any).Zotero?.Items?.get?.(id);
 
 export class CitationTagGovernance {
-	private readonly managedItemIDs = new Set<number>();
+	private managed = new Map<number, string>();
 	private activeTagText: string;
 	private syncQueue: Promise<{ added: number; removed: number }> = Promise.resolve({ added: 0, removed: 0 });
 
@@ -35,20 +35,38 @@ export class CitationTagGovernance {
 			}
 			for (const id of ids) {
 				const n = Number(id);
-				if (Number.isSafeInteger(n) && n > 0) this.managedItemIDs.add(n);
+				if (Number.isSafeInteger(n) && n > 0) this.managed.set(n, this.activeTagText);
+			}
+			// Unwritable items can still carry an older tag across a rename.
+			for (const pair of Array.isArray(parsed?.pending) ? parsed.pending : []) {
+				if (!Array.isArray(pair)) continue;
+				const [id, tag] = pair;
+				if (Number.isSafeInteger(id) && id > 0 && typeof tag === 'string' && tag.trim()) {
+					this.managed.set(id, this.sanitizeTagText(tag));
+				}
 			}
 		} catch { /* ignore */ }
 	}
 
 	private savePersistedIDs(): void {
 		try {
-			const payload = JSON.stringify({ tag: this.activeTagText, ids: [...this.managedItemIDs] });
+			const ids: number[] = [];
+			const pending: [number, string][] = [];
+			for (const [id, tag] of this.managed) {
+				if (tag === this.activeTagText) ids.push(id);
+				else pending.push([id, tag]);
+			}
+			const payload = JSON.stringify({ tag: this.activeTagText, ids, pending });
 			(globalThis as any).Zotero?.Prefs?.set?.(MANAGED_TAG_IDS_PREF, payload, true);
 		} catch { /* ignore */ }
 	}
 
+	async whenIdle(): Promise<void> {
+		await this.syncQueue;
+	}
+
 	get managedCount(): number {
-		return this.managedItemIDs.size;
+		return this.managed.size;
 	}
 
 	sanitizeTagText(raw: string): string {
@@ -90,84 +108,60 @@ export class CitationTagGovernance {
 		const enabled = !forceDisable && this.prefs.get('wordCite.citationTags.enable');
 		const nextTag = this.sanitizeTagText(this.prefs.get('wordCite.citationTags.text'));
 		const userLibID = Number((globalThis as any).Zotero?.Libraries?.userLibraryID || 0);
-		let added = 0;
-		let removed = 0;
-		const saveItemInTx = async (item: any): Promise<void> => {
-			if (typeof (globalThis as any).Zotero?.DB?.executeTransaction === 'function' && typeof item?.save === 'function') {
-				await item.save({ skipDateModifiedUpdate: true });
-			} else {
-				await item?.saveTx?.({ skipDateModifiedUpdate: true });
+		const db = (globalThis as any).Zotero?.DB;
+		const batch = typeof db?.executeTransaction === 'function';
+		const staged = new Map(this.managed);
+		const ids = new Set(staged.keys());
+		if (enabled) for (const id of citedUnion) ids.add(id);
+		const undo: Array<() => void> = [];
+		let added = 0, removed = 0;
+		const apply = async () => {
+			for (const id of ids) {
+				const item = await this.resolveWithAsyncFallback(id, resolveItem);
+				if (!isItemWritable(item) || (userLibID > 0 && item.libraryID != null && item.libraryID !== userLibID)) continue;
+				const previous = staged.get(id);
+				const wanted = enabled && citedUnion.has(id);
+				if (typeof item.hasTag !== 'function') continue;
+				const drop = previous && (!wanted || previous !== nextTag) && item.hasTag(previous);
+				const add = wanted && !item.hasTag(nextTag);
+				if (drop || add) {
+					// Never borrow ownership of a tag that was already present before this write.
+					if (drop && previous) {
+						undo.push(() => { if (!item.hasTag(previous)) item.addTag(previous); });
+						item.removeTag(previous);
+					}
+					if (add) {
+						undo.push(() => { if (item.hasTag(nextTag)) item.removeTag(nextTag); });
+						item.addTag(nextTag);
+					}
+					const options = { skipDateModifiedUpdate: true };
+					if (batch) await item.save(options);
+					else await item.saveTx(options);
+					if (!batch) undo.length = 0;
+					if (drop) removed++;
+					if (add) added++;
+				}
+				if (wanted && (add || previous === nextTag)) staged.set(id, nextTag);
+				else staged.delete(id);
 			}
 		};
-		const runBatch = async <T>(work: () => Promise<T>): Promise<T> => {
-			const db = (globalThis as any).Zotero?.DB;
-			return typeof db?.executeTransaction === 'function' ? db.executeTransaction(work) : work();
+		const publish = () => {
+			this.managed = staged;
+			this.activeTagText = nextTag;
+			this.savePersistedIDs();
 		};
-		const stagedManaged = new Set(this.managedItemIDs);
-		let stagedTag = this.activeTagText;
-		const outcome = await runBatch(async () => {
-			if (nextTag !== stagedTag) {
-				const prevTag = stagedTag;
-				let skippedRename = false;
-				for (const id of [...stagedManaged]) {
-					const item = await this.resolveWithAsyncFallback(id, resolveItem);
-					if (!isItemWritable(item)) {
-						skippedRename = true;
-						continue;
-					}
-					if (item.hasTag?.(prevTag)) {
-						item.removeTag?.(prevTag);
-						if (enabled && citedUnion.has(id)) item.addTag?.(nextTag);
-						await saveItemInTx(item);
-					}
-				}
-				if (!skippedRename) stagedTag = nextTag;
+		try {
+			if (batch && ids.size) await db.executeTransaction(apply);
+			else await apply();
+		} catch (error) {
+			// A database rollback need not undo mutations on already loaded item objects.
+			for (const restore of undo.reverse()) {
+				try { restore(); } catch { /* keep the original failure */ }
 			}
-
-			if (!enabled) {
-				for (const id of [...stagedManaged]) {
-					const item = await this.resolveWithAsyncFallback(id, resolveItem);
-					if (!isItemWritable(item)) continue;
-					if (item.hasTag?.(stagedTag)) {
-						item.removeTag?.(stagedTag);
-						await saveItemInTx(item);
-						removed++;
-					}
-					stagedManaged.delete(id);
-				}
-				return { added, removed };
-			}
-
-			for (const id of citedUnion) {
-				const item = await this.resolveWithAsyncFallback(id, resolveItem);
-				if (!isItemWritable(item)) continue;
-				if (userLibID > 0 && item.libraryID != null && item.libraryID !== userLibID) continue;
-				if (!item.hasTag?.(stagedTag)) {
-					item.addTag?.(stagedTag);
-					await saveItemInTx(item);
-					stagedManaged.add(id);
-					added++;
-				}
-			}
-
-			for (const id of [...stagedManaged]) {
-				if (citedUnion.has(id)) continue;
-				const item = await this.resolveWithAsyncFallback(id, resolveItem);
-				if (isItemWritable(item) && item.hasTag?.(stagedTag)) {
-					item.removeTag?.(stagedTag);
-					await saveItemInTx(item);
-					removed++;
-				}
-				if (item || typeof (globalThis as any).Zotero?.Items?.getAsync === 'function' || resolveItem !== defaultResolveItem) {
-					stagedManaged.delete(id);
-				}
-			}
-			return { added, removed };
-		});
-		this.activeTagText = stagedTag;
-		this.managedItemIDs.clear();
-		for (const id of stagedManaged) this.managedItemIDs.add(id);
-		this.savePersistedIDs();
-		return outcome;
+			if (!batch) publish();
+			throw error;
+		}
+		publish();
+		return { added, removed };
 	}
 }

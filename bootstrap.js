@@ -34,16 +34,16 @@ async function startup({ id, version, rootURI }) {
 		}).catch(() => {});
 		await bridgeflow.start();
 	} catch (error) {
-		if (generation === startupGeneration) shutdown();
+		if (generation === startupGeneration) await shutdown();
 		throw error;
 	}
 }
 
-function shutdown(_data, reason) {
+async function shutdown(_data, reason) {
 	startupGeneration++;
 	const bridgeflow = Zotero?.zoterobridgeflow;
 	try {
-		bridgeflow?.shutdown();
+		await bridgeflow?.shutdown();
 	} catch (error) {
 		Zotero?.logError?.(error);
 	} finally {

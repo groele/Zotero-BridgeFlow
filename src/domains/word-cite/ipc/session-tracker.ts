@@ -1,23 +1,9 @@
 import type { TypedEventBus } from '../../../kernel/event-bus.ts';
-import type { CitationBadgeInfo, CitationSessionSummary, CitationSnapshotPayload, OrphanCitationInfo } from '../../../kernel/types.ts';
+import type { CitationBadgeInfo, CitationSessionSummary, CitationSnapshotPayload } from '../../../kernel/types.ts';
 import type { Win32BridgeService } from '../../../services/win32-bridge.ts';
 
-export interface WordSessionRecord {
-	readonly sessionID: string;
-	readonly documentPath: string;
-	readonly displayName: string;
-	readonly itemCitations: ReadonlyMap<number, { ordinal: number; shortText: string; occurrences?: number }>;
-	readonly orphans: readonly OrphanCitationInfo[];
-	readonly delayCitationUpdates?: boolean;
-}
-
-interface RawWordSession {
-	sessionID: string;
-	documentPath: string;
-	citations: ReadonlyArray<{ itemID: number; ordinal: number; shortText: string; occurrences?: number }>;
-	orphans?: readonly OrphanCitationInfo[];
-	delayCitationUpdates?: boolean;
-}
+import type { WordSessionRecord, RawWordSession } from './session-types.ts';
+export type { WordSessionRecord } from './session-types.ts';
 
 export function extractDocumentBaseName(rawPath: string): string {
 	let cleaned = String(rawPath || '').replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -179,7 +165,10 @@ export class WordSessionTracker {
 			for (let i = 0; i < rawOrphans.length; i++) {
 				const a = session.orphans[i];
 				const b = rawOrphans[i];
-				if (!a || !b || a.key !== b.key || a.kind !== b.kind || a.ordinal !== b.ordinal || a.title !== b.title) return false;
+				if (!a || !b || a.key !== b.key || a.kind !== b.kind || a.ordinal !== b.ordinal || a.title !== b.title
+					|| a.shortText !== b.shortText || a.authorYear !== b.authorYear || a.itemID !== b.itemID
+					|| JSON.stringify(a.uris) !== JSON.stringify(b.uris)
+					|| JSON.stringify(a.itemData) !== JSON.stringify(b.itemData)) return false;
 			}
 			const entries = session.itemCitations.entries();
 			for (const citation of raw.citations) {
@@ -197,9 +186,13 @@ export class WordSessionTracker {
 	 * Updates tracked sessions from Zotero.Integration snapshots (or test fixtures)
 	 * and emits `citation:snapshot-updated` only when the deterministic fingerprint changes.
 	 */
-	syncSessions(rawSessions: readonly RawWordSession[]): boolean {
+	syncSessions(rawSessions: readonly RawWordSession[], committedID?: string): boolean {
+		const selectDocument = () => {
+			if (committedID && this.sessions.has(committedID)) this.activeSessionID = committedID;
+			else this.syncForegroundActiveSession();
+		};
 		if (this.matchesPreviousInput(rawSessions)) {
-			this.syncForegroundActiveSession();
+			selectDocument();
 			if (this.activeSessionID === this.fingerprintedActiveID) return false;
 			this.recordActiveChange();
 			return true;
@@ -234,7 +227,7 @@ export class WordSessionTracker {
 			this.activeSessionID = rawSessions[0].sessionID;
 		}
 
-		this.syncForegroundActiveSession();
+		selectDocument();
 
 		this.firstCitationByItem = null;
 		const fingerprint = this.computeFingerprint();
@@ -256,20 +249,16 @@ export class WordSessionTracker {
 		const docExtRe = /\.(?:docx|docm|doc|dotx|dotm|rtf|odt)$/i;
 		const fgBase = extractDocumentBaseName(`window-title:${rawFg}`).toLowerCase();
 		const fgStem = fgBase.replace(docExtRe, '');
-		const fgLower = rawFg.toLowerCase();
 		const exactMatches: string[] = [];
-		const fuzzyMatches: string[] = [];
 		for (const ses of this.sessions.values()) {
 			const base = extractDocumentBaseName(ses.documentPath).toLowerCase();
 			const stem = base.replace(docExtRe, '');
 			if (!base) continue;
 			if (fgBase === base || fgBase === stem || (fgStem && fgStem === stem)) {
 				exactMatches.push(ses.sessionID);
-			} else if (fgLower.includes(base) || (stem && fgLower.includes(stem))) {
-				fuzzyMatches.push(ses.sessionID);
 			}
 		}
-		const matches = exactMatches.length > 0 ? exactMatches : fuzzyMatches;
+		const matches = exactMatches;
 		if (matches.length !== 1) return false;
 		if (this.activeSessionID === matches[0]) return false;
 		this.activeSessionID = matches[0];

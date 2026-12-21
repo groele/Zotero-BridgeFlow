@@ -114,7 +114,7 @@ export class DragCiteController {
 
 	private async runInsert(
 		source: readonly any[] | (() => Promise<readonly any[]>),
-		drop: boolean, onInserted?: (sessionID: string) => void, sourceWindow?: AbortSignal,
+		drop: boolean, onInserted?: (sessionID: string) => void, sourceWindow?: AbortSignal, owner?: Window,
 	): Promise<WordInsertResult> {
 		if (!this.kernel.prefs.get('modules.wordCite.enable')) return 'unavailable';
 		if (this.inserting) {
@@ -124,7 +124,7 @@ export class DragCiteController {
 		this.inserting = true;
 		const generation = this.generation;
 		const dragGeneration = this.dragGeneration;
-		const isCurrent = () => !sourceWindow?.aborted && generation === this.generation && this.kernel.prefs.get('modules.wordCite.enable')
+		const isCurrent = () => !sourceWindow?.aborted && !owner?.closed && generation === this.generation && this.kernel.prefs.get('modules.wordCite.enable')
 			&& (!drop || (dragGeneration === this.dragGeneration && this.kernel.prefs.get('wordCite.dragCite.enable')));
 		try {
 			if (drop) {
@@ -197,9 +197,9 @@ export class DragCiteController {
 	}
 
 	insertItems(
-		items: readonly any[] | (() => Promise<readonly any[]>), onInserted?: (sessionID: string) => void,
+		items: readonly any[] | (() => Promise<readonly any[]>), onInserted?: (sessionID: string) => void, owner?: Window,
 	): Promise<WordInsertResult> {
-		return this.runInsert(items, false, onInserted);
+		return this.runInsert(items, false, onInserted, undefined, owner);
 	}
 
 	cancelDrags(): void {

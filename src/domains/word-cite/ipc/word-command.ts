@@ -3,6 +3,13 @@ import type { Disposable } from '../../../kernel/types.ts';
 
 export type WordCommandResult = 'completed' | 'busy' | 'cancelled' | 'unavailable';
 
+export function releaseWordPatches(kernel: PluginKernel, disposers: Disposable[]): void {
+	for (const dispose of disposers.reverse()) {
+		try { dispose(); }
+		catch (error) { kernel.logger.error('word-cite:release-patch', error); }
+	}
+}
+
 const inFlight = new WeakSet<object>();
 
 /** Track the native command separately from execCommand, which handles and swallows errors. */
@@ -91,7 +98,7 @@ export async function runWordCommand(
 		kernel.logger.error(`word-cite:${command}`, error);
 		return 'unavailable';
 	} finally {
-		for (const dispose of disposers.reverse()) dispose();
-		inFlight.delete(integration);
+		try { releaseWordPatches(kernel, disposers); }
+		finally { inFlight.delete(integration); }
 	}
 }

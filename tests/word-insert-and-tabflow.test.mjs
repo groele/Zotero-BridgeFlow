@@ -40,6 +40,7 @@ test('WordCite: transactional native Word citation insertion, getActiveDocument 
 	let prepare = () => {};
 	let afterInsert = () => {};
 	let refreshedCode;
+	let rejectDelete = false;
 	class Cancelled extends Error {}
 
 	class MockSession {
@@ -53,7 +54,14 @@ test('WordCite: transactional native Word citation insertion, getActiveDocument 
 				async getCode() { return code; },
 				async getNoteIndex() { return 0; },
 				async equals(other) { return this === other; },
-				async delete() { deletedFields.push('deleted'); },
+				async delete() {
+					if (rejectDelete) {
+						rejectDelete = false;
+						refreshedCode = 'ADDIN USER_FIELD';
+						throw Error('RPC_E_CALL_REJECTED');
+					}
+					deletedFields.push('deleted');
+				},
 			};
 			return this.rawField;
 		}
@@ -233,6 +241,16 @@ test('WordCite: transactional native Word citation insertion, getActiveDocument 
 	assert.equal(kernel.runtime.pendingPatchCount, 0);
 	assert.equal(appObj.getActiveDocument, origGetActive);
 	assert.equal(MockInterface.prototype.addEditCitation, origCommand);
+
+	// Never retry a destructive operation on a proxy whose field code has changed.
+	repeatCite = false;
+	throwOnAddCitation = true;
+	rejectDelete = true;
+	const previousDeletes = deletedFields.length;
+	assert.equal(await insert(), 'uncertain-write');
+	assert.equal(deletedFields.length, previousDeletes);
+	refreshedCode = undefined;
+	throwOnAddCitation = false;
 
 	// First-time doc-prefs dialog flow + delayCitationUpdates (fieldIndex === -1) + canInsertField guard
 	repeatCite = false;

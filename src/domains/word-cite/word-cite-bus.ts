@@ -135,6 +135,7 @@ export async function executeWordInsertItems(
 	host: WordCiteBusHost,
 	itemIDs: readonly number[],
 	requestId?: string,
+	win?: Window,
 ): Promise<WordInsertResultPayload> {
 	const { kernel, tracker, dragCite } = host;
 	if (!host.isActive()) return { requestId, status: 'unavailable', documentName: '', itemCount: 0 };
@@ -162,7 +163,7 @@ export async function executeWordInsertItems(
 			return [...items.values()];
 		}, (sessionID) => {
 			documentName = receiptDocumentName(tracker.getSession(sessionID));
-		});
+		}, win);
 	} catch (err) {
 		kernel.logger.error('word-cite:insert-request', err);
 	}
@@ -178,8 +179,8 @@ export async function executeWordRefresh(
 	if (!host.isActive()) return { requestId, ok: false, documentName: '' };
 	const session = sessionID ? tracker.getSession(sessionID) : tracker.getActiveSession();
 	const docName = receiptDocumentName(session);
-	const ok = (!sessionID || !!session) && await refreshActiveWordDocument(kernel, sessionID);
-	if (ok) void poller.notifyCommittedSession().catch((err) => kernel.logger.error('word-cite:poll', err));
+	const ok = (!sessionID || !!session) && await refreshActiveWordDocument(kernel, session?.sessionID, host.isActive);
+	if (ok && host.isActive()) void poller.notifyCommittedSession().catch((err) => kernel.logger.error('word-cite:poll', err));
 	return { requestId, ok, documentName: docName };
 }
 
@@ -222,19 +223,19 @@ export async function executeWordRecoverOrphans(
 		const changed = result.restoredCount > 0 || result.importedCount > 0
 			|| (result.existingCount ?? 0) > 0 || (result.relinkedCount ?? 0) > 0;
 		let refreshed = false;
-		if (changed) {
+		if (changed && host.isActive()) {
 			if (kernel.prefs.get('wordCite.orphans.autoRefreshWord') && canSafelyAutoRefreshSession(tracker, win32, targetSession.sessionID)) {
-				refreshed = await refreshActiveWordDocument(kernel, targetSession.sessionID).catch((err) => {
+				refreshed = await refreshActiveWordDocument(kernel, targetSession.sessionID, host.isActive).catch((err) => {
 					kernel.logger.error('word-cite:recover-refresh', err);
 					return false;
 				});
 			}
-			await host.resyncNow().catch((err) => kernel.logger.error('word-cite:recover-resync', err));
+			if (host.isActive()) await host.resyncNow().catch((err) => kernel.logger.error('word-cite:recover-resync', err));
 		}
 		const payload: WordRecoverOrphansResultPayload = {
 			...result, sessionID: targetSession.sessionID, ...(refreshed ? { refreshed: true } : {}), requestId,
 		};
-		if (source === 'spotlight') showSpotlightRecoverToast(targetSession.displayName, payload);
+		if (host.isActive() && source === 'spotlight') showSpotlightRecoverToast(targetSession.displayName, payload);
 		return payload;
 	} catch (err) {
 		kernel.logger.error('word-cite:recover-orphans', err);
@@ -254,8 +255,8 @@ export function createWordCitePort(
 ): WordCitePort {
 	return {
 		getSnapshot: () => (host.isActive() ? buildWordCitationSnapshot(host.tracker) : null),
-		citeCurrentSelection: (win) => citeCurrentSelection(win),
-		insertItems: (itemIDs, _win, requestId) => executeWordInsertItems(host, itemIDs, requestId),
+		citeCurrentSelection: async (win) => { if (host.isActive()) await citeCurrentSelection(win); },
+		insertItems: (itemIDs, win, requestId) => executeWordInsertItems(host, itemIDs, requestId, win),
 		refreshActiveDocument: (sessionID, requestId) => executeWordRefresh(host, sessionID, requestId),
 		switchSession: (sessionID) => executeWordSwitchSession(host, sessionID),
 		selectCollection: (sessionID, win) => executeWordSelectCollection(host, sessionID, win),
@@ -267,12 +268,12 @@ export function registerWordCiteBusHandlers(host: WordCiteBusHost, disposables: 
 	const { kernel, tracker } = host;
 
 	disposables.add(
-		kernel.bus.on('word:insert-items-request', async ({ itemIDs, requestId }) => {
+		kernel.bus.on('word:insert-items-request', async ({ itemIDs, requestId, win }) => {
 			if (!host.isActive()) {
 				kernel.bus.emit('word:insert-result', { requestId, status: 'unavailable', documentName: '', itemCount: 0 });
 				return;
 			}
-			kernel.bus.emit('word:insert-result', await executeWordInsertItems(host, itemIDs, requestId));
+			kernel.bus.emit('word:insert-result', await executeWordInsertItems(host, itemIDs, requestId, win));
 		}),
 	);
 
