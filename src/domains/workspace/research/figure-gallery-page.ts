@@ -3,12 +3,13 @@ import { tLocale } from '../../../kernel/locale.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import type { WorkspaceStateStore } from '../store/state-store.ts';
 import { openFigureDetailModal, type FigureDetailPatch } from './figure-gallery-detail.ts';
-import { buildFigureDeskSeed, findFigureCardById, findSeedFigureMatch, focusElementWithoutScroll, loadHighResFigureImage } from './figure-gallery-detail-loader.ts';
+import { copyVisualFigureImage, downloadVisualFigureImage, findFigureCardById, findSeedFigureMatch, focusElementWithoutScroll, loadHighResFigureImage, preloadAdjacentFigureImages, removeVisualFigureItem, saveVisualFigureEdit } from './figure-gallery-detail-loader.ts';
+import { buildFiguresMarkdownDigest, downloadTextFile } from './figure-gallery-export.ts';
 import { renderFigureMasonryGrid } from './figure-gallery-grid.ts';
-import { buildVisualFigureItems, filterVisualFigures, jumpToVisualFigure, loadVisualFigureImage, type VisualFigureItem, type VisualFigureKindFilter } from './figure-gallery-model.ts';
+import { buildVisualFigureItems, filterVisualFigures, jumpToVisualFigure, loadVisualFigureImage, sortVisualFigures, type VisualFigureItem, type VisualFigureKindFilter, type VisualFigureSortMode } from './figure-gallery-model.ts';
 import { ensureFigureGalleryStyles } from './figure-gallery-styles.ts';
-import { UNCATEGORIZED_FILTER } from './figure-library.ts';
-import { FIGURE_LIBRARY_TAB_TYPE, createFigureLibraryIcon, ensureFigureLibraryTabIconStyle } from './figure-library-icon.ts';
+import { createFigureBatchBar, createFigureGalleryTopbar, type FigureGalleryLayoutMode } from './figure-gallery-topbar.ts';
+import { FIGURE_LIBRARY_TAB_TYPE, ensureFigureLibraryTabIconStyle } from './figure-library-icon.ts';
 import { sources } from './sources.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
@@ -25,7 +26,7 @@ export interface OpenFigureLibraryPageOptions {
 	readonly kernel: PluginKernel;
 	readonly store: WorkspaceStateStore;
 	readonly seed?: FigureLibrarySeed;
-	readonly onOpenResearchDesk: (seed?: FigureLibrarySeed) => void;
+	readonly onOpenResearchDesk?: (seed?: FigureLibrarySeed) => void;
 }
 
 interface ActiveGalleryHandle {
@@ -60,7 +61,7 @@ export function closeAllFigureLibraryPages(): void {
 }
 
 export function openFigureLibraryPage(opts: OpenFigureLibraryPageOptions): boolean {
-	const { win, kernel, store, onOpenResearchDesk } = opts;
+	const { win, kernel, store } = opts;
 	const doc = win?.document;
 	if (!doc) return false;
 	const tabs = (win as Window & { Zotero_Tabs?: FigureTabHost }).Zotero_Tabs;
@@ -86,6 +87,10 @@ export function openFigureLibraryPage(opts: OpenFigureLibraryPageOptions): boole
 	const AbortCtor = (win as Window & typeof globalThis).AbortController ?? globalThis.AbortController;
 	let kindFilter: VisualFigureKindFilter = 'all';
 	let categoryFilter = '';
+	let sortMode: VisualFigureSortMode = 'paper';
+	let layoutMode: FigureGalleryLayoutMode = 'masonry';
+	let batchMode = false;
+	const selectedIds = new Set<string>();
 	let queryText = '';
 	let renderAbort = new AbortCtor();
 	let observer: IntersectionObserver | null = null;
@@ -117,110 +122,79 @@ export function openFigureLibraryPage(opts: OpenFigureLibraryPageOptions): boole
 	const renderInto = (hostEl: HTMLElement): { page: HTMLElement; dispose: () => void; focusSeed: (seed?: FigureLibrarySeed) => void } => {
 		const page = el(doc, 'div', 'zbf-fl-page');
 		page.id = FIGURE_LIBRARY_PAGE_ID;
-		const topbar = el(doc, 'header', 'zbf-fl-topbar');
-		const brand = el(doc, 'div', 'zbf-fl-brand');
-		const brandIcon = createFigureLibraryIcon(doc, 20);
-		brandIcon.setAttribute('class', 'zbf-fl-brand-icon');
-		const titleEl = el(doc, 'h1', 'zbf-fl-title', t('图表素材库', 'Figure Library'));
-		const totalEl = el(doc, 'span', 'zbf-fl-total', '0');
-		brand.append(brandIcon as unknown as Node, titleEl, totalEl);
 
-		const filters = el(doc, 'div', 'zbf-fl-filters');
-		const search = el(doc, 'input', 'zbf-fl-search');
-		search.type = 'search';
-		search.placeholder = t('搜索图号、文献、分类或备注…', 'Search figures, papers, tags…');
-		search.setAttribute('aria-label', search.placeholder);
-		search.addEventListener('input', () => { queryText = search.value; renderGrid(); });
-
-		const pills = el(doc, 'div', 'zbf-fl-pills');
-		for (const spec of [
-			{ value: 'all' as const, label: t('全部', 'All') },
-			{ value: 'figure' as const, label: t('插图', 'Figures') },
-			{ value: 'table' as const, label: t('表格', 'Tables') },
-		]) {
-			const btn = el(doc, 'button', 'zbf-fl-pill', spec.label);
-			btn.type = 'button';
-			btn.setAttribute('data-kind', spec.value);
-			btn.setAttribute('aria-pressed', String(kindFilter === spec.value));
-			btn.addEventListener('click', () => {
-				kindFilter = spec.value;
-				pills.querySelectorAll('.zbf-fl-pill').forEach((n) => n.setAttribute('aria-pressed', String(n === btn)));
+		const topbarCtrl = createFigureGalleryTopbar({
+			doc,
+			initialKind: kindFilter,
+			initialSort: sortMode,
+			initialLayout: layoutMode,
+			onQueryChange: (q) => { queryText = q; renderGrid(); },
+			onKindChange: (k) => { kindFilter = k; renderGrid(); },
+			onCategoryChange: (c) => { categoryFilter = c; renderGrid(); },
+			onSortChange: (s) => { sortMode = s; renderGrid(); },
+			onLayoutChange: (l) => { layoutMode = l; renderGrid(); },
+			onBatchModeToggle: (active) => {
+				batchMode = active;
+				if (!active) selectedIds.clear();
 				renderGrid();
-			});
-			pills.appendChild(btn);
-		}
-
-		const catSelect = el(doc, 'select', 'zbf-fl-cat');
-		catSelect.setAttribute('aria-label', t('按分类筛选', 'Filter by category'));
-		catSelect.addEventListener('change', () => { categoryFilter = catSelect.value; renderGrid(); });
-		filters.append(search, pills, catSelect);
-
-		const topActions = el(doc, 'div', 'zbf-fl-top-actions');
-		const deskBtn = el(doc, 'button', 'zbf-fl-btn', t('高级科研工作区', 'Research Desk'));
-		deskBtn.type = 'button';
-		deskBtn.title = t('打开完整科研工作区（证据矩阵、跨图对照、审稿与导出）', 'Open full Research Desk (evidence matrix, comparison, export)');
-		deskBtn.addEventListener('click', () => { onOpenResearchDesk(); });
-		topActions.appendChild(deskBtn);
-		topbar.append(brand, filters, topActions);
+			},
+		});
 
 		const scroll = el(doc, 'main', 'zbf-fl-scroll');
-		page.append(topbar, scroll);
-		hostEl.replaceChildren(page);
 
-		const syncCategoryOptions = (allItems: readonly VisualFigureItem[]): string[] => {
-			const cats = [...new Set(allItems.map((it) => it.category.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-			const hasUncat = allItems.some((it) => !it.category.trim());
-			const prev = categoryFilter;
-			catSelect.replaceChildren();
-			const addOpt = (value: string, label: string) => {
-				const opt = el(doc, 'option', '', label);
-				opt.value = value;
-				catSelect.appendChild(opt);
-			};
-			addOpt('', t('全部分类', 'All categories'));
-			if (hasUncat) addOpt(UNCATEGORIZED_FILTER, t('未分类', 'Uncategorized'));
-			for (const c of cats) addOpt(c, c);
-			if ([...catSelect.options].some((o) => o.value === prev)) catSelect.value = prev;
-			else { categoryFilter = ''; catSelect.value = ''; }
-			return cats;
-		};
-
-		const saveEdit = async (item: VisualFigureItem, patch: FigureDetailPatch): Promise<boolean> => {
-			if (item.origin === 'bookmark' && item.bookmark) {
-				return store.figureBookmarks.update(item.bookmark.id, {
-					figure: patch.figure,
-					category: patch.category,
-					note: patch.note,
-				});
-			}
-			if (item.evidence) {
-				const snap = { ...item.evidence };
-				item.evidence.figure = patch.figure;
-				item.evidence.field = patch.category;
-				item.evidence.excerpt = patch.note;
-				if (await store.research.save()) { renderGrid(); return true; }
-				Object.assign(item.evidence, snap);
-				return false;
-			}
-			return false;
-		};
-
-		const removeItem = async (item: VisualFigureItem): Promise<boolean> => {
-			if (item.origin === 'bookmark' && item.bookmark) return store.figureBookmarks.remove(item.bookmark.id);
-			if (item.evidence && !item.hasEvidenceFields) {
-				const idx = store.research.value.rows.indexOf(item.evidence);
-				if (idx < 0) return false;
-				store.research.value.rows.splice(idx, 1);
-				if (await store.research.save()) { renderGrid(); return true; }
-				store.research.value.rows.splice(idx, 0, item.evidence);
-				return false;
-			}
-			return false;
-		};
+		const saveEdit = (item: VisualFigureItem, patch: FigureDetailPatch) => saveVisualFigureEdit(item, patch, store, () => renderGrid());
+		const removeItem = (item: VisualFigureItem) => removeVisualFigureItem(item, store, () => renderGrid());
 
 		let currentItems: VisualFigureItem[] = [];
 		let currentFiltered: VisualFigureItem[] = [];
 		let currentCats: string[] = [];
+
+		const selectedItems = (): VisualFigureItem[] => currentFiltered.filter((it) => selectedIds.has(it.id));
+
+		const batchBar = createFigureBatchBar({
+			doc,
+			onApplyCategory: async (cat) => {
+				for (const item of selectedItems()) {
+					await saveEdit(item, { figure: item.figure, category: cat, note: item.note });
+				}
+				renderGrid();
+			},
+			onExportMarkdown: () => {
+				const picked = selectedItems();
+				if (!picked.length) return;
+				const md = buildFiguresMarkdownDigest(picked);
+				downloadTextFile(win, doc, md, 'zotero-figures-digest.md');
+			},
+			onBatchRemove: async () => {
+				const picked = selectedItems();
+				if (!picked.length) return;
+				for (const item of picked) {
+					if (await removeItem(item)) selectedIds.delete(item.id);
+				}
+				renderGrid();
+			},
+			onSelectAll: () => {
+				for (const it of currentFiltered) selectedIds.add(it.id);
+				renderGrid();
+			},
+			onClear: () => {
+				selectedIds.clear();
+				batchMode = false;
+				topbarCtrl.setBatchActive(false);
+				renderGrid();
+			},
+		});
+
+		page.append(topbarCtrl.topbar, scroll, batchBar.bar);
+		hostEl.replaceChildren(page);
+
+		const copyFigureItem = (
+			target: VisualFigureItem,
+			preferredUrl?: string | null,
+			imgEl?: HTMLImageElement | null,
+		): Promise<boolean> => copyVisualFigureImage(
+			target, store, win, doc, kernel, api, cardImageUrls.get(target.id), preferredUrl, imgEl,
+		);
 
 		const openDetail = (item: VisualFigureItem) => {
 			const savedScrollTop = Number(scroll.scrollTop || 0);
@@ -236,8 +210,10 @@ export function openFigureLibraryPage(opts: OpenFigureLibraryPageOptions): boole
 				initialImageUrl: cardImageUrls.get(item.id),
 				getPreviewUrl: (target) => cardImageUrls.get(target.id),
 				loadImage: (target, signal) => loadHighResFigureImage(target, store, win, kernel, api, signal),
+				onPreloadNeighbors: (list, idx) => preloadAdjacentFigureImages(list, idx, store, win, kernel, api),
+				onCopyImage: (target, url, imgEl) => copyFigureItem(target, url, imgEl),
+				onDownloadImage: (target, url, imgEl) => downloadVisualFigureImage(target, store, win, doc, kernel, api, cardImageUrls.get(target.id), url, imgEl),
 				onJump: (target) => jumpToVisualFigure(target, win, kernel, api),
-				onOpenResearchDesk: (target) => { onOpenResearchDesk(buildFigureDeskSeed(target, api)); },
 				onSaveEdit: saveEdit,
 				onRemove: removeItem,
 				onClose: (lastViewed) => {
@@ -258,15 +234,15 @@ export function openFigureLibraryPage(opts: OpenFigureLibraryPageOptions): boole
 			const preservedScrollTop = Number(scroll.scrollTop || 0);
 			clearMediaResources(Boolean(closeDetail));
 			currentItems = buildVisualFigureItems(store, api);
-			currentCats = syncCategoryOptions(currentItems);
-			currentFiltered = filterVisualFigures(currentItems, {
-				kind: kindFilter,
-				category: categoryFilter,
-				query: queryText,
-			});
-			totalEl.textContent = currentFiltered.length === currentItems.length
-				? String(currentItems.length)
-				: `${currentFiltered.length}/${currentItems.length}`;
+			const catSync = topbarCtrl.syncCategories(currentItems, categoryFilter);
+			currentCats = catSync.categories;
+			categoryFilter = catSync.nextCategory;
+			const filtered = filterVisualFigures(currentItems, { kind: kindFilter, category: categoryFilter, query: queryText });
+			currentFiltered = sortVisualFigures(filtered, sortMode);
+			const validIds = new Set(currentFiltered.map((it) => it.id));
+			for (const id of [...selectedIds]) if (!validIds.has(id)) selectedIds.delete(id);
+			topbarCtrl.setTotal(currentFiltered.length, currentItems.length);
+			batchBar.sync(selectedIds.size, currentFiltered.length, batchMode);
 			observer = renderFigureMasonryGrid({
 				doc,
 				win,
@@ -276,8 +252,24 @@ export function openFigureLibraryPage(opts: OpenFigureLibraryPageOptions): boole
 				signal: renderAbort.signal,
 				cardImageUrls,
 				revokers,
+				layout: layoutMode,
+				batchMode,
+				selectedIds,
 				loadImage: (target, signal) => loadVisualFigureImage(target, store, win, kernel, api, signal),
 				onOpenDetail: openDetail,
+				onToggleSelect: (target) => {
+					if (selectedIds.has(target.id)) selectedIds.delete(target.id);
+					else selectedIds.add(target.id);
+					renderGrid();
+				},
+				onResetFilters: () => {
+					queryText = '';
+					kindFilter = 'all';
+					categoryFilter = '';
+					topbarCtrl.resetFilters();
+					renderGrid();
+				},
+				onQuickCopy: (target) => copyFigureItem(target),
 				onQuickJump: (target) => { void jumpToVisualFigure(target, win, kernel, api); },
 			});
 			scroll.scrollTop = preservedScrollTop;

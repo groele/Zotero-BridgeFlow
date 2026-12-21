@@ -1,11 +1,9 @@
 import { tLocale } from '../../../kernel/locale.ts';
 import type { LoadedFigureImage } from '../../../services/figure-image-cache.ts';
-import {
-	buildFallbackImageIcon,
-	createFigureDetailStage,
-	type FigureZoomMode,
-} from './figure-gallery-detail-stage.ts';
+import { createBackdropToneControls, createFigureDetailActions, createFigureZoomControls, renderDetailRemoveSlot } from './figure-gallery-detail-actions.ts';
+import { buildFallbackImageIcon, createFigureDetailStage } from './figure-gallery-detail-stage.ts';
 import { formatPageBadge, type VisualFigureItem } from './figure-gallery-model.ts';
+import { createFigureDetailKeyHandler, createFigureDetailNavControls, createShortcutHintBar, trapModalFocus } from './figure-gallery-nav.ts';
 import { appendSafeInlineTitle, toPlainTitleText } from './figure-gallery-title.ts';
 
 export { buildFallbackImageIcon };
@@ -27,8 +25,11 @@ export interface FigureDetailOptions {
 	readonly initialImageUrl?: string;
 	readonly getPreviewUrl?: (item: VisualFigureItem) => string | undefined;
 	readonly loadImage: (item: VisualFigureItem, signal: AbortSignal) => Promise<LoadedFigureImage | null>;
+	readonly onPreloadNeighbors?: (items: readonly VisualFigureItem[], currentIndex: number) => () => void;
 	readonly onJump: (item: VisualFigureItem) => Promise<boolean>;
-	readonly onOpenResearchDesk: (item: VisualFigureItem) => void;
+	readonly onCopyImage?: (item: VisualFigureItem, imageUrl: string | null, imgEl: HTMLImageElement | null) => Promise<boolean>;
+	readonly onDownloadImage?: (item: VisualFigureItem, imageUrl: string | null, imgEl: HTMLImageElement | null) => Promise<boolean>;
+	readonly onOpenResearchDesk?: (item: VisualFigureItem) => void;
 	readonly onSaveEdit: (item: VisualFigureItem, patch: FigureDetailPatch) => Promise<boolean>;
 	readonly onRemove: (item: VisualFigureItem) => Promise<boolean>;
 	readonly onClose?: (lastViewed: VisualFigureItem) => void;
@@ -39,20 +40,6 @@ function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, classN
 	if (className) node.className = className;
 	if (text !== undefined) node.textContent = text;
 	return node;
-}
-
-function isTextInputNode(node: unknown): boolean {
-	if (!node || typeof node !== 'object') return false;
-	const target = node as {
-		tagName?: string;
-		isContentEditable?: boolean;
-		getAttribute?(name: string): string | null;
-	};
-	const tag = String(target.tagName || '').toUpperCase();
-	if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
-	if (target.isContentEditable) return true;
-	const ce = target.getAttribute?.('contenteditable');
-	return ce === '' || ce === 'true' || ce === 'plaintext-only';
 }
 
 export function openFigureDetailModal(opts: FigureDetailOptions): () => void {
@@ -79,7 +66,9 @@ export function openFigureDetailModal(opts: FigureDetailOptions): () => void {
 	stage.tabIndex = -1;
 	const stageBar = el(doc, 'div', 'zbf-fl-stage-bar');
 	const stageNav = el(doc, 'div', 'zbf-fl-stage-actions');
+	const navGroup = el(doc, 'div', 'zbf-fl-nav-group');
 	const stageRight = el(doc, 'div', 'zbf-fl-stage-actions');
+	const stageBody = el(doc, 'div', 'zbf-fl-stage-body');
 	const stageView = el(doc, 'div', 'zbf-fl-stage-view');
 
 	const prevBtn = el(doc, 'button', 'zbf-fl-btn zbf-fl-icon-btn', '‹');
@@ -96,20 +85,25 @@ export function openFigureDetailModal(opts: FigureDetailOptions): () => void {
 	nextBtn.title = t('下一张 (→)', 'Next (→)');
 	nextBtn.setAttribute('aria-label', nextBtn.title);
 
-	const zoomBtn = el(doc, 'button', 'zbf-fl-btn', t('原尺寸', '100%'));
-	zoomBtn.type = 'button';
-	const syncZoomButton = (mode: FigureZoomMode) => {
-		zoomBtn.textContent = mode === 'actual' ? t('适应窗口', 'Fit view') : t('原尺寸', '100%');
-		zoomBtn.setAttribute('aria-pressed', String(mode === 'actual'));
-	};
+	let cancelPreload: (() => void) | null = null;
+	const dimBadge = el(doc, 'span', 'zbf-fl-chip', '');
+	dimBadge.hidden = true;
 
+	const zoomControls = createFigureZoomControls(doc, () => stageCtrl);
 	const stageCtrl = createFigureDetailStage({
 		doc,
 		stageView,
 		loadImage: opts.loadImage,
-		onZoomChange: syncZoomButton,
+		onZoomChange: zoomControls.syncZoom,
+		onScaleChange: zoomControls.syncScale,
+		onImageDimensions: (w, h) => {
+			if (w > 0 && h > 0) {
+				dimBadge.textContent = `${w} × ${h} px`;
+				dimBadge.hidden = false;
+			}
+		},
 	});
-	zoomBtn.addEventListener('click', () => { stageCtrl.toggleZoom(); });
+	const bgSwatches = createBackdropToneControls(doc, stage);
 
 	const jumpBtn = el(doc, 'button', 'zbf-fl-btn zbf-fl-btn-primary', t('返回 PDF 位置', 'Go to PDF'));
 	jumpBtn.type = 'button';
@@ -121,34 +115,56 @@ export function openFigureDetailModal(opts: FigureDetailOptions): () => void {
 		} finally { jumpBtn.disabled = false; }
 	});
 
-	const infoBtn = el(doc, 'button', 'zbf-fl-btn', t('信息', 'Info'));
-	infoBtn.type = 'button';
-	infoBtn.setAttribute('aria-pressed', 'true');
-	infoBtn.addEventListener('click', () => {
+	const toggleSide = () => {
 		sideOpen = !sideOpen;
 		modal.setAttribute('data-side-open', String(sideOpen));
 		infoBtn.setAttribute('aria-pressed', String(sideOpen));
-	});
+	};
 
-	const deskBtn = el(doc, 'button', 'zbf-fl-btn', t('高级科研工作区', 'Research Desk'));
-	deskBtn.type = 'button';
+	const infoBtn = el(doc, 'button', 'zbf-fl-btn', t('信息', 'Info'));
+	infoBtn.type = 'button';
+	infoBtn.setAttribute('aria-pressed', 'true');
+	infoBtn.title = t('展开/收起信息栏 (I)', 'Toggle info drawer (I)');
+	infoBtn.addEventListener('click', toggleSide);
 
 	const closeBtn = el(doc, 'button', 'zbf-fl-btn zbf-fl-icon-btn', '✕');
 	closeBtn.type = 'button';
 	closeBtn.title = t('关闭 (Esc)', 'Close (Esc)');
 	closeBtn.setAttribute('aria-label', closeBtn.title);
 
-	stageNav.append(prevBtn, counterEl, nextBtn, zoomBtn);
-	stageRight.append(jumpBtn, infoBtn, deskBtn, closeBtn);
+	const status = el(doc, 'div', 'zbf-fl-side-status', '');
+	status.setAttribute('role', 'status');
+
+	const noteInput = el(doc, 'textarea');
+	noteInput.placeholder = t('简短记录…', 'Brief note…');
+
+	const actions = createFigureDetailActions({
+		doc,
+		win,
+		statusEl: status,
+		isClosed: () => closed,
+		getCurrentItem: currentItem,
+		getNoteText: () => noteInput.value,
+		getStage: () => stageCtrl,
+		getPreviewUrl: opts.getPreviewUrl,
+		loadImage: opts.loadImage,
+		onCopyImage: opts.onCopyImage,
+		onDownloadImage: opts.onDownloadImage,
+	});
+
+	navGroup.append(prevBtn, counterEl, nextBtn);
+	stageNav.append(navGroup, zoomControls.zoomGroup, bgSwatches);
+	stageRight.append(actions.copyBtn, actions.downloadBtn, jumpBtn, infoBtn, closeBtn);
 	stageBar.append(stageNav, stageRight);
-	stage.append(stageBar, stageView);
+	stageBody.appendChild(stageView);
+	stage.append(stageBar, stageBody);
 
 	const side = el(doc, 'aside', 'zbf-fl-side');
 	const sideHead = el(doc, 'div', 'zbf-fl-side-head');
 	const sideTitle = el(doc, 'h2', 'zbf-fl-side-title', '');
 	sideHead.appendChild(sideTitle);
 
-	const meta = el(doc, 'div', 'zbf-fl-side-meta');
+	const meta = el(doc, 'div', 'zbf-fl-meta-card');
 
 	const datalistId = 'zbf-fl-cat-datalist';
 	const datalist = el(doc, 'datalist');
@@ -169,13 +185,22 @@ export function openFigureDetailModal(opts: FigureDetailOptions): () => void {
 	catInput.placeholder = t('机制图 / 光谱 / 对比表', 'Mechanism, Spectra, Table');
 	catField.appendChild(catInput);
 
-	const noteField = el(doc, 'label', 'zbf-fl-field', t('备注', 'Note'));
-	const noteInput = el(doc, 'textarea');
-	noteInput.placeholder = t('简短记录…', 'Brief note…');
-	noteField.appendChild(noteInput);
+	const noteField = el(doc, 'label', 'zbf-fl-field');
+	const noteHead = el(doc, 'div', 'zbf-fl-side-note-head');
+	noteHead.append(el(doc, 'span', '', t('备注', 'Note')), actions.captionCopyBtn);
+	noteField.append(noteHead, noteInput);
 
-	const status = el(doc, 'div', 'zbf-fl-side-status', '');
-	status.setAttribute('role', 'status');
+	const syncDirty = () => {
+		const cur = currentItem();
+		const dirty = figInput.value.trim() !== cur.figure.trim()
+			|| catInput.value.trim() !== cur.category.trim()
+			|| noteInput.value.trim() !== (cur.note || cur.caption).trim();
+		if (dirty) saveBtn.setAttribute('data-dirty', 'true');
+		else saveBtn.removeAttribute('data-dirty');
+	};
+	figInput.addEventListener('input', syncDirty);
+	catInput.addEventListener('input', syncDirty);
+	noteInput.addEventListener('input', syncDirty);
 
 	const saveBtn = el(doc, 'button', 'zbf-fl-btn zbf-fl-btn-primary', t('保存修改', 'Save changes'));
 	saveBtn.type = 'button';
@@ -200,6 +225,7 @@ export function openFigureDetailModal(opts: FigureDetailOptions): () => void {
 				navItems[currentIndex] = { ...target, figure: nextFigure, category: nextCategory, note: nextNote };
 				sideTitle.textContent = nextFigure;
 				backdrop.setAttribute('aria-label', nextFigure);
+				saveBtn.removeAttribute('data-dirty');
 			}
 			status.textContent = ok
 				? t('已保存', 'Saved')
@@ -217,12 +243,36 @@ export function openFigureDetailModal(opts: FigureDetailOptions): () => void {
 	const close = () => {
 		if (closed) return;
 		closed = true;
+		cancelPreload?.();
+		cancelPreload = null;
+		actions.dispose();
 		const viewed = currentItem();
 		stageCtrl.dispose();
 		doc.removeEventListener?.('keydown', onKeyDown, true);
 		backdrop.remove();
 		opts.onClose?.(viewed);
 	};
+
+	const goToIndex = (next: number) => {
+		if (next < 0 || next >= navItems.length || next === currentIndex) return;
+		currentIndex = next;
+		renderCurrent();
+	};
+
+	const navigate = (delta: -1 | 1) => {
+		goToIndex(currentIndex + delta);
+	};
+
+	const navControls = createFigureDetailNavControls({
+		doc,
+		items: navItems,
+		getPreviewUrl: opts.getPreviewUrl,
+		onNavigate: navigate,
+		onSelectIndex: goToIndex,
+	});
+	stageBody.append(navControls.edgePrevBtn, navControls.edgeNextBtn);
+	if (navControls.filmstrip) stage.appendChild(navControls.filmstrip);
+	stage.appendChild(createShortcutHintBar(doc));
 
 	const renderCurrent = () => {
 		const item = currentItem();
@@ -233,6 +283,8 @@ export function openFigureDetailModal(opts: FigureDetailOptions): () => void {
 		counterEl.textContent = `${currentIndex + 1} / ${navItems.length}`;
 		prevBtn.disabled = currentIndex <= 0;
 		nextBtn.disabled = currentIndex >= navItems.length - 1;
+		navControls.sync(currentIndex);
+		actions.reset();
 
 		meta.replaceChildren();
 		const pageBadge = formatPageBadge(item);
@@ -246,76 +298,52 @@ export function openFigureDetailModal(opts: FigureDetailOptions): () => void {
 			line.title = lineParts.join(' · ');
 			meta.appendChild(line);
 		}
+		const badges = el(doc, 'div', 'zbf-fl-meta-badges');
+		dimBadge.textContent = item.width > 0 && item.height > 0 ? `${item.width} × ${item.height} px` : '';
+		dimBadge.hidden = !dimBadge.textContent;
+		badges.appendChild(dimBadge);
+		meta.appendChild(badges);
 
 		figInput.value = item.figure;
 		catInput.value = item.category;
 		noteInput.value = item.note || item.caption;
+		saveBtn.removeAttribute('data-dirty');
 		status.textContent = '';
 
-		removeSlot.replaceChildren();
-		if (item.origin === 'bookmark') {
-			const removeBtn = el(doc, 'button', 'zbf-fl-btn zbf-fl-btn-danger', t('取消收藏', 'Remove bookmark'));
-			removeBtn.type = 'button';
-			removeBtn.addEventListener('click', async () => {
-				removeBtn.disabled = true;
-				try {
-					if (await opts.onRemove(item)) close();
-					else status.textContent = t('移除失败', 'Remove failed');
-				} finally { removeBtn.disabled = false; }
-			});
-			removeSlot.appendChild(removeBtn);
-		} else if (!item.hasEvidenceFields) {
-			const removeBtn = el(doc, 'button', 'zbf-fl-btn zbf-fl-btn-danger', t('移除图表记录', 'Remove record'));
-			removeBtn.type = 'button';
-			removeBtn.addEventListener('click', async () => {
-				if (win?.confirm && !win.confirm(t('移除这条旧图表记录？', 'Remove this legacy figure record?'))) return;
-				removeBtn.disabled = true;
-				try {
-					if (await opts.onRemove(item)) close();
-					else status.textContent = t('移除失败', 'Remove failed');
-				} finally { removeBtn.disabled = false; }
-			});
-			removeSlot.appendChild(removeBtn);
-		}
+		renderDetailRemoveSlot({ doc, win, slot: removeSlot, item, statusEl: status, onRemove: opts.onRemove, onRemoved: close });
 
 		const previewUrl = opts.getPreviewUrl?.(item)
 			?? (item.id === opts.item.id ? opts.initialImageUrl : undefined);
 		stageCtrl.showItem(item, previewUrl, false);
-	};
-
-	const navigate = (delta: -1 | 1) => {
-		const next = currentIndex + delta;
-		if (next < 0 || next >= navItems.length) return;
-		currentIndex = next;
-		renderCurrent();
+		cancelPreload?.();
+		cancelPreload = opts.onPreloadNeighbors ? opts.onPreloadNeighbors(navItems, currentIndex) : null;
 	};
 
 	prevBtn.addEventListener('click', () => { navigate(-1); });
 	nextBtn.addEventListener('click', () => { navigate(1); });
-	deskBtn.addEventListener('click', () => { const target = currentItem(); close(); opts.onOpenResearchDesk(target); });
 	closeBtn.addEventListener('click', close);
 	backdrop.addEventListener('click', (ev) => { if (ev.target === backdrop) close(); });
 
+	const baseKeyDown = createFigureDetailKeyHandler({
+		doc,
+		win,
+		itemCount: navItems.length,
+		onClose: close,
+		onCopy: () => { void actions.triggerCopy(); },
+		onNavigate: navigate,
+		onSelectIndex: goToIndex,
+		onZoomIn: () => { stageCtrl.zoomBy(0.25); },
+		onZoomOut: () => { stageCtrl.zoomBy(-0.25); },
+		onZoomReset: () => { stageCtrl.setZoom('fit'); },
+		onToggleInfo: toggleSide,
+	});
 	const onKeyDown = (ev: Event) => {
 		const ke = ev as KeyboardEvent;
-		if (ke.isComposing) return;
-		if (ke.key === 'Escape') {
-			ev.preventDefault?.();
-			ev.stopPropagation?.();
-			close();
+		if (ke.key === 'Tab') {
+			trapModalFocus(modal, ke);
 			return;
 		}
-		if (ke.ctrlKey || ke.metaKey || ke.altKey) return;
-		if (isTextInputNode(ev.target) || isTextInputNode(doc.activeElement)) return;
-		if (ke.key === 'ArrowLeft') {
-			ev.preventDefault?.();
-			ev.stopPropagation?.();
-			navigate(-1);
-		} else if (ke.key === 'ArrowRight') {
-			ev.preventDefault?.();
-			ev.stopPropagation?.();
-			navigate(1);
-		}
+		baseKeyDown(ev);
 	};
 
 	doc.addEventListener?.('keydown', onKeyDown, true);

@@ -187,6 +187,8 @@ function createMainWindowMock(itemsById, locale = 'zh-CN') {
 					}
 					if (part.startsWith('#')) return node.id === part.slice(1);
 					if (part.startsWith('.')) return node.className.split(/\s+/).includes(part.slice(1));
+					const attrM = /^\[([^=\]]+)(?:="([^"]*)")?\]$/.exec(part);
+					if (attrM) return attrM[2] === undefined ? node.hasAttribute(attrM[1]) : node.getAttribute(attrM[1]) === attrM[2];
 					return node.tagName.toLowerCase() === part.toLowerCase();
 				};
 				const parts = sel.split(',').map((s) => s.trim()).filter(Boolean);
@@ -411,11 +413,13 @@ test('ImagesDomainModule operates independently with workspace and workspace.res
 	assert.ok(page1);
 	assert.equal(page1.querySelectorAll('.zbf-fl-card').length, 2);
 
-	// Open enlarged detail viewer modal & click Research Desk safely (no-op when workspace is off)
+	// Open enlarged detail viewer modal & verify Research Desk button is removed while copy/export controls exist
 	page1.querySelectorAll('.zbf-fl-card')[0].click();
 	const detail = page1.querySelector('.zbf-fl-detail-backdrop');
 	assert.ok(detail);
-	detail.querySelectorAll('button').find((b) => b.textContent === '高级科研工作区').click();
+	assert.equal(page1.querySelectorAll('button').some((b) => b.textContent === '高级科研工作区'), false);
+	assert.equal(detail.querySelectorAll('button').some((b) => b.textContent === '高级科研工作区'), false);
+	assert.ok(detail.querySelectorAll('button').some((b) => b.getAttribute('data-action') === 'copy-image'));
 	assert.equal(w1.doc.getElementById('zbf-research-desk'), null);
 
 	// 3. Hot disable modules.images.enable -> cleans UI in all windows, unregisters port & command, preserves data
@@ -457,14 +461,13 @@ test('ImagesDomainModule operates independently with workspace and workspace.res
 	assert.equal(app.workspace.store.figureBookmarks.count(), 1);
 	assert.equal(app.workspace.store.research.value.rows.length, 1);
 
-	// Open Figure Library on both windows, then verify clicking Research Desk opens #zbf-research-desk via workspace port
+	// Open Figure Library on both windows and verify Research Desk button stays removed
 	w1.doc.getElementById(FIGURE_LIBRARY_TOOLBAR_BTN_ID).click();
 	w2.doc.getElementById(FIGURE_LIBRARY_TOOLBAR_BTN_ID).click();
 	assert.equal(w1.openedTabs.length, 2);
 	assert.equal(w2.openedTabs.length, 2);
 	const reopenPage1 = w1.doc.getElementById(FIGURE_LIBRARY_PAGE_ID);
-	reopenPage1.querySelectorAll('button').find((b) => b.textContent === '高级科研工作区').click();
-	assert.ok(w1.doc.getElementById('zbf-research-desk'));
+	assert.equal(reopenPage1.querySelectorAll('button').some((b) => b.textContent === '高级科研工作区'), false);
 
 	// 6. Multi-window unload isolation: unloading Window 2 closes Window 2's toolbar & library tab without affecting Window 1
 	app.onMainWindowUnload(w2.win);

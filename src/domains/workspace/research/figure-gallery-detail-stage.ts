@@ -7,20 +7,36 @@ const HTML_NS = 'http://www.w3.org/1999/xhtml';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export type FigureZoomMode = 'fit' | 'actual';
+export type StageBackdropTone = 'neutral' | 'white' | 'dark';
 
 export interface FigureDetailStageOptions {
 	readonly doc: Document;
 	readonly stageView: HTMLElement;
 	readonly loadImage: (item: VisualFigureItem, signal: AbortSignal) => Promise<LoadedFigureImage | null>;
 	readonly onZoomChange: (mode: FigureZoomMode) => void;
+	readonly onScaleChange?: (scale: number, mode: FigureZoomMode) => void;
+	readonly onImageDimensions?: (width: number, height: number) => void;
 }
 
 export interface FigureDetailStageController {
 	readonly getZoom: () => FigureZoomMode;
 	readonly setZoom: (mode: FigureZoomMode) => void;
 	readonly toggleZoom: () => void;
+	readonly getScale: () => number;
+	readonly zoomBy: (delta: number) => void;
+	readonly setScale: (scale: number) => void;
+	readonly getCurrentImageUrl: () => string | null;
+	readonly getImageElement: () => HTMLImageElement | null;
 	readonly showItem: (item: VisualFigureItem, previewUrl?: string, forceReload?: boolean) => void;
 	readonly dispose: () => void;
+}
+
+const MIN_SCALE = 0.5;
+const MAX_SCALE = 4;
+
+function clampScale(value: number): number {
+	if (!Number.isFinite(value)) return 1;
+	return Math.round(Math.max(MIN_SCALE, Math.min(MAX_SCALE, value)) * 100) / 100;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, className = '', text?: string): HTMLElementTagNameMap[K] {
@@ -57,6 +73,7 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 
 	let disposed = false;
 	let zoomMode: FigureZoomMode = 'fit';
+	let scale = 1;
 	let currentItem: VisualFigureItem | null = null;
 	let activeImg: HTMLImageElement | null = null;
 	let loadToken = 0;
@@ -82,8 +99,8 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 	const clampPan = (x: number, y: number): { x: number; y: number } => {
 		const viewW = Number(stageView.clientWidth || 0);
 		const viewH = Number(stageView.clientHeight || 0);
-		const imgW = Number(activeImg?.naturalWidth || activeImg?.clientWidth || 0);
-		const imgH = Number(activeImg?.naturalHeight || activeImg?.clientHeight || 0);
+		const imgW = Number(activeImg?.naturalWidth || activeImg?.clientWidth || 0) * scale;
+		const imgH = Number(activeImg?.naturalHeight || activeImg?.clientHeight || 0) * scale;
 		if (viewW <= 0 || viewH <= 0 || imgW <= 0 || imgH <= 0) return { x, y };
 		const maxX = Math.max(80, Math.ceil((imgW + viewW) * 0.5) - 48);
 		const maxY = Math.max(80, Math.ceil((imgH + viewH) * 0.5) - 48);
@@ -99,9 +116,15 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 		stageView.setAttribute('data-pan-x', String(panX));
 		stageView.setAttribute('data-pan-y', String(panY));
 		if (activeImg?.style) {
-			activeImg.style.transform = zoomMode === 'actual' && (panX !== 0 || panY !== 0)
-				? `translate(${panX}px, ${panY}px)`
-				: '';
+			if (zoomMode !== 'actual') {
+				activeImg.style.transform = '';
+			} else if (scale !== 1) {
+				activeImg.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+			} else {
+				activeImg.style.transform = (panX !== 0 || panY !== 0)
+					? `translate(${panX}px, ${panY}px)`
+					: '';
+			}
 		}
 	};
 
@@ -148,19 +171,52 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 
 	const onPointerEnd = () => { stopDrag(); };
 
-	stageView.addEventListener('pointerdown', onPointerDown);
-	doc.addEventListener?.('pointermove', onPointerMove);
-	doc.addEventListener?.('pointerup', onPointerEnd);
-	doc.addEventListener?.('pointercancel', onPointerEnd);
-
 	const setZoom = (mode: FigureZoomMode) => {
 		stopDrag();
 		suppressClick = false;
 		zoomMode = mode;
+		scale = 1;
 		stageView.setAttribute('data-zoom', mode);
+		stageView.setAttribute('data-scale', '1');
 		applyPan(0, 0);
 		opts.onZoomChange(mode);
+		opts.onScaleChange?.(scale, zoomMode);
 	};
+
+	const setScale = (nextScale: number) => {
+		stopDrag();
+		suppressClick = false;
+		const prevMode = zoomMode;
+		scale = clampScale(nextScale);
+		zoomMode = 'actual';
+		stageView.setAttribute('data-zoom', 'actual');
+		stageView.setAttribute('data-scale', String(scale));
+		const nextPan = prevMode === 'actual' ? clampPan(panX, panY) : { x: 0, y: 0 };
+		applyPan(nextPan.x, nextPan.y);
+		if (prevMode !== zoomMode) opts.onZoomChange(zoomMode);
+		opts.onScaleChange?.(scale, zoomMode);
+	};
+
+	const zoomBy = (delta: number) => {
+		if (!Number.isFinite(delta) || delta === 0) return;
+		const base = zoomMode === 'fit' ? 1 : scale;
+		setScale(base + delta);
+	};
+
+	const onWheel = (ev: Event) => {
+		if (disposed) return;
+		const we = ev as WheelEvent;
+		if (!we.ctrlKey && !we.metaKey) return;
+		we.preventDefault?.();
+		const dy = Number(we.deltaY || 0);
+		if (dy !== 0) zoomBy(dy < 0 ? 0.25 : -0.25);
+	};
+
+	stageView.addEventListener('pointerdown', onPointerDown);
+	stageView.addEventListener('wheel', onWheel, { passive: false });
+	doc.addEventListener?.('pointermove', onPointerMove);
+	doc.addEventListener?.('pointerup', onPointerEnd);
+	doc.addEventListener?.('pointercancel', onPointerEnd);
 
 	const toggleZoom = () => { setZoom(zoomMode === 'actual' ? 'fit' : 'actual'); };
 
@@ -182,11 +238,19 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 		stageView.appendChild(box);
 	};
 
+	const notifyDimensions = (img: HTMLImageElement) => {
+		if (disposed || img !== activeImg) return;
+		const w = Number(img.naturalWidth || 0);
+		const h = Number(img.naturalHeight || 0);
+		if (w > 0 && h > 0) opts.onImageDimensions?.(w, h);
+	};
+
 	const mountImageNode = (item: VisualFigureItem, url: string, source: 'preview' | 'hd') => {
 		if (activeImg && activeImg.parentElement === stageView) {
 			if (activeImg.src !== url) activeImg.src = url;
 			activeImg.alt = toPlainTitleText(item.figure || item.title);
 			activeImg.setAttribute('data-source', source);
+			if (activeImg.complete) notifyDimensions(activeImg);
 			return;
 		}
 		const img = el(doc, 'img');
@@ -198,6 +262,7 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 			if (suppressClick) { suppressClick = false; return; }
 			toggleZoom();
 		});
+		img.addEventListener('load', () => { notifyDimensions(img); });
 		img.addEventListener('error', () => {
 			if (!disposed && currentItem?.id === item.id) renderFallback(item);
 		});
@@ -205,6 +270,7 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 		activeImg = img;
 		stageView.replaceChildren(img);
 		applyPan(panX, panY);
+		if (img.complete) notifyDimensions(img);
 	};
 
 	const showItem = (item: VisualFigureItem, previewUrl?: string, forceReload = false) => {
@@ -248,6 +314,11 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 		getZoom: () => zoomMode,
 		setZoom,
 		toggleZoom,
+		getScale: () => scale,
+		zoomBy,
+		setScale,
+		getCurrentImageUrl: () => activeImg?.src || null,
+		getImageElement: () => activeImg,
 		showItem,
 		dispose: () => {
 			if (disposed) return;
@@ -257,6 +328,7 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 			imageAbort.abort();
 			revokeOwned();
 			stageView.removeEventListener('pointerdown', onPointerDown);
+			stageView.removeEventListener('wheel', onWheel);
 			doc.removeEventListener?.('pointermove', onPointerMove);
 			doc.removeEventListener?.('pointerup', onPointerEnd);
 			doc.removeEventListener?.('pointercancel', onPointerEnd);

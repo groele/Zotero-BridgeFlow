@@ -11,6 +11,7 @@ import { toPlainTitleText, truncateSafeInlineMarkup } from './figure-gallery-tit
 import type { Paper, Sources } from './sources.ts';
 
 export type VisualFigureKindFilter = 'all' | 'figure' | 'table' | 'annotation';
+export type VisualFigureSortMode = 'paper' | 'recent' | 'category';
 
 export interface VisualFigureItem {
 	readonly id: string;
@@ -151,6 +152,27 @@ export function filterVisualFigures(
 		const hay = `${toPlainTitleText(it.figure)} ${toPlainTitleText(it.title)} ${it.category} ${toPlainTitleText(it.caption)} ${toPlainTitleText(it.note)} ${it.pageLabel} p.${it.page}`.normalize('NFKC').toLowerCase();
 		return terms.every((term) => hay.includes(term));
 	});
+}
+
+export function sortVisualFigures(
+	items: readonly VisualFigureItem[],
+	mode: VisualFigureSortMode,
+): VisualFigureItem[] {
+	if (mode === 'paper') return [...items];
+	const indexed = items.map((item, index) => ({ item, index }));
+	if (mode === 'recent') {
+		indexed.sort((a, b) => (b.item.collectedAt - a.item.collectedAt) || (a.index - b.index));
+		return indexed.map((entry) => entry.item);
+	}
+	indexed.sort((a, b) => {
+		const catA = a.item.category.trim();
+		const catB = b.item.category.trim();
+		if (!catA && !catB) return a.index - b.index;
+		if (!catA) return 1;
+		if (!catB) return -1;
+		return catA.localeCompare(catB) || (a.index - b.index);
+	});
+	return indexed.map((entry) => entry.item);
 }
 
 export function shortCardTitleMarkup(item: VisualFigureItem): string {

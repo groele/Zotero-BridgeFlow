@@ -3,6 +3,9 @@ import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import type { LoadedFigureImage } from '../../../services/figure-image-cache.ts';
 import { computeDetailUpgradeMinSide, readFigureExtractConfig } from '../../../services/pdf-figures/figure-extract-config.ts';
 import type { WorkspaceStateStore } from '../store/state-store.ts';
+import { copyFigureImageToClipboard } from './figure-gallery-clipboard.ts';
+import type { FigureDetailPatch } from './figure-gallery-detail.ts';
+import { downloadFigureImagePng, sanitizeFigureFilename } from './figure-gallery-export.ts';
 import { loadVisualFigureImage, type VisualFigureItem } from './figure-gallery-model.ts';
 import type { Paper, Sources } from './sources.ts';
 
@@ -116,4 +119,149 @@ export async function loadHighResFigureImage(
 	}
 	if (cached) return cached;
 	return loadVisualFigureImage(item, store, win, kernel, api, signal);
+}
+
+export function preloadAdjacentFigureImages(
+	items: readonly VisualFigureItem[],
+	currentIndex: number,
+	store: WorkspaceStateStore,
+	win: Window,
+	kernel: PluginKernel,
+	api: Sources,
+): () => void {
+	if (currentIndex < 0 || currentIndex >= items.length) return () => {};
+	const neighbors: VisualFigureItem[] = [];
+	if (currentIndex + 1 < items.length) neighbors.push(items[currentIndex + 1]);
+	if (currentIndex - 1 >= 0) neighbors.push(items[currentIndex - 1]);
+	if (!neighbors.length) return () => {};
+
+	const AbortCtor = (win as Window & typeof globalThis).AbortController ?? globalThis.AbortController;
+	const ctrl = new AbortCtor();
+	let cancelled = false;
+	const useWinTimer = typeof win?.setTimeout === 'function' && typeof win?.clearTimeout === 'function';
+	let timer: number | ReturnType<typeof setTimeout> | null = useWinTimer
+		? win.setTimeout(() => runPreload(), 120)
+		: globalThis.setTimeout(() => runPreload(), 120);
+
+	const runPreload = () => {
+		timer = null;
+		if (cancelled || ctrl.signal.aborted) return;
+		void (async () => {
+			for (const target of neighbors) {
+				if (cancelled || ctrl.signal.aborted) break;
+				try {
+					const loaded = await loadHighResFigureImage(target, store, win, kernel, api, ctrl.signal);
+					loaded?.revoke?.();
+				} catch { /* Best-effort preload only. */ }
+			}
+		})();
+	};
+
+	return () => {
+		cancelled = true;
+		if (timer !== null) {
+			if (useWinTimer) win.clearTimeout(timer as number);
+			else globalThis.clearTimeout(timer as ReturnType<typeof setTimeout>);
+			timer = null;
+		}
+		if (!ctrl.signal.aborted) {
+			try { ctrl.abort(); } catch { /* ignore */ }
+		}
+	};
+}
+
+async function resolveActionImageUrl(
+	item: VisualFigureItem,
+	store: WorkspaceStateStore,
+	win: Window,
+	kernel: PluginKernel,
+	api: Sources,
+	fallbackUrl?: string | null,
+	preferredUrl?: string | null,
+): Promise<{ url: string; revoke?: () => void }> {
+	if (preferredUrl) return { url: preferredUrl };
+	const AbortCtor = (win as Window & typeof globalThis).AbortController ?? globalThis.AbortController;
+	const loaded = await loadHighResFigureImage(item, store, win, kernel, api, new AbortCtor().signal).catch(() => null);
+	if (loaded?.url) return { url: loaded.url, revoke: loaded.revoke };
+	return { url: fallbackUrl || '' };
+}
+
+export async function copyVisualFigureImage(
+	item: VisualFigureItem,
+	store: WorkspaceStateStore,
+	win: Window,
+	doc: Document,
+	kernel: PluginKernel,
+	api: Sources,
+	fallbackUrl?: string | null,
+	preferredUrl?: string | null,
+	imgEl?: HTMLImageElement | null,
+): Promise<boolean> {
+	const { url, revoke } = await resolveActionImageUrl(item, store, win, kernel, api, fallbackUrl, preferredUrl);
+	try {
+		return url ? await copyFigureImageToClipboard(win, doc, url, imgEl) : false;
+	} finally {
+		revoke?.();
+	}
+}
+
+export async function downloadVisualFigureImage(
+	item: VisualFigureItem,
+	store: WorkspaceStateStore,
+	win: Window,
+	doc: Document,
+	kernel: PluginKernel,
+	api: Sources,
+	fallbackUrl?: string | null,
+	preferredUrl?: string | null,
+	imgEl?: HTMLImageElement | null,
+): Promise<boolean> {
+	const { url, revoke } = await resolveActionImageUrl(item, store, win, kernel, api, fallbackUrl, preferredUrl);
+	try {
+		return url ? await downloadFigureImagePng(win, doc, url, sanitizeFigureFilename(item.figure, item.title), imgEl) : false;
+	} finally {
+		revoke?.();
+	}
+}
+
+export async function saveVisualFigureEdit(
+	item: VisualFigureItem,
+	patch: FigureDetailPatch,
+	store: WorkspaceStateStore,
+	onResearchSaved: () => void,
+): Promise<boolean> {
+	if (item.origin === 'bookmark' && item.bookmark) {
+		return store.figureBookmarks.update(item.bookmark.id, {
+			figure: patch.figure,
+			category: patch.category,
+			note: patch.note,
+		});
+	}
+	if (item.evidence) {
+		const snap = { ...item.evidence };
+		item.evidence.figure = patch.figure;
+		item.evidence.field = patch.category;
+		item.evidence.excerpt = patch.note;
+		if (await store.research.save()) { onResearchSaved(); return true; }
+		Object.assign(item.evidence, snap);
+		return false;
+	}
+	return false;
+}
+
+export async function removeVisualFigureItem(
+	item: VisualFigureItem,
+	store: WorkspaceStateStore,
+	onResearchSaved: () => void,
+): Promise<boolean> {
+	if (item.origin === 'bookmark' && item.bookmark) return store.figureBookmarks.remove(item.bookmark.id);
+	if (item.evidence && !item.hasEvidenceFields) {
+		const idx = store.research.value.rows.indexOf(item.evidence);
+		if (idx < 0) return false;
+		store.research.value.rows.splice(idx, 1);
+		if (await store.research.save()) { onResearchSaved(); return true; }
+		store.research.value.rows.splice(idx, 0, item.evidence);
+		return false;
+	}
+	return false;
 }

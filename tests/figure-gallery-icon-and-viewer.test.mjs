@@ -193,8 +193,8 @@ function createInteractiveDom(itemsById, locale = 'zh-CN') {
 				const matchOne = (n, part) => {
 					if (part.startsWith('.')) return n.className.split(/\s+/).includes(part.slice(1));
 					if (part.startsWith('#')) return n.id === part.slice(1);
-					const attrMatch = /^\[([^=\]]+)="([^"]+)"\]$/.exec(part);
-					if (attrMatch) return n.getAttribute(attrMatch[1]) === attrMatch[2];
+					const attrMatch = /^\[([^=\]]+)(?:="([^"]*)")?\]$/.exec(part);
+					if (attrMatch) return attrMatch[2] === undefined ? n.hasAttribute(attrMatch[1]) : n.getAttribute(attrMatch[1]) === attrMatch[2];
 					return n.tagName.toLowerCase() === part.toLowerCase();
 				};
 				const walk = (node) => {
@@ -686,4 +686,203 @@ test('High-resolution image priority: prefers lossless annotation PNG, upgrades 
 	assert.ok(img1);
 	assert.ok(img1.src.startsWith('data:image/png;base64,'));
 	assert.equal(img1.getAttribute('data-source'), 'hd');
+});
+
+test('Figure Library: removes Research Desk button, copies PNG & caption, navigates via edge buttons & filmstrip, zooms, and sorts', async (t) => {
+	const prevZ = globalThis.Zotero;
+	const prevIO = globalThis.IOUtils;
+	const mem = createMemoryIOUtils();
+	globalThis.IOUtils = mem.io;
+	t.after(() => {
+		globalThis.Zotero = prevZ;
+		globalThis.IOUtils = prevIO;
+	});
+
+	const PNG_1X1_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=';
+	const pngBytes = Buffer.from(PNG_1X1_BASE64, 'base64');
+	const paper = { id: 10, key: 'P10', libraryID: 1, isRegularItem: () => true, getField: () => 'Ferroelectricity in ReS2', getAttachments: () => [20] };
+	const pdf = { id: 20, key: 'PDF20', libraryID: 1, parentItemID: 10, attachmentFilename: 'ReS2.pdf', isPDFAttachment: () => true, getAnnotations: () => [] };
+	const { win, doc } = createInteractiveDom(new Map([[10, paper], [20, pdf]]), 'zh-CN');
+	globalThis.Zotero = win.Zotero;
+
+	const copiedPayloads = [];
+	const copiedTexts = [];
+	const downloads = [];
+	const origCreateNS = doc.createElementNS.bind(doc);
+	doc.createElementNS = (ns, tag) => {
+		const node = origCreateNS(ns, tag);
+		if (String(tag).toLowerCase() === 'a') {
+			node.click = () => { downloads.push({ href: node.href, download: node.download }); };
+		}
+		return node;
+	};
+	class MockClipboardItem {
+		constructor(items) { this.items = items; }
+	}
+	win.ClipboardItem = MockClipboardItem;
+	win.navigator = {
+		clipboard: {
+			write: async (items) => { copiedPayloads.push(items); },
+			writeText: async (text) => { copiedTexts.push(text); },
+		},
+	};
+
+	const figureBookmarks = new FigureBookmarksStore('mem-enh');
+	await figureBookmarks.load();
+	const addBm = async (figure, category, page, note) => {
+		const res = await figureBookmarks.toggle(`att:1:PDF20|p:${page}|fig:${figure.toLowerCase()}`, {
+			item: '1:P10', title: 'Ferroelectricity in ReS2', attachment: '1:PDF20', annotation: '',
+			page, pageLabel: '', figure, kind: 'figure', caption: note,
+		}, {
+			attachmentID: 20, page, figure,
+			thumbnailDataUrl: `data:image/png;base64,${PNG_1X1_BASE64}`,
+			width: 400, height: 300,
+		});
+		await figureBookmarks.update(res.id, { category, note });
+		await new Promise((r) => setTimeout(r, 3));
+		return res.id;
+	};
+	await addBm('Fig. 1', 'Crystal', 1, 'Top and side views');
+	await addBm('Fig. 2', 'Band', 2, 'Electronic structure');
+	await addBm('Fig. 3', 'Raman', 3, 'Raman shifts');
+	mem.files.forEach((_, k) => { if (k.endsWith('.png')) mem.files.set(k, pngBytes); });
+
+	const store = {
+		figureBookmarks,
+		research: { value: { version: 1, revisions: {}, rows: [], views: {} }, save: async () => true },
+	};
+	const kernel = { ports: new DomainPortRegistry(), prefs: { get: () => true } };
+
+	openFigureLibraryPage({ win, kernel, store });
+	t.after(() => closeFigureLibraryPage(win));
+	const pageEl = doc.getElementById(FIGURE_LIBRARY_PAGE_ID);
+	await new Promise((r) => setTimeout(r, 20));
+
+	// 1. No "高级科研工作区" button anywhere
+	assert.equal(pageEl.querySelectorAll('button').some((b) => b.textContent === '高级科研工作区'), false);
+
+	// 2. Sort selector works (recent reverses chronological order; category sorts alphabetically)
+	const sortSelect = pageEl.querySelector('.zbf-fl-sort');
+	assert.ok(sortSelect);
+	sortSelect.value = 'recent';
+	sortSelect.dispatchEvent({ type: 'change' });
+	assert.match(pageEl.querySelectorAll('.zbf-fl-card-title')[0].textContent, /Fig\. 3/);
+	sortSelect.value = 'category';
+	sortSelect.dispatchEvent({ type: 'change' });
+	assert.match(pageEl.querySelectorAll('.zbf-fl-card-title')[0].textContent, /Fig\. 2/);
+	sortSelect.value = 'paper';
+	sortSelect.dispatchEvent({ type: 'change' });
+	assert.match(pageEl.querySelectorAll('.zbf-fl-card-title')[0].textContent, /Fig\. 1/);
+
+	// 3. Card quick-copy copies PNG via Web Clipboard API
+	const quickCopyBtn = pageEl.querySelectorAll('.zbf-fl-card')[0].querySelector('[data-action="quick-copy"]');
+	assert.ok(quickCopyBtn);
+	// Override fetch to serve PNG blob for blob: URLs
+	win.fetch = async () => ({ ok: true, blob: async () => new Blob([pngBytes], { type: 'image/png' }) });
+	quickCopyBtn.click();
+	await new Promise((r) => setTimeout(r, 20));
+	assert.equal(copiedPayloads.length, 1);
+	assert.equal(quickCopyBtn.getAttribute('data-copied'), 'true');
+
+	// 4. Open lightbox: verify no Research Desk button, edge nav buttons, bottom filmstrip, copy, download, caption copy, zoom
+	pageEl.querySelectorAll('.zbf-fl-card')[0].click();
+	await new Promise((r) => setTimeout(r, 20));
+	const detail = pageEl.querySelector('.zbf-fl-detail-backdrop');
+	assert.equal(detail.querySelectorAll('button').some((b) => b.textContent === '高级科研工作区'), false);
+
+	const edgePrev = detail.querySelector('[data-edge-nav="prev"]');
+	const edgeNext = detail.querySelector('[data-edge-nav="next"]');
+	assert.ok(edgePrev && edgeNext);
+	assert.equal(edgePrev.disabled, true);
+	assert.equal(edgeNext.disabled, false);
+
+	// Edge next moves 1 -> 2
+	edgeNext.click();
+	assert.equal(detail.querySelector('.zbf-fl-counter').textContent, '2 / 3');
+	assert.equal(edgePrev.disabled, false);
+	assert.equal(edgeNext.disabled, false);
+
+	// Filmstrip direct jump to index 2 (3 / 3)
+	const thumbs = detail.querySelectorAll('.zbf-fl-thumb');
+	assert.equal(thumbs.length, 3);
+	thumbs[2].click();
+	assert.equal(detail.querySelector('.zbf-fl-counter').textContent, '3 / 3');
+	assert.equal(thumbs[2].getAttribute('data-active'), 'true');
+	assert.equal(edgeNext.disabled, true);
+
+	// Home / End keyboard navigation
+	doc.dispatchDocEvent({ type: 'keydown', key: 'Home' });
+	assert.equal(detail.querySelector('.zbf-fl-counter').textContent, '1 / 3');
+	doc.dispatchDocEvent({ type: 'keydown', key: 'End' });
+	assert.equal(detail.querySelector('.zbf-fl-counter').textContent, '3 / 3');
+
+	// Multi-level zoom via + / - / 0 and buttons
+	const stageView = detail.querySelector('.zbf-fl-stage-view');
+	detail.querySelector('[data-zoom-step="in"]').click();
+	assert.equal(stageView.getAttribute('data-zoom'), 'actual');
+	assert.equal(stageView.getAttribute('data-scale'), '1.25');
+	doc.dispatchDocEvent({ type: 'keydown', key: '0' });
+	assert.equal(stageView.getAttribute('data-zoom'), 'fit');
+	assert.equal(stageView.getAttribute('data-scale'), '1');
+
+	// Copy image button, download PNG button, and copy caption button
+	detail.querySelector('[data-action="copy-image"]').click();
+	await new Promise((r) => setTimeout(r, 20));
+	assert.equal(copiedPayloads.length, 2);
+
+	detail.querySelector('[data-action="download-image"]').click();
+	await new Promise((r) => setTimeout(r, 20));
+	assert.equal(downloads.length, 1);
+	assert.match(downloads[0].download, /\.png$/);
+
+	detail.querySelector('[data-action="copy-caption"]').click();
+	await new Promise((r) => setTimeout(r, 20));
+	assert.equal(copiedTexts.length, 1);
+	assert.match(copiedTexts[0], /Fig\. 3/);
+	assert.match(copiedTexts[0], /Raman shifts/);
+
+	// Toggle info drawer via 'i' key
+	const modal = detail.querySelector('.zbf-fl-detail');
+	assert.equal(modal.getAttribute('data-side-open'), 'true');
+	doc.dispatchDocEvent({ type: 'keydown', key: 'i' });
+	assert.equal(modal.getAttribute('data-side-open'), 'false');
+	doc.dispatchDocEvent({ type: 'keydown', key: 'i' });
+
+	// 5. Lightbox 3-tone stage backdrop switcher, metadata badges, dirty save dot, and shortcut hint bar
+	const stage = detail.querySelector('.zbf-fl-stage');
+	assert.equal(stage.getAttribute('data-backdrop'), 'neutral');
+	const darkDot = detail.querySelectorAll('.zbf-fl-bg-dot').find((b) => b.getAttribute('data-tone') === 'dark');
+	assert.ok(darkDot);
+	darkDot.click();
+	assert.equal(stage.getAttribute('data-backdrop'), 'dark');
+	assert.ok(detail.querySelector('.zbf-fl-meta-card'));
+	assert.ok(detail.querySelector('.zbf-fl-shortcut-hint'));
+
+	const saveBtn = detail.querySelectorAll('button').find((b) => b.textContent === '保存修改');
+	assert.equal(saveBtn.getAttribute('data-dirty'), null);
+	const noteArea = detail.querySelector('textarea');
+	noteArea.value = 'Edited note';
+	noteArea.dispatchEvent({ type: 'input' });
+	assert.equal(saveBtn.getAttribute('data-dirty'), 'true');
+
+	// Close lightbox and test gallery layout modes (uniform / grouped) & batch Markdown export
+	doc.dispatchDocEvent({ type: 'keydown', key: 'Escape' });
+	const uniformBtn = pageEl.querySelectorAll('button').find((b) => b.getAttribute('data-layout') === 'uniform');
+	const groupedBtn = pageEl.querySelectorAll('button').find((b) => b.getAttribute('data-layout') === 'grouped');
+	assert.ok(uniformBtn && groupedBtn);
+	uniformBtn.click();
+	assert.equal(pageEl.querySelector('.zbf-fl-masonry').getAttribute('data-layout'), 'uniform');
+	groupedBtn.click();
+	assert.ok(pageEl.querySelectorAll('.zbf-fl-group').length >= 1);
+
+	const batchBtn = pageEl.querySelectorAll('button').find((b) => b.getAttribute('data-action') === 'toggle-batch');
+	assert.ok(batchBtn);
+	batchBtn.click();
+	pageEl.querySelectorAll('.zbf-fl-card')[0].click();
+	const exportMdBtn = pageEl.querySelectorAll('button').find((b) => b.getAttribute('data-action') === 'export-markdown');
+	assert.ok(exportMdBtn);
+	const dlBefore = downloads.length;
+	exportMdBtn.click();
+	assert.equal(downloads.length, dlBefore + 1);
+	assert.match(downloads.at(-1).download, /\.md$/);
 });

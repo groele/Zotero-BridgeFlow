@@ -180,6 +180,8 @@ function createMockElement(tag, doc) {
 			const matchOne = (n, part) => {
 				if (part.startsWith('.')) return n.className.split(/\s+/).includes(part.slice(1));
 				if (part.startsWith('#')) return n.id === part.slice(1);
+				const attrM = /^\[([^=\]]+)(?:="([^"]*)")?\]$/.exec(part);
+				if (attrM) return attrM[2] === undefined ? n.hasAttribute(attrM[1]) : n.getAttribute(attrM[1]) === attrM[2];
 				return n.tagName.toLowerCase() === part.toLowerCase();
 			};
 			const match = (n) => parts.some((p) => matchOne(n, p));
@@ -638,10 +640,11 @@ test('Visual Figure Library opens in Zotero tab, renders lazy waterfall with bro
 	pageEl.querySelectorAll('.zbf-fl-card')[1].click();
 	const legacyDetail = pageEl.querySelector('.zbf-fl-detail-backdrop');
 	assert.equal(legacyDetail.querySelectorAll('button').some((b) => b.textContent === '移除图表记录'), false);
-	// Clicking "高级科研工作区" inside detail opens the preserved Research Desk
-	const deskBtn = legacyDetail.querySelectorAll('button').find((b) => b.textContent === '高级科研工作区');
-	deskBtn.click();
-	assert.ok(doc.getElementById('zbf-research-desk'));
+	// Research Desk button is removed from both gallery topbar and detail modal
+	assert.equal(pageEl.querySelectorAll('button').some((b) => b.textContent === '高级科研工作区'), false);
+	assert.equal(legacyDetail.querySelectorAll('button').some((b) => b.textContent === '高级科研工作区'), false);
+	assert.ok(legacyDetail.querySelectorAll('button').some((b) => b.getAttribute('data-action') === 'copy-image'));
+	assert.ok(legacyDetail.querySelectorAll('button').some((b) => b.getAttribute('data-action') === 'download-image'));
 
 	// Disabling workspace.research.figures closes Zotero tab & desk, revokes blob URLs, preserves all data
 	prefState.set('workspace.research.figures', false);
