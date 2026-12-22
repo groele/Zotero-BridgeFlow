@@ -519,15 +519,19 @@ test('Stage 4 end-to-end: lightbox extracts current figure palette, opens Color 
 	});
 	await flushMicrotasks();
 
-	const extractBtn = host.querySelector('[data-action="extract-palette"]');
-	assert.ok(extractBtn && !extractBtn.hidden, 'Extract palette button should be visible');
+	const side = host.querySelector('.zbf-fl-side');
+	const stage = host.querySelector('.zbf-fl-stage');
+	const extractBtn = side?.querySelector('[data-action="extract-palette"]');
+	assert.ok(extractBtn && !extractBtn.hidden, 'Extract palette button should be visible inside right sidebar');
+	assert.equal(stage?.querySelector('[data-action="extract-palette"]'), null, 'Extract palette button must not sit in top stage bar');
 
 	// Trigger extraction for current figure
 	extractBtn.click();
 	await flushMicrotasks();
 
-	const bar = host.querySelector('[data-palette-bar="true"]');
-	assert.ok(bar && !bar.hidden, 'Inline palette bar must appear after extraction');
+	const bar = side?.querySelector('[data-palette-bar="true"]');
+	assert.ok(bar && !bar.hidden, 'Inline palette bar must appear inside right sidebar after extraction');
+	assert.equal(stage?.querySelector('[data-palette-bar="true"]'), null, 'Palette bar must not sit inside stage');
 	const chips = bar.querySelectorAll('.zbf-fl-palette-swatch');
 	assert.ok(chips.length >= 2, 'Should extract at least 2 distinct dominant colors');
 	const firstHex = chips[0].getAttribute('data-swatch-hex');

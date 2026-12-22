@@ -232,7 +232,6 @@ export function createFigureDetailActions(opts: {
 	paletteBtn.append(createPaletteSvgIcon(doc) as unknown as Node, el(doc, 'span', '', t('提取配色', 'Palette')));
 	const paletteBar = el(doc, 'div', 'zbf-fl-palette-bar');
 	paletteBar.setAttribute('data-palette-bar', 'true');
-	paletteBar.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 12px;border-top:1px solid rgba(128,128,128,.22);background:rgba(128,128,128,.08);font-size:12px;';
 	paletteBar.hidden = true;
 
 	const clearPaletteBar = () => {
@@ -260,11 +259,10 @@ export function createFigureDetailActions(opts: {
 	const renderPaletteBar = (source: FigurePaletteSource, swatches: readonly ColorStudioPaletteSwatch[], initialSavedId?: string) => {
 		paletteBar.replaceChildren();
 		const strip = el(doc, 'div', 'zbf-fl-palette-swatches');
-		strip.style.cssText = 'display:flex;align-items:center;gap:5px;flex-wrap:wrap;';
 		for (const sw of swatches) {
 			const tip = `${sw.hex} · ${Math.round(sw.ratio * 100)}%`;
 			const chip = mkBtn(doc, 'zbf-fl-palette-swatch', sw.hex, tip, { 'data-swatch-hex': sw.hex, 'aria-label': tip });
-			chip.style.cssText = `height:24px;padding:0 7px;border-radius:5px;border:1px solid rgba(15,23,42,.18);font:600 11px ui-monospace,Consolas,monospace;cursor:pointer;background:${sw.hex};color:${sw.luminance < 0.42 ? '#fff' : '#0f172a'};`;
+			chip.style.cssText = `background:${sw.hex};color:${sw.luminance < 0.42 ? '#fff' : '#0f172a'};`;
 			chip.addEventListener('click', () => { void copyFigureCaptionText(win, sw.hex).then((ok) => { if (!opts.isClosed()) opts.statusEl.textContent = ok ? t(`已复制 ${sw.hex}`, `Copied ${sw.hex}`) : t('复制失败', 'Copy failed'); }); });
 			strip.appendChild(chip);
 		}
@@ -285,7 +283,9 @@ export function createFigureDetailActions(opts: {
 		copyHexBtn.addEventListener('click', () => { void copyFigureCaptionText(win, swatches.map((s) => s.hex).join(', ')).then((ok) => { if (!opts.isClosed()) opts.statusEl.textContent = ok ? t(`已复制 ${swatches.length} 个色号`, `Copied ${swatches.length} colors`) : t('复制失败', 'Copy failed'); }); });
 		const hideBtn = mkBtn(doc, 'zbf-fl-btn zbf-fl-icon-btn', '✕', t('收起配色条', 'Dismiss palette bar'), { 'data-action': 'close-palette-bar', 'aria-label': t('收起配色条', 'Dismiss palette bar') });
 		hideBtn.addEventListener('click', clearPaletteBar);
-		paletteBar.append(strip, openBtn, saveBtn, copyHexBtn, hideBtn);
+		const actionRow = el(doc, 'div', 'zbf-fl-palette-actions');
+		actionRow.append(openBtn, saveBtn, copyHexBtn, hideBtn);
+		paletteBar.append(strip, actionRow);
 		paletteBar.hidden = false; paletteBtn.setAttribute('aria-expanded', 'true');
 	};
 

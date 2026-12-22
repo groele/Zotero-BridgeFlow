@@ -29,6 +29,7 @@ export interface FigureDetailSidebarController {
 	readonly side: HTMLElement;
 	readonly renderItem: (item: VisualFigureItem, parentItem: VisualFigureItem | null) => void;
 	readonly syncAlbums: (albums: readonly FigureAlbumRecord[], enabled: boolean) => void;
+	readonly syncPaletteVisibility: () => void;
 	readonly setDimensions: (width: number, height: number) => void;
 	readonly setHdVisible: (visible: boolean) => void;
 	readonly showCreatedSubfigure: (created: VisualFigureItem, onOpen: (sub: VisualFigureItem) => void) => void;
@@ -42,6 +43,8 @@ export function createFigureDetailSidebar(opts: {
 	readonly status: HTMLElement;
 	readonly noteInput: HTMLTextAreaElement;
 	readonly captionCopyBtn: HTMLButtonElement;
+	readonly paletteBtn?: HTMLButtonElement;
+	readonly paletteBar?: HTMLElement;
 	readonly albumsEnabled?: boolean;
 	readonly getAlbums?: () => readonly FigureAlbumRecord[];
 	readonly onSetItemAlbums?: (item: VisualFigureItem, albumIds: readonly string[]) => Promise<boolean>;
@@ -167,12 +170,27 @@ export function createFigureDetailSidebar(opts: {
 		})
 		: null;
 
+	let paletteSection: HTMLElement | null = null;
+	const syncPaletteVisibility = () => {
+		if (paletteSection && opts.paletteBtn) paletteSection.hidden = Boolean(opts.paletteBtn.hidden);
+	};
+	if (opts.paletteBtn && opts.paletteBar) {
+		paletteSection = el(doc, 'div', 'zbf-fl-side-palette');
+		paletteSection.setAttribute('data-palette-section', 'true');
+		const paletteHead = el(doc, 'div', 'zbf-fl-side-palette-head');
+		paletteHead.append(el(doc, 'span', 'zbf-fl-side-palette-title', t('科研配色', 'Color Palette')), opts.paletteBtn);
+		paletteSection.append(paletteHead, opts.paletteBar);
+		syncPaletteVisibility();
+	}
+
 	const foot = el(doc, 'div', 'zbf-fl-side-foot');
 	const removeSlot = el(doc, 'div', 'zbf-fl-side-remove-slot');
 	foot.append(saveBtn, removeSlot);
 	side.append(sideHead, meta, datalist, figField, catField);
 	if (albumPicker) side.appendChild(albumPicker.root);
-	side.append(noteField, statusRow, foot);
+	side.append(noteField, statusRow);
+	if (paletteSection) side.appendChild(paletteSection);
+	side.appendChild(foot);
 
 	const renderItem = (item: VisualFigureItem, parentItem: VisualFigureItem | null) => {
 		const label = item.figure || t('未命名图表', 'Untitled figure');
@@ -212,6 +230,7 @@ export function createFigureDetailSidebar(opts: {
 		createdJumpSlot.replaceChildren();
 		if (opts.getAlbums) currentAlbums = opts.getAlbums();
 		albumPicker?.render(item, currentAlbums, albumsEnabled);
+		syncPaletteVisibility();
 
 		renderDetailRemoveSlot({
 			doc,
@@ -232,6 +251,7 @@ export function createFigureDetailSidebar(opts: {
 			albumsEnabled = Boolean(enabled && opts.onSetItemAlbums);
 			albumPicker?.render(opts.getCurrentItem(), currentAlbums, albumsEnabled);
 		},
+		syncPaletteVisibility,
 		setDimensions: (w, h) => {
 			if (w > 0 && h > 0) {
 				dimBadge.textContent = `${w} × ${h} px`;

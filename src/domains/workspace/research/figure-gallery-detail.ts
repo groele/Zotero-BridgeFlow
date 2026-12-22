@@ -211,6 +211,7 @@ export function openFigureDetailModal(opts: FigureDetailOptions): FigureDetailHa
 
 	sidebarCtrl = createFigureDetailSidebar({
 		doc, win, backdrop, categories, status, noteInput, captionCopyBtn: actions.captionCopyBtn,
+		paletteBtn: actions.paletteBtn, paletteBar: actions.paletteBar,
 		albumsEnabled: opts.albumsEnabled, getAlbums: opts.getAlbums,
 		onSetItemAlbums: opts.onSetItemAlbums, onCreateAlbumAndAssign: opts.onCreateAlbumAndAssign,
 		getCurrentItem: currentItem, onSaveEdit: opts.onSaveEdit,
@@ -249,10 +250,10 @@ export function openFigureDetailModal(opts: FigureDetailOptions): FigureDetailHa
 
 	navGroup.append(prevBtn, counterEl, nextBtn);
 	stageNav.append(navGroup, zoomControls.zoomGroup, bgSwatches);
-	stageRight.append(cropBtn, actions.paletteBtn, actions.copyBtn, actions.downloadBtn, jumpBtn, infoBtn, closeBtn);
+	stageRight.append(cropBtn, actions.copyBtn, actions.downloadBtn, jumpBtn, infoBtn, closeBtn);
 	stageBar.append(stageNav, stageRight);
 	stageBody.append(progressBar, stageView);
-	stage.append(stageBar, stageBody, actions.paletteBar);
+	stage.append(stageBar, stageBody);
 	modal.append(stage, sidebarCtrl.side);
 	backdrop.appendChild(modal);
 
@@ -337,7 +338,7 @@ export function openFigureDetailModal(opts: FigureDetailOptions): FigureDetailHa
 			if (shortcutHint.parentElement === stage) shortcutHint.textContent = nextHint.textContent;
 		},
 		setPaletteLinkEnabled: (enabled: boolean) => {
-			if (!closed) actions.setPaletteLinkEnabled(enabled);
+			if (!closed) { actions.setPaletteLinkEnabled(enabled); sidebarCtrl?.syncPaletteVisibility(); }
 		},
 		syncAlbums: (albums: readonly FigureAlbumRecord[], enabled: boolean) => {
 			if (!closed) sidebarCtrl?.syncAlbums(albums, enabled);
