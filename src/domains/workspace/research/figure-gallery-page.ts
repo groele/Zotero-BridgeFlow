@@ -307,6 +307,7 @@ export function openFigureLibraryPage(opts: OpenFigureLibraryPageOptions): boole
 				},
 				onQuickCopy: (target) => copyFigureItem(target),
 				onQuickJump: (target) => { void jumpToVisualFigure(target, win, kernel, api); },
+				onQuickRemove: async (target) => { if (await removeItem(target)) { selectedIds.delete(target.id); renderGrid(); return true; } return false; },
 			});
 			scroll.scrollTop = preservedScrollTop;
 		};

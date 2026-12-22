@@ -31,6 +31,7 @@ export interface RenderFigureGridOptions {
 	readonly onOpenDetail: (item: VisualFigureItem) => void;
 	readonly onQuickJump: (item: VisualFigureItem) => void;
 	readonly onQuickCopy?: (item: VisualFigureItem) => Promise<boolean>;
+	readonly onQuickRemove?: (item: VisualFigureItem) => Promise<boolean>;
 	readonly onFilterPaper?: (item: VisualFigureItem) => void;
 	readonly samePaperEnabled?: boolean;
 	readonly activePaperKey?: string;
@@ -173,6 +174,20 @@ export function renderFigureMasonryGrid(opts: RenderFigureGridOptions): Intersec
 			opts.onQuickJump(item);
 		});
 		quickActions.appendChild(quickJump);
+		if (opts.onQuickRemove && item.origin === 'bookmark') {
+			const rm = el(doc, 'button', 'zbf-fl-card-action-btn zbf-fl-card-action-danger');
+			rm.type = 'button'; rm.setAttribute('data-action', 'quick-remove');
+			rm.title = t('取消收藏', 'Remove bookmark');
+			rm.setAttribute('aria-label', rm.title);
+			rm.appendChild(createGalleryIcon(doc, 'bookmarkRemove', 13) as unknown as Node);
+			rm.addEventListener('click', (ev) => {
+				ev.preventDefault(); ev.stopPropagation();
+				if (rm.disabled) return;
+				rm.disabled = true;
+				void opts.onQuickRemove!(item).finally(() => { if (rm.isConnected) rm.disabled = false; });
+			});
+			quickActions.appendChild(rm);
+		}
 
 		const meta = el(doc, 'div', 'zbf-fl-meta');
 		const cardTitle = el(doc, 'div', 'zbf-fl-card-title');
@@ -261,26 +276,10 @@ export function renderFigureMasonryGrid(opts: RenderFigureGridOptions): Intersec
 			const ke = ev as KeyboardEvent;
 			if (ke.ctrlKey || ke.metaKey || ke.altKey) return;
 			const key = ke.key;
-			if (key === 'Enter' || key === ' ') {
-				ev.preventDefault();
-				activateCard();
-				return;
-			}
-			if ((key === 'p' || key === 'P') && samePaperEnabled) {
-				ev.preventDefault();
-				opts.onFilterPaper?.(item);
-				return;
-			}
-			if (key === 'j' || key === 'J') {
-				ev.preventDefault();
-				opts.onQuickJump(item);
-				return;
-			}
-			if ((key === 'c' || key === 'C') && quickCopyBtn) {
-				ev.preventDefault();
-				quickCopyBtn.click();
-				return;
-			}
+			if (key === 'Enter' || key === ' ') { ev.preventDefault(); activateCard(); return; }
+			if ((key === 'p' || key === 'P') && samePaperEnabled) { ev.preventDefault(); opts.onFilterPaper?.(item); return; }
+			if (key === 'j' || key === 'J') { ev.preventDefault(); opts.onQuickJump(item); return; }
+			if ((key === 'c' || key === 'C') && quickCopyBtn) { ev.preventDefault(); quickCopyBtn.click(); return; }
 			if (key === 'ArrowRight' || key === 'ArrowLeft') {
 				const siblings = [...(scroll.querySelectorAll<HTMLElement>('.zbf-fl-card') ?? [])];
 				const idx = siblings.indexOf(card);

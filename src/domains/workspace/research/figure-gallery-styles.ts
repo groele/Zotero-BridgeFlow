@@ -119,6 +119,8 @@ export const FIGURE_GALLERY_CSS = `
 .zbf-fl-card-action-btn{appearance:none;margin:0;padding:4px 9px;border-radius:999px;border:1px solid rgba(15,23,42,0.16);background:rgba(255,255,255,0.92);color:#1e293b;font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;gap:4px;box-shadow:0 2px 8px rgba(15,23,42,0.18);cursor:pointer;transition:background-color 0.14s ease,color 0.14s ease,transform 0.14s ease,border-color 0.14s ease}
 .zbf-fl-card-action-btn:hover:not(:disabled){background:#ffffff;color:var(--zbf-fl-accent);transform:scale(1.03)}
 .zbf-fl-card-action-btn[data-copied="true"]{border-color:#16a34a;background:#f0fdf4;color:#15803d}
+.zbf-fl-card-action-danger{padding:4px 7px;color:#64748b}
+.zbf-fl-card-action-danger:hover:not(:disabled){color:#dc2626;border-color:rgba(220,38,38,0.42);background:#fef2f2}
 .zbf-fl-meta{padding:10px 12px 11px;display:flex;flex-direction:column;gap:4px}
 .zbf-fl-card-title{font-size:13px;font-weight:600;line-height:1.35;letter-spacing:-0.005em;color:var(--fill-primary,light-dark(#17202a,#f1f3f7));display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .zbf-fl-card-sub{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11.5px;color:var(--fill-secondary,light-dark(#64748b,#9aa3b2));min-width:0}

@@ -26,7 +26,8 @@ export type GalleryIconName =
 	| 'trash'
 	| 'help'
 	| 'backup'
-	| 'handout';
+	| 'handout'
+	| 'bookmarkRemove';
 
 interface SvgShapeSpec {
 	tag: 'path' | 'circle' | 'rect';
@@ -152,6 +153,11 @@ const ICON_SHAPES: Record<GalleryIconName, readonly SvgShapeSpec[]> = {
 		{ tag: 'rect', attrs: { x: '7.5', y: '6.5', width: '9', height: '6', rx: '1' } },
 		{ tag: 'path', attrs: { d: 'M7.5 16h9' } },
 		{ tag: 'path', attrs: { d: 'M7.5 18.5h6' } },
+	],
+	bookmarkRemove: [
+		{ tag: 'path', attrs: { d: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z' } },
+		{ tag: 'path', attrs: { d: 'M14.5 7.5l-5 5' } },
+		{ tag: 'path', attrs: { d: 'M9.5 7.5l5 5' } },
 	],
 };
 
