@@ -175,8 +175,9 @@ function findAboveCaptionCrop(
 	const score = ([left, bottom, right]: Rect) =>
 		Math.abs(bottom - y) + Math.max(left - x, x - right, 0) * 0.65;
 	const seedMaxRight = hasSpan ? Math.max(x + 200, target.endX!) : x + 200;
-	const seed = candidates
-		.filter(([left, , right]) => left <= seedMaxRight && right >= x + 20)
+	const eligibleSeeds = candidates.filter(([left, , right]) => left <= seedMaxRight && right >= x + 20);
+	const substantiveSeeds = eligibleSeeds.filter((box) => rectArea(box) >= 120);
+	const seed = (substantiveSeeds.length ? substantiveSeeds : eligibleSeeds)
 		.sort((a, b) => score(a) - score(b))[0];
 
 	if (!seed || seed[1] > y + 130) return null;

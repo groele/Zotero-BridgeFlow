@@ -16,7 +16,7 @@ import { condensePaperTitle, formatCondensedCardTitle, type PaletteListEntry } f
 import { JOURNAL_PALETTE_PRESETS } from './color-palette-recommend.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
-const MAX_SAMPLE_SIDE = 360;
+const MAX_SAMPLE_SIDE = 480;
 
 export const PALETTE_LIBRARY_TAB_ICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><linearGradient id="c" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FB7185"/><stop offset="100%" stop-color="#E11D48"/></linearGradient><linearGradient id="k" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#2563EB"/></linearGradient><linearGradient id="m" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#34D399"/><stop offset="100%" stop-color="#0D9488"/></linearGradient></defs><rect x="3.2" y="4.2" width="7.4" height="16" rx="2.6" fill="url(#c)" transform="rotate(-14 7 18)"/><rect x="8.3" y="3.2" width="7.4" height="16.5" rx="2.6" fill="url(#k)" transform="rotate(7 11 18)"/><rect x="12.6" y="5.4" width="7.4" height="15.2" rx="2.6" fill="url(#m)" transform="rotate(28 14 18)"/><circle cx="8.6" cy="17.4" r="2.35" fill="#fff"/><circle cx="8.6" cy="17.4" r="1.05" fill="#3B82F6"/></svg>';
 

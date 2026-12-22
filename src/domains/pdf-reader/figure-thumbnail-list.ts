@@ -59,19 +59,50 @@ export function buildFigureInspectorIcon(doc: Document): SVGSVGElement {
 
 export function buildBookmarkIcon(doc: Document, saved: boolean): SVGSVGElement {
 	const svg = doc.createElementNS(SVG_NS, 'svg') as unknown as SVGSVGElement;
-	svg.setAttribute('width', '15');
-	svg.setAttribute('height', '15');
+	svg.setAttribute('width', '16');
+	svg.setAttribute('height', '16');
 	svg.setAttribute('viewBox', '0 0 20 20');
 	svg.setAttribute('fill', 'none');
 	svg.setAttribute('aria-hidden', 'true');
-	const path = doc.createElementNS(SVG_NS, 'path');
-	path.setAttribute('d', 'M5.5 3.1H14.5C15.33 3.1 16 3.77 16 4.6V16.75C16 17.24 15.44 17.52 15.05 17.22L10 13.4L4.95 17.22C4.56 17.52 4 17.24 4 16.75V4.6C4 3.77 4.67 3.1 5.5 3.1Z');
-	path.setAttribute('stroke', 'currentColor');
-	path.setAttribute('stroke-width', '1.65');
-	path.setAttribute('stroke-linecap', 'round');
-	path.setAttribute('stroke-linejoin', 'round');
-	path.setAttribute('fill', saved ? 'currentColor' : 'none');
-	svg.appendChild(path);
+	const add = (tag: string, attrs: Record<string, string>) => {
+		const node = doc.createElementNS(SVG_NS, tag);
+		for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+		svg.appendChild(node);
+	};
+	add('path', {
+		d: 'M10.4 3.5H5.4C4.07 3.5 3 4.57 3 5.9V14.1C3 15.43 4.07 16.5 5.4 16.5H13.6C14.93 16.5 16 15.43 16 14.1V9.8',
+		stroke: 'currentColor',
+		'stroke-width': '1.6',
+		'stroke-linecap': 'round',
+		'stroke-linejoin': 'round',
+		fill: saved ? 'currentColor' : 'none',
+		...(saved ? { 'fill-opacity': '0.16' } : {}),
+	});
+	add('circle', { cx: '6.6', cy: '7.5', r: '1.05', fill: 'currentColor' });
+	add('path', {
+		d: 'M3.6 13.7L7.2 10.3L9.8 12.6L12 10.7L15.4 13.9',
+		stroke: 'currentColor',
+		'stroke-width': '1.45',
+		'stroke-linecap': 'round',
+		'stroke-linejoin': 'round',
+	});
+	if (saved) {
+		add('circle', { cx: '15', cy: '5', r: '4.1', fill: '#f59e0b', stroke: '#ffffff', 'stroke-width': '1.1' });
+		add('path', {
+			d: 'M13.15 5.05L14.45 6.35L17 3.85',
+			stroke: '#ffffff',
+			'stroke-width': '1.55',
+			'stroke-linecap': 'round',
+			'stroke-linejoin': 'round',
+		});
+	} else {
+		add('path', {
+			d: 'M15 2.4V7.6M12.4 5H17.6',
+			stroke: 'var(--accent-blue,#2563eb)',
+			'stroke-width': '1.85',
+			'stroke-linecap': 'round',
+		});
+	}
 	return svg;
 }
 

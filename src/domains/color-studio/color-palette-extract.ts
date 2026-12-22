@@ -43,7 +43,7 @@ interface ColorCluster {
 	b: number;
 }
 
-const MAX_SAMPLE_PIXELS = 36000;
+const MAX_SAMPLE_PIXELS = 48000;
 const LIGHT_BG_THRESHOLD = 242;
 const NEUTRAL_CHROMA_THRESHOLD = 18;
 const MIN_CHROMATIC_FALLBACK_RATIO = 0.015;
@@ -83,7 +83,7 @@ export function sortPaletteSwatches(
 function mergeClusters(buckets: ColorCluster[], threshold: number): ColorCluster[] {
 	buckets.sort((a, b) => b.count - a.count);
 	const merged: ColorCluster[] = [];
-	for (const bucket of buckets.slice(0, 72)) {
+	for (const bucket of buckets.slice(0, 180)) {
 		let matched: ColorCluster | null = null;
 		let bestDist = threshold;
 		for (const target of merged) {
@@ -108,6 +108,29 @@ function mergeClusters(buckets: ColorCluster[], threshold: number): ColorCluster
 	return merged;
 }
 
+function selectDiverseClusters(
+	candidates: readonly ColorCluster[],
+	maxColors: number,
+	minDistinctDist: number,
+): ColorCluster[] {
+	if (candidates.length <= maxColors) return [...candidates];
+	const chosen: ColorCluster[] = [candidates[0]];
+	const deferred: ColorCluster[] = [];
+	for (let i = 1; i < candidates.length && chosen.length < maxColors; i++) {
+		const c = candidates[i];
+		if (chosen.every((picked) => oklabDistance(c, picked) >= minDistinctDist)) {
+			chosen.push(c);
+		} else {
+			deferred.push(c);
+		}
+	}
+	for (const c of deferred) {
+		if (chosen.length >= maxColors) break;
+		chosen.push(c);
+	}
+	return chosen;
+}
+
 function collectBuckets(
 	pixels: Uint8ClampedArray | readonly number[],
 	width: number,
@@ -126,31 +149,29 @@ function collectBuckets(
 	let sampledCount = 0;
 	let opaqueCount = 0;
 	const canEdgeCheck = opts.excludeEdgeMix && width > 2 && height > 2;
+	const use2D = width > 0 && height > 0 && width * height <= Math.floor(pixels.length / 4);
+	const step2D = use2D ? Math.max(1, Math.floor(Math.sqrt(totalPixels / MAX_SAMPLE_PIXELS))) : stride;
 
-	for (let p = 0; p < totalPixels; p += stride) {
+	const sampleAt = (p: number, x: number, y: number) => {
 		const idx = p * 4;
-		if (pixels[idx + 3] < 128) continue;
+		if (pixels[idx + 3] < 128) return;
 		opaqueCount++;
 		const r = pixels[idx];
 		const g = pixels[idx + 1];
 		const b = pixels[idx + 2];
-		if (opts.excludeLightBg && r >= LIGHT_BG_THRESHOLD && g >= LIGHT_BG_THRESHOLD && b >= LIGHT_BG_THRESHOLD) continue;
+		if (opts.excludeLightBg && r >= LIGHT_BG_THRESHOLD && g >= LIGHT_BG_THRESHOLD && b >= LIGHT_BG_THRESHOLD) return;
 		const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-		if (opts.excludeNeutral && chroma < NEUTRAL_CHROMA_THRESHOLD) continue;
-		if (canEdgeCheck) {
-			const x = p % width;
-			const y = (p - x) / width;
-			if (x + 1 < width && y + 1 < height) {
-				const iR = idx + 4;
-				const iD = idx + width * 4;
-				const grad = Math.abs(r - pixels[iR]) + Math.abs(g - pixels[iR + 1]) + Math.abs(b - pixels[iR + 2])
-					+ Math.abs(r - pixels[iD]) + Math.abs(g - pixels[iD + 1]) + Math.abs(b - pixels[iD + 2]);
-				if (grad > 95) continue;
-			}
+		if (opts.excludeNeutral && chroma < NEUTRAL_CHROMA_THRESHOLD) return;
+		if (canEdgeCheck && x + 1 < width && y + 1 < height) {
+			const iR = idx + 4;
+			const iD = idx + width * 4;
+			const grad = Math.abs(r - pixels[iR]) + Math.abs(g - pixels[iR + 1]) + Math.abs(b - pixels[iR + 2])
+				+ Math.abs(r - pixels[iD]) + Math.abs(g - pixels[iD + 1]) + Math.abs(b - pixels[iD + 2]);
+			if (grad > 95) return;
 		}
 		if (opts.minWhiteContrast > 1) {
 			const cr = 1.05 / (relativeLuminance(r, g, b) + 0.05);
-			if (cr < opts.minWhiteContrast) continue;
+			if (cr < opts.minWhiteContrast) return;
 		}
 		const weight = opts.chromaWeighted ? 1 + (chroma / 255) * 8 : 1;
 		sampledCount += weight;
@@ -164,6 +185,21 @@ function collectBuckets(
 			bucket.gSum += g * weight;
 			bucket.bSum += b * weight;
 			bucket.count += weight;
+		}
+	};
+
+	if (use2D) {
+		for (let y = 0; y < height; y += step2D) {
+			const rowOff = y * width;
+			for (let x = 0; x < width; x += step2D) {
+				sampleAt(rowOff + x, x, y);
+			}
+		}
+	} else {
+		for (let p = 0; p < totalPixels; p += stride) {
+			const x = width > 0 ? p % width : 0;
+			const y = width > 0 ? (p - x) / width : 0;
+			sampleAt(p, x, y);
 		}
 	}
 
@@ -212,7 +248,8 @@ export function extractPaletteFromPixels(
 	const merged = mergeClusters(collected.buckets, mergeThreshold);
 	merged.sort((a, b) => b.count - a.count);
 	const significant = merged.filter((c) => c.count / collected.sampledCount >= minRatio);
-	const chosen = (significant.length ? significant : merged).slice(0, maxColors);
+	const pool = significant.length ? significant : merged;
+	const chosen = selectDiverseClusters(pool, maxColors, Math.max(mergeThreshold * 1.2, 0.095));
 	const chosenTotal = chosen.reduce((sum, c) => sum + c.count, 0);
 	const swatches = chosen.map((c) => makeSwatch(c.r, c.g, c.b, c.count, chosenTotal));
 	return sortPaletteSwatches(swatches, sortMode);

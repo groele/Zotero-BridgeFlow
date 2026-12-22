@@ -118,7 +118,8 @@ export function createReaderFigureThumbnailRenderer(
 	const autoCrop = options?.autoCrop !== false;
 	const trimWhitespace = options?.trimWhitespace !== false;
 	const fallbackFullPage = options?.fallbackFullPage !== false;
-	const jpegQuality = maxSide >= 1600 ? 0.9 : 0.87;
+	const useLosslessPng = maxSide >= 880;
+	const jpegQuality = 0.88;
 	const win = unwrapXray(viewWin) as Window & typeof globalThis;
 	const opts = (props: object) => Object.assign(new (win.Object ?? Object)(), props);
 
@@ -179,8 +180,10 @@ export function createReaderFigureThumbnailRenderer(
 						pixels = undefined;
 					}
 				}
-				const url = outCanvas.toDataURL('image/jpeg', jpegQuality);
-				return url.startsWith('data:image/jpeg;')
+				const url = useLosslessPng
+					? outCanvas.toDataURL('image/png')
+					: outCanvas.toDataURL('image/jpeg', jpegQuality);
+				return url.startsWith('data:image/png;') || url.startsWith('data:image/jpeg;')
 					? { url, cropped: Boolean(region), blank: false, pixels, width: outWidth, height: outHeight }
 					: null;
 			} finally {

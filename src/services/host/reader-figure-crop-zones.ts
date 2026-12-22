@@ -159,7 +159,7 @@ export function expandWithAxisLabels(
 			if (b < minY || t > maxY) continue;
 			const hGap = Math.max(merged[0] - r, l - merged[2], 0);
 			const vGap = Math.max(merged[1] - t, b - merged[3], 0);
-			if (hGap <= 26 && vGap <= 20 && !hasBlockingBarrier(merged, box, barriers)) {
+			if (hGap <= 32 && vGap <= 26 && !hasBlockingBarrier(merged, box, barriers)) {
 				merged[0] = Math.min(merged[0], l);
 				merged[1] = Math.min(merged[1], b);
 				merged[2] = Math.max(merged[2], r);
@@ -227,7 +227,7 @@ export function trimCanvasWhitespace(
 		if (inkPixels < 20 || maxX < minX || maxY < minY) {
 			return { canvas: source, blank: true };
 		}
-		const pad = 6;
+		const pad = Math.max(6, Math.min(18, Math.round(Math.min(w, h) * 0.012)));
 		const cropL = Math.max(0, minX - pad);
 		const cropT = Math.max(0, minY - pad);
 		const cropW = Math.min(w, maxX + 1 + pad) - cropL;
