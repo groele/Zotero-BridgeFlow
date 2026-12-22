@@ -8,7 +8,7 @@ export type GalleryIconName =
 	| 'download'
 	| 'zoomIn'
 	| 'zoomOut'
-	| 'compare'
+	| 'rotate'
 	| 'info'
 	| 'close'
 	| 'prev'
@@ -17,7 +17,16 @@ export type GalleryIconName =
 	| 'gridMasonry'
 	| 'groupPaper'
 	| 'batch'
-	| 'help';
+	| 'imageOnly'
+	| 'back'
+	| 'crop'
+	| 'album'
+	| 'plus'
+	| 'edit'
+	| 'trash'
+	| 'help'
+	| 'backup'
+	| 'handout';
 
 interface SvgShapeSpec {
 	tag: 'path' | 'circle' | 'rect';
@@ -57,9 +66,9 @@ const ICON_SHAPES: Record<GalleryIconName, readonly SvgShapeSpec[]> = {
 		{ tag: 'path', attrs: { d: 'M20 20l-3.5-3.5' } },
 		{ tag: 'path', attrs: { d: 'M8 11h6' } },
 	],
-	compare: [
-		{ tag: 'rect', attrs: { x: '3', y: '4', width: '18', height: '16', rx: '2' } },
-		{ tag: 'path', attrs: { d: 'M12 4v16' } },
+	rotate: [
+		{ tag: 'path', attrs: { d: 'M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8' } },
+		{ tag: 'path', attrs: { d: 'M21 3v5h-5' } },
 	],
 	info: [
 		{ tag: 'circle', attrs: { cx: '12', cy: '12', r: '9' } },
@@ -100,10 +109,49 @@ const ICON_SHAPES: Record<GalleryIconName, readonly SvgShapeSpec[]> = {
 		{ tag: 'rect', attrs: { x: '3', y: '13.5', width: '6', height: '6', rx: '1.2' } },
 		{ tag: 'path', attrs: { d: 'M13 16.5h8' } },
 	],
+	imageOnly: [
+		{ tag: 'rect', attrs: { x: '3', y: '4', width: '18', height: '16', rx: '2' } },
+		{ tag: 'circle', attrs: { cx: '8.5', cy: '9.5', r: '1.5' } },
+		{ tag: 'path', attrs: { d: 'M21 16l-5-5-6 6-3-3-4 4' } },
+	],
+	back: [
+		{ tag: 'path', attrs: { d: 'M19 12H5' } },
+		{ tag: 'path', attrs: { d: 'M12 19l-7-7 7-7' } },
+	],
+	crop: [
+		{ tag: 'path', attrs: { d: 'M6 2v14a2 2 0 0 0 2 2h14' } },
+		{ tag: 'path', attrs: { d: 'M18 22V8a2 2 0 0 0-2-2H2' } },
+	],
+	album: [
+		{ tag: 'path', attrs: { d: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' } },
+	],
+	plus: [
+		{ tag: 'path', attrs: { d: 'M12 5v14' } },
+		{ tag: 'path', attrs: { d: 'M5 12h14' } },
+	],
+	edit: [
+		{ tag: 'path', attrs: { d: 'M12 20h9' } },
+		{ tag: 'path', attrs: { d: 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z' } },
+	],
+	trash: [
+		{ tag: 'path', attrs: { d: 'M3 6h18' } },
+		{ tag: 'path', attrs: { d: 'M8 6V4h8v2' } },
+		{ tag: 'path', attrs: { d: 'M6 6l1 14h10l1-14' } },
+	],
 	help: [
 		{ tag: 'circle', attrs: { cx: '12', cy: '12', r: '9' } },
 		{ tag: 'path', attrs: { d: 'M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4' } },
 		{ tag: 'path', attrs: { d: 'M12 17.5h.01' } },
+	],
+	backup: [
+		{ tag: 'path', attrs: { d: 'M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z' } },
+		{ tag: 'path', attrs: { d: 'M9.2 12.2l2 2 3.8-4' } },
+	],
+	handout: [
+		{ tag: 'rect', attrs: { x: '4', y: '3', width: '16', height: '18', rx: '2' } },
+		{ tag: 'rect', attrs: { x: '7.5', y: '6.5', width: '9', height: '6', rx: '1' } },
+		{ tag: 'path', attrs: { d: 'M7.5 16h9' } },
+		{ tag: 'path', attrs: { d: 'M7.5 18.5h6' } },
 	],
 };
 
@@ -125,5 +173,24 @@ export function createGalleryIcon(doc: Document, name: GalleryIconName, size = 1
 		}
 		svg.appendChild(el);
 	}
+	return svg;
+}
+
+export function buildFallbackImageIcon(doc: Document, size = 26): SVGSVGElement {
+	const svg = doc.createElementNS(SVG_NS, 'svg') as unknown as SVGSVGElement;
+	svg.setAttribute('width', String(size));
+	svg.setAttribute('height', String(size));
+	svg.setAttribute('viewBox', '0 0 24 24');
+	svg.setAttribute('fill', 'none');
+	svg.setAttribute('aria-hidden', 'true');
+	const rect = doc.createElementNS(SVG_NS, 'rect');
+	rect.setAttribute('x', '3'); rect.setAttribute('y', '4');
+	rect.setAttribute('width', '18'); rect.setAttribute('height', '16'); rect.setAttribute('rx', '2.5');
+	rect.setAttribute('stroke', 'currentColor'); rect.setAttribute('stroke-width', '1.6');
+	const path = doc.createElementNS(SVG_NS, 'path');
+	path.setAttribute('d', 'M5 16.5L9.5 12L13 15L16.2 11.5L19 15');
+	path.setAttribute('stroke', 'currentColor'); path.setAttribute('stroke-width', '1.6');
+	path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round');
+	svg.append(rect, path);
 	return svg;
 }

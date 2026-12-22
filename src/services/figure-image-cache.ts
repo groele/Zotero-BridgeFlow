@@ -182,6 +182,48 @@ export class FigureImageCache {
 		return null;
 	}
 
+	async exists(filename: string): Promise<boolean> {
+		const filePath = this.resolvePath(filename);
+		if (!filePath) return false;
+		const io = getIOUtils();
+		if (!io?.exists) return false;
+		try {
+			return Boolean(await io.exists(filePath));
+		} catch {
+			return false;
+		}
+	}
+
+	async readBytes(filename: string): Promise<Uint8Array | null> {
+		const filePath = this.resolvePath(filename);
+		if (!filePath) return null;
+		const io = getIOUtils();
+		if (!io?.read) return null;
+		try {
+			if (io.exists && !(await io.exists(filePath))) return null;
+			const raw = await io.read(filePath);
+			const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+			if (!bytes.byteLength || bytes.byteLength > MAX_IMAGE_BYTES) return null;
+			return bytes;
+		} catch {
+			return null;
+		}
+	}
+
+	async writeBytes(filename: string, bytes: Uint8Array): Promise<boolean> {
+		const filePath = this.resolvePath(filename);
+		if (!filePath || !bytes.byteLength || bytes.byteLength > MAX_IMAGE_BYTES) return false;
+		const io = getIOUtils();
+		if (!io?.write) return false;
+		try {
+			await io.makeDirectory?.(this.directory, { ignoreExisting: true, createAncestors: true });
+			await io.write(filePath, bytes, { tmpPath: `${filePath}.tmp` });
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
 	async remove(filename: string): Promise<void> {
 		const filePath = this.resolvePath(filename);
 		if (!filePath) return;

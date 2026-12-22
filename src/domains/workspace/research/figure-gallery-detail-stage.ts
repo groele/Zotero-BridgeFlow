@@ -1,13 +1,16 @@
 import { tLocale } from '../../../kernel/locale.ts';
 import type { LoadedFigureImage } from '../../../services/figure-image-cache.ts';
+import { buildFallbackImageIcon } from './figure-gallery-icons.ts';
 import type { VisualFigureItem } from './figure-gallery-model.ts';
 import { toPlainTitleText } from './figure-gallery-title.ts';
 
+export { buildFallbackImageIcon };
+
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
-const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export type FigureZoomMode = 'fit' | 'actual';
 export type StageBackdropTone = 'neutral' | 'white' | 'dark';
+export type StageLoadState = 'loading' | 'preview' | 'hd' | 'fallback';
 
 export interface FigureDetailStageOptions {
 	readonly doc: Document;
@@ -15,7 +18,9 @@ export interface FigureDetailStageOptions {
 	readonly loadImage: (item: VisualFigureItem, signal: AbortSignal) => Promise<LoadedFigureImage | null>;
 	readonly onZoomChange: (mode: FigureZoomMode) => void;
 	readonly onScaleChange?: (scale: number, mode: FigureZoomMode) => void;
+	readonly onTransformChange?: () => void;
 	readonly onImageDimensions?: (width: number, height: number) => void;
+	readonly onLoadStateChange?: (state: StageLoadState) => void;
 }
 
 export interface FigureDetailStageController {
@@ -23,8 +28,11 @@ export interface FigureDetailStageController {
 	readonly setZoom: (mode: FigureZoomMode) => void;
 	readonly toggleZoom: () => void;
 	readonly getScale: () => number;
+	readonly getPan: () => { readonly x: number; readonly y: number };
 	readonly zoomBy: (delta: number) => void;
 	readonly setScale: (scale: number) => void;
+	readonly getRotation: () => number;
+	readonly rotateCW: () => void;
 	readonly getCurrentImageUrl: () => string | null;
 	readonly getImageElement: () => HTMLImageElement | null;
 	readonly showItem: (item: VisualFigureItem, previewUrl?: string, forceReload?: boolean) => void;
@@ -46,25 +54,6 @@ function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, classN
 	return node;
 }
 
-export function buildFallbackImageIcon(doc: Document, size = 26): SVGSVGElement {
-	const svg = doc.createElementNS(SVG_NS, 'svg') as unknown as SVGSVGElement;
-	svg.setAttribute('width', String(size));
-	svg.setAttribute('height', String(size));
-	svg.setAttribute('viewBox', '0 0 24 24');
-	svg.setAttribute('fill', 'none');
-	svg.setAttribute('aria-hidden', 'true');
-	const rect = doc.createElementNS(SVG_NS, 'rect');
-	rect.setAttribute('x', '3'); rect.setAttribute('y', '4');
-	rect.setAttribute('width', '18'); rect.setAttribute('height', '16'); rect.setAttribute('rx', '2.5');
-	rect.setAttribute('stroke', 'currentColor'); rect.setAttribute('stroke-width', '1.6');
-	const path = doc.createElementNS(SVG_NS, 'path');
-	path.setAttribute('d', 'M5 16.5L9.5 12L13 15L16.2 11.5L19 15');
-	path.setAttribute('stroke', 'currentColor'); path.setAttribute('stroke-width', '1.6');
-	path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round');
-	svg.append(rect, path);
-	return svg;
-}
-
 export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureDetailStageController {
 	const { doc, stageView } = opts;
 	const t = (zh: string, en: string) => tLocale(zh, en, doc);
@@ -74,6 +63,7 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 	let disposed = false;
 	let zoomMode: FigureZoomMode = 'fit';
 	let scale = 1;
+	let rotation = 0;
 	let currentItem: VisualFigureItem | null = null;
 	let activeImg: HTMLImageElement | null = null;
 	let loadToken = 0;
@@ -104,10 +94,7 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 		if (viewW <= 0 || viewH <= 0 || imgW <= 0 || imgH <= 0) return { x, y };
 		const maxX = Math.max(80, Math.ceil((imgW + viewW) * 0.5) - 48);
 		const maxY = Math.max(80, Math.ceil((imgH + viewH) * 0.5) - 48);
-		return {
-			x: Math.max(-maxX, Math.min(maxX, x)),
-			y: Math.max(-maxY, Math.min(maxY, y)),
-		};
+		return { x: Math.max(-maxX, Math.min(maxX, x)), y: Math.max(-maxY, Math.min(maxY, y)) };
 	};
 
 	const applyPan = (x: number, y: number) => {
@@ -115,17 +102,19 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 		panY = Math.round(y);
 		stageView.setAttribute('data-pan-x', String(panX));
 		stageView.setAttribute('data-pan-y', String(panY));
-		if (activeImg?.style) {
-			if (zoomMode !== 'actual') {
-				activeImg.style.transform = '';
-			} else if (scale !== 1) {
-				activeImg.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
-			} else {
-				activeImg.style.transform = (panX !== 0 || panY !== 0)
-					? `translate(${panX}px, ${panY}px)`
-					: '';
-			}
+		stageView.setAttribute('data-rotation', String(rotation));
+		if (!activeImg?.style) return;
+		const rot = rotation !== 0 ? `rotate(${rotation}deg)` : '';
+		if (zoomMode !== 'actual') {
+			activeImg.style.transform = rot;
+		} else if (scale !== 1) {
+			activeImg.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})${rot ? ` ${rot}` : ''}`;
+		} else if (panX !== 0 || panY !== 0 || rot) {
+			activeImg.style.transform = `translate(${panX}px, ${panY}px)${rot ? ` ${rot}` : ''}`;
+		} else {
+			activeImg.style.transform = '';
 		}
+		opts.onTransformChange?.();
 	};
 
 	const stopDrag = () => {
@@ -141,7 +130,7 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 
 	const onPointerDown = (ev: Event) => {
 		const pe = ev as PointerEvent;
-		if (disposed || zoomMode !== 'actual' || !activeImg) return;
+		if (disposed || zoomMode !== 'actual' || !activeImg || stageView.getAttribute('data-cropping') === 'true') return;
 		if (pe.button !== undefined && pe.button !== 0) return;
 		dragging = true;
 		moved = false;
@@ -176,12 +165,15 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 		suppressClick = false;
 		zoomMode = mode;
 		scale = 1;
+		if (mode === 'fit') rotation = 0;
 		stageView.setAttribute('data-zoom', mode);
 		stageView.setAttribute('data-scale', '1');
 		applyPan(0, 0);
 		opts.onZoomChange(mode);
 		opts.onScaleChange?.(scale, zoomMode);
 	};
+
+	const rotateCW = () => { if (!disposed) { rotation = (rotation + 90) % 360; applyPan(panX, panY); } };
 
 	const setScale = (nextScale: number) => {
 		stopDrag();
@@ -236,6 +228,7 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 		});
 		box.appendChild(retryBtn);
 		stageView.appendChild(box);
+		opts.onLoadStateChange?.('fallback');
 	};
 
 	const notifyDimensions = (img: HTMLImageElement) => {
@@ -243,6 +236,7 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 		const w = Number(img.naturalWidth || 0);
 		const h = Number(img.naturalHeight || 0);
 		if (w > 0 && h > 0) opts.onImageDimensions?.(w, h);
+		opts.onTransformChange?.();
 	};
 
 	const mountImageNode = (item: VisualFigureItem, url: string, source: 'preview' | 'hd') => {
@@ -250,6 +244,7 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 			if (activeImg.src !== url) activeImg.src = url;
 			activeImg.alt = toPlainTitleText(item.figure || item.title);
 			activeImg.setAttribute('data-source', source);
+			opts.onLoadStateChange?.(source);
 			if (activeImg.complete) notifyDimensions(activeImg);
 			return;
 		}
@@ -259,6 +254,7 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 		img.setAttribute('data-source', source);
 		img.addEventListener('dragstart', (ev) => { ev.preventDefault?.(); });
 		img.addEventListener('click', () => {
+			if (stageView.getAttribute('data-cropping') === 'true') return;
 			if (suppressClick) { suppressClick = false; return; }
 			toggleZoom();
 		});
@@ -270,6 +266,7 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 		activeImg = img;
 		stageView.replaceChildren(img);
 		applyPan(panX, panY);
+		opts.onLoadStateChange?.(source);
 		if (img.complete) notifyDimensions(img);
 	};
 
@@ -281,6 +278,7 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 		imageAbort = new AbortCtor();
 		revokeOwned();
 		activeImg = null;
+		rotation = 0;
 		setZoom('fit');
 
 		const hasPreview = Boolean(!forceReload && previewUrl);
@@ -288,6 +286,7 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 			mountImageNode(item, previewUrl, 'preview');
 		} else {
 			stageView.replaceChildren(el(doc, 'div', 'zbf-fl-fallback-note', t('加载中…', 'Loading…')));
+			opts.onLoadStateChange?.('loading');
 		}
 
 		const signal = imageAbort.signal;
@@ -315,8 +314,11 @@ export function createFigureDetailStage(opts: FigureDetailStageOptions): FigureD
 		setZoom,
 		toggleZoom,
 		getScale: () => scale,
+		getPan: () => ({ x: panX, y: panY }),
 		zoomBy,
 		setScale,
+		getRotation: () => rotation,
+		rotateCW,
 		getCurrentImageUrl: () => activeImg?.src || null,
 		getImageElement: () => activeImg,
 		showItem,

@@ -1,19 +1,27 @@
+import type { FigurePaletteLinkPort } from '../../../kernel/domain-ports.ts';
 import { tLocale } from '../../../kernel/locale.ts';
+import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import type { LoadedFigureImage } from '../../../services/figure-image-cache.ts';
-import { createBackdropToneControls, createFigureDetailActions, createFigureZoomControls, renderDetailRemoveSlot } from './figure-gallery-detail-actions.ts';
+import type { AlbumMutationResult, FigureAlbumRecord } from '../store/figure-bookmarks.ts';
+import { createFigureCropOverlay, type CreateSubfigurePayload } from './figure-gallery-crop-overlay.ts';
+import { createBackdropToneControls, createFigureDetailActions, createFigureZoomControls } from './figure-gallery-detail-actions.ts';
+import { createFigureDetailSidebar, type FigureDetailPatch } from './figure-gallery-detail-side.ts';
 import { buildFallbackImageIcon, createFigureDetailStage } from './figure-gallery-detail-stage.ts';
-import { formatPageBadge, type VisualFigureItem } from './figure-gallery-model.ts';
+import { createGalleryIcon } from './figure-gallery-icons.ts';
+import type { VisualFigureItem } from './figure-gallery-model.ts';
 import { createFigureDetailKeyHandler, createFigureDetailNavControls, createShortcutHintBar, trapModalFocus } from './figure-gallery-nav.ts';
-import { appendSafeInlineTitle, toPlainTitleText } from './figure-gallery-title.ts';
 
 export { buildFallbackImageIcon };
+export type { FigureDetailPatch };
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 
-export interface FigureDetailPatch {
-	readonly figure: string;
-	readonly category: string;
-	readonly note: string;
+export interface FigureDetailHandle {
+	readonly close: () => void;
+	readonly setCropEnabled: (enabled: boolean) => void;
+	readonly setPaletteLinkEnabled: (enabled: boolean) => void;
+	readonly syncAlbums: (albums: readonly FigureAlbumRecord[], enabled: boolean) => void;
+	readonly syncItems: (items: readonly VisualFigureItem[]) => void;
 }
 
 export interface FigureDetailOptions {
@@ -23,12 +31,23 @@ export interface FigureDetailOptions {
 	readonly items?: readonly VisualFigureItem[];
 	readonly categories: readonly string[];
 	readonly initialImageUrl?: string;
+	readonly cropEnabled?: boolean;
+	readonly albumsEnabled?: boolean;
+	readonly paletteLinkEnabled?: boolean;
+	readonly palettePort?: FigurePaletteLinkPort | null;
+	readonly kernel?: PluginKernel;
+	readonly getAlbums?: () => readonly FigureAlbumRecord[];
+	readonly onSetItemAlbums?: (item: VisualFigureItem, albumIds: readonly string[]) => Promise<boolean>;
+	readonly onCreateAlbumAndAssign?: (item: VisualFigureItem, name: string) => Promise<AlbumMutationResult>;
 	readonly getPreviewUrl?: (item: VisualFigureItem) => string | undefined;
+	readonly getAllItems?: () => readonly VisualFigureItem[];
+	readonly findParentItem?: (item: VisualFigureItem) => VisualFigureItem | null;
 	readonly loadImage: (item: VisualFigureItem, signal: AbortSignal) => Promise<LoadedFigureImage | null>;
 	readonly onPreloadNeighbors?: (items: readonly VisualFigureItem[], currentIndex: number) => () => void;
 	readonly onJump: (item: VisualFigureItem) => Promise<boolean>;
 	readonly onCopyImage?: (item: VisualFigureItem, imageUrl: string | null, imgEl: HTMLImageElement | null) => Promise<boolean>;
 	readonly onDownloadImage?: (item: VisualFigureItem, imageUrl: string | null, imgEl: HTMLImageElement | null) => Promise<boolean>;
+	readonly onCreateSubfigure?: (payload: CreateSubfigurePayload) => Promise<VisualFigureItem | null>;
 	readonly onOpenResearchDesk?: (item: VisualFigureItem) => void;
 	readonly onSaveEdit: (item: VisualFigureItem, patch: FigureDetailPatch) => Promise<boolean>;
 	readonly onRemove: (item: VisualFigureItem) => Promise<boolean>;
@@ -42,7 +61,7 @@ function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, classN
 	return node;
 }
 
-export function openFigureDetailModal(opts: FigureDetailOptions): () => void {
+export function openFigureDetailModal(opts: FigureDetailOptions): FigureDetailHandle {
 	const { host, doc, categories } = opts;
 	const t = (zh: string, en: string) => tLocale(zh, en, doc);
 	const win = doc.defaultView as (Window & typeof globalThis) | null;
@@ -52,6 +71,7 @@ export function openFigureDetailModal(opts: FigureDetailOptions): () => void {
 	let currentIndex = initialIdx >= 0 ? initialIdx : 0;
 	let closed = false;
 	let sideOpen = true;
+	let cropEnabled = opts.cropEnabled !== false && typeof opts.onCreateSubfigure === 'function';
 
 	const currentItem = (): VisualFigureItem => navItems[currentIndex] ?? opts.item;
 
@@ -72,22 +92,27 @@ export function openFigureDetailModal(opts: FigureDetailOptions): () => void {
 	const stageView = el(doc, 'div', 'zbf-fl-stage-view');
 
 	const prevBtn = el(doc, 'button', 'zbf-fl-btn zbf-fl-icon-btn', '‹');
-	prevBtn.type = 'button';
-	prevBtn.setAttribute('data-nav', 'prev');
-	prevBtn.title = t('上一张 (←)', 'Previous (←)');
-	prevBtn.setAttribute('aria-label', prevBtn.title);
+	prevBtn.type = 'button'; prevBtn.setAttribute('data-nav', 'prev');
+	prevBtn.title = t('上一张 (←)', 'Previous (←)'); prevBtn.setAttribute('aria-label', prevBtn.title);
 
 	const counterEl = el(doc, 'span', 'zbf-fl-counter', '1 / 1');
 
 	const nextBtn = el(doc, 'button', 'zbf-fl-btn zbf-fl-icon-btn', '›');
-	nextBtn.type = 'button';
-	nextBtn.setAttribute('data-nav', 'next');
-	nextBtn.title = t('下一张 (→)', 'Next (→)');
-	nextBtn.setAttribute('aria-label', nextBtn.title);
+	nextBtn.type = 'button'; nextBtn.setAttribute('data-nav', 'next');
+	nextBtn.title = t('下一张 (→)', 'Next (→)'); nextBtn.setAttribute('aria-label', nextBtn.title);
+
+	const syncNavState = () => {
+		counterEl.textContent = `${currentIndex + 1} / ${navItems.length}`;
+		prevBtn.disabled = currentIndex <= 0;
+		nextBtn.disabled = currentIndex >= navItems.length - 1;
+	};
 
 	let cancelPreload: (() => void) | null = null;
-	const dimBadge = el(doc, 'span', 'zbf-fl-chip', '');
-	dimBadge.hidden = true;
+	const progressBar = el(doc, 'div', 'zbf-fl-stage-progress');
+	progressBar.hidden = true;
+
+	let cropCtrl: ReturnType<typeof createFigureCropOverlay> | null = null;
+	let sidebarCtrl: ReturnType<typeof createFigureDetailSidebar> | null = null;
 
 	const zoomControls = createFigureZoomControls(doc, () => stageCtrl);
 	const stageCtrl = createFigureDetailStage({
@@ -96,14 +121,33 @@ export function openFigureDetailModal(opts: FigureDetailOptions): () => void {
 		loadImage: opts.loadImage,
 		onZoomChange: zoomControls.syncZoom,
 		onScaleChange: zoomControls.syncScale,
+		onTransformChange: () => { cropCtrl?.syncLayout(); },
+		onLoadStateChange: (state) => {
+			progressBar.hidden = state === 'hd' || state === 'fallback';
+			sidebarCtrl?.setHdVisible(state === 'hd');
+		},
 		onImageDimensions: (w, h) => {
-			if (w > 0 && h > 0) {
-				dimBadge.textContent = `${w} × ${h} px`;
-				dimBadge.hidden = false;
-			}
+			sidebarCtrl?.setDimensions(w, h);
+			cropCtrl?.syncLayout();
 		},
 	});
 	const bgSwatches = createBackdropToneControls(doc, stage);
+
+	const cropBtn = el(doc, 'button', 'zbf-fl-btn');
+	cropBtn.type = 'button';
+	cropBtn.setAttribute('data-action', 'crop-subfigure');
+	cropBtn.setAttribute('aria-pressed', 'false');
+	cropBtn.title = t('框选裁剪子图 (X)', 'Crop subfigure (X)');
+	cropBtn.append(
+		createGalleryIcon(doc, 'crop', 14) as unknown as Node,
+		el(doc, 'span', '', t('裁剪子图', 'Crop')),
+	);
+	cropBtn.hidden = !cropEnabled;
+	cropBtn.addEventListener('click', () => { if (cropEnabled) cropCtrl?.toggle(); });
+
+	const status = el(doc, 'div', 'zbf-fl-side-status', '');
+	status.setAttribute('role', 'status');
+	const noteInput = el(doc, 'textarea');
 
 	const jumpBtn = el(doc, 'button', 'zbf-fl-btn zbf-fl-btn-primary', t('返回 PDF 位置', 'Go to PDF'));
 	jumpBtn.type = 'button';
@@ -132,119 +176,19 @@ export function openFigureDetailModal(opts: FigureDetailOptions): () => void {
 	closeBtn.title = t('关闭 (Esc)', 'Close (Esc)');
 	closeBtn.setAttribute('aria-label', closeBtn.title);
 
-	const status = el(doc, 'div', 'zbf-fl-side-status', '');
-	status.setAttribute('role', 'status');
-
-	const noteInput = el(doc, 'textarea');
-	noteInput.placeholder = t('简短记录…', 'Brief note…');
-
 	const actions = createFigureDetailActions({
-		doc,
-		win,
-		statusEl: status,
-		isClosed: () => closed,
-		getCurrentItem: currentItem,
-		getNoteText: () => noteInput.value,
-		getStage: () => stageCtrl,
-		getPreviewUrl: opts.getPreviewUrl,
-		loadImage: opts.loadImage,
-		onCopyImage: opts.onCopyImage,
-		onDownloadImage: opts.onDownloadImage,
+		doc, win, statusEl: status, isClosed: () => closed, getCurrentItem: currentItem,
+		getNoteText: () => noteInput.value, getStage: () => stageCtrl, getPreviewUrl: opts.getPreviewUrl,
+		loadImage: opts.loadImage, onCopyImage: opts.onCopyImage, onDownloadImage: opts.onDownloadImage,
+		paletteLinkEnabled: opts.paletteLinkEnabled, palettePort: opts.palettePort, kernel: opts.kernel,
 	});
-
-	navGroup.append(prevBtn, counterEl, nextBtn);
-	stageNav.append(navGroup, zoomControls.zoomGroup, bgSwatches);
-	stageRight.append(actions.copyBtn, actions.downloadBtn, jumpBtn, infoBtn, closeBtn);
-	stageBar.append(stageNav, stageRight);
-	stageBody.appendChild(stageView);
-	stage.append(stageBar, stageBody);
-
-	const side = el(doc, 'aside', 'zbf-fl-side');
-	const sideHead = el(doc, 'div', 'zbf-fl-side-head');
-	const sideTitle = el(doc, 'h2', 'zbf-fl-side-title', '');
-	sideHead.appendChild(sideTitle);
-
-	const meta = el(doc, 'div', 'zbf-fl-meta-card');
-
-	const datalistId = 'zbf-fl-cat-datalist';
-	const datalist = el(doc, 'datalist');
-	datalist.id = datalistId;
-	for (const cat of categories) {
-		const opt = el(doc, 'option');
-		opt.value = cat;
-		datalist.appendChild(opt);
-	}
-
-	const figField = el(doc, 'label', 'zbf-fl-field', t('图号', 'Label'));
-	const figInput = el(doc, 'input');
-	figField.appendChild(figInput);
-
-	const catField = el(doc, 'label', 'zbf-fl-field', t('分类', 'Tag'));
-	const catInput = el(doc, 'input');
-	catInput.setAttribute('list', datalistId);
-	catInput.placeholder = t('机制图 / 光谱 / 对比表', 'Mechanism, Spectra, Table');
-	catField.appendChild(catInput);
-
-	const noteField = el(doc, 'label', 'zbf-fl-field');
-	const noteHead = el(doc, 'div', 'zbf-fl-side-note-head');
-	noteHead.append(el(doc, 'span', '', t('备注', 'Note')), actions.captionCopyBtn);
-	noteField.append(noteHead, noteInput);
-
-	const syncDirty = () => {
-		const cur = currentItem();
-		const dirty = figInput.value.trim() !== cur.figure.trim()
-			|| catInput.value.trim() !== cur.category.trim()
-			|| noteInput.value.trim() !== (cur.note || cur.caption).trim();
-		if (dirty) saveBtn.setAttribute('data-dirty', 'true');
-		else saveBtn.removeAttribute('data-dirty');
-	};
-	figInput.addEventListener('input', syncDirty);
-	catInput.addEventListener('input', syncDirty);
-	noteInput.addEventListener('input', syncDirty);
-
-	const saveBtn = el(doc, 'button', 'zbf-fl-btn zbf-fl-btn-primary', t('保存修改', 'Save changes'));
-	saveBtn.type = 'button';
-	saveBtn.addEventListener('click', async () => {
-		const target = currentItem();
-		const nextFigure = figInput.value.trim();
-		if (!nextFigure) {
-			status.textContent = t('请填写图号', 'Enter a label');
-			return;
-		}
-		const nextCategory = catInput.value.trim();
-		const nextNote = noteInput.value.trim();
-		saveBtn.disabled = true;
-		status.textContent = '';
-		try {
-			const ok = await opts.onSaveEdit(target, {
-				figure: nextFigure,
-				category: nextCategory,
-				note: nextNote,
-			});
-			if (ok) {
-				navItems[currentIndex] = { ...target, figure: nextFigure, category: nextCategory, note: nextNote };
-				sideTitle.textContent = nextFigure;
-				backdrop.setAttribute('aria-label', nextFigure);
-				saveBtn.removeAttribute('data-dirty');
-			}
-			status.textContent = ok
-				? t('已保存', 'Saved')
-				: t('保存失败，已回滚', 'Save failed; reverted');
-		} finally { saveBtn.disabled = false; }
-	});
-
-	const foot = el(doc, 'div', 'zbf-fl-side-foot');
-	const removeSlot = el(doc, 'div', 'zbf-fl-side-remove-slot');
-	foot.append(saveBtn, removeSlot);
-	side.append(sideHead, meta, datalist, figField, catField, noteField, status, foot);
-	modal.append(stage, side);
-	backdrop.appendChild(modal);
 
 	const close = () => {
 		if (closed) return;
 		closed = true;
 		cancelPreload?.();
 		cancelPreload = null;
+		cropCtrl?.dispose();
 		actions.dispose();
 		const viewed = currentItem();
 		stageCtrl.dispose();
@@ -253,64 +197,94 @@ export function openFigureDetailModal(opts: FigureDetailOptions): () => void {
 		opts.onClose?.(viewed);
 	};
 
-	const goToIndex = (next: number) => {
-		if (next < 0 || next >= navItems.length || next === currentIndex) return;
-		currentIndex = next;
+	const openTargetItem = (target: VisualFigureItem) => {
+		cropCtrl?.cancel();
+		const idx = navItems.findIndex((it) => it.id === target.id);
+		if (idx >= 0) {
+			currentIndex = idx;
+		} else {
+			navItems.splice(currentIndex + 1, 0, target);
+			currentIndex += 1;
+		}
 		renderCurrent();
 	};
 
-	const navigate = (delta: -1 | 1) => {
-		goToIndex(currentIndex + delta);
-	};
-
-	const navControls = createFigureDetailNavControls({
-		doc,
-		items: navItems,
-		getPreviewUrl: opts.getPreviewUrl,
-		onNavigate: navigate,
-		onSelectIndex: goToIndex,
+	sidebarCtrl = createFigureDetailSidebar({
+		doc, win, backdrop, categories, status, noteInput, captionCopyBtn: actions.captionCopyBtn,
+		albumsEnabled: opts.albumsEnabled, getAlbums: opts.getAlbums,
+		onSetItemAlbums: opts.onSetItemAlbums, onCreateAlbumAndAssign: opts.onCreateAlbumAndAssign,
+		getCurrentItem: currentItem, onSaveEdit: opts.onSaveEdit,
+		onItemPatched: (patch) => { navItems[currentIndex] = { ...currentItem(), ...patch }; },
+		onRemove: opts.onRemove, onRemoved: close, onOpenParent: openTargetItem,
 	});
+
+	if (opts.onCreateSubfigure) {
+		cropCtrl = createFigureCropOverlay({
+			doc,
+			win,
+			stageBody,
+			stageView,
+			statusEl: status,
+			getStage: () => stageCtrl,
+			getCurrentItem: currentItem,
+			getExistingLabels: (item) => {
+				const pool = opts.getAllItems?.() ?? navItems;
+				return pool
+					.filter((it) => !item.paperKey || !it.paperKey || it.paperKey === item.paperKey)
+					.map((it) => it.figure);
+			},
+			resolveHighRes: opts.loadImage,
+			onCreateSubfigure: opts.onCreateSubfigure,
+			onStateChange: (active) => {
+				cropBtn.setAttribute('aria-pressed', String(active));
+				modal.setAttribute('data-cropping', String(active));
+			},
+			onCreated: (created) => {
+				if (!navItems.some((it) => it.id === created.id)) navItems.splice(currentIndex + 1, 0, created);
+				syncNavState();
+				sidebarCtrl?.showCreatedSubfigure(created, openTargetItem);
+			},
+		});
+	}
+
+	navGroup.append(prevBtn, counterEl, nextBtn);
+	stageNav.append(navGroup, zoomControls.zoomGroup, bgSwatches);
+	stageRight.append(cropBtn, actions.paletteBtn, actions.copyBtn, actions.downloadBtn, jumpBtn, infoBtn, closeBtn);
+	stageBar.append(stageNav, stageRight);
+	stageBody.append(progressBar, stageView);
+	stage.append(stageBar, stageBody, actions.paletteBar);
+	modal.append(stage, sidebarCtrl.side);
+	backdrop.appendChild(modal);
+
+	const goToIndex = (next: number) => {
+		if (next < 0 || next >= navItems.length || next === currentIndex) return;
+		cropCtrl?.cancel();
+		currentIndex = next;
+		renderCurrent();
+	};
+	const navigate = (delta: -1 | 1) => { goToIndex(currentIndex + delta); };
+	const navControls = createFigureDetailNavControls({ doc, items: navItems, getPreviewUrl: opts.getPreviewUrl, onNavigate: navigate, onSelectIndex: goToIndex });
 	stageBody.append(navControls.edgePrevBtn, navControls.edgeNextBtn);
 	if (navControls.filmstrip) stage.appendChild(navControls.filmstrip);
-	stage.appendChild(createShortcutHintBar(doc));
+	let shortcutHint = createShortcutHintBar(doc, cropEnabled);
+	stage.appendChild(shortcutHint);
+
+	const resolveParent = (item: VisualFigureItem): VisualFigureItem | null => {
+		if (!item.isSubfigure || !item.parentBookmarkId) return null;
+		if (opts.findParentItem) return opts.findParentItem(item);
+		return (opts.getAllItems?.() ?? navItems).find((it) => it.id === item.parentBookmarkId) ?? null;
+	};
 
 	const renderCurrent = () => {
 		const item = currentItem();
 		const label = item.figure || t('未命名图表', 'Untitled figure');
 		backdrop.setAttribute('aria-label', label);
 		backdrop.setAttribute('data-figure-id', item.id);
-		sideTitle.textContent = label;
-		counterEl.textContent = `${currentIndex + 1} / ${navItems.length}`;
-		prevBtn.disabled = currentIndex <= 0;
-		nextBtn.disabled = currentIndex >= navItems.length - 1;
+		backdrop.setAttribute('data-subfigure', String(item.isSubfigure));
+		syncNavState();
 		navControls.sync(currentIndex);
 		actions.reset();
-
-		meta.replaceChildren();
-		const pageBadge = formatPageBadge(item);
-		const plainTitle = toPlainTitleText(item.title);
-		const lineParts = [plainTitle, pageBadge].filter(Boolean);
-		if (lineParts.length) {
-			const line = el(doc, 'div', 'zbf-fl-side-meta-line');
-			if (item.title) appendSafeInlineTitle(doc, line, item.title);
-			if (item.title && pageBadge) appendSafeInlineTitle(doc, line, ` · ${pageBadge}`);
-			else if (pageBadge) appendSafeInlineTitle(doc, line, pageBadge);
-			line.title = lineParts.join(' · ');
-			meta.appendChild(line);
-		}
-		const badges = el(doc, 'div', 'zbf-fl-meta-badges');
-		dimBadge.textContent = item.width > 0 && item.height > 0 ? `${item.width} × ${item.height} px` : '';
-		dimBadge.hidden = !dimBadge.textContent;
-		badges.appendChild(dimBadge);
-		meta.appendChild(badges);
-
-		figInput.value = item.figure;
-		catInput.value = item.category;
-		noteInput.value = item.note || item.caption;
-		saveBtn.removeAttribute('data-dirty');
-		status.textContent = '';
-
-		renderDetailRemoveSlot({ doc, win, slot: removeSlot, item, statusEl: status, onRemove: opts.onRemove, onRemoved: close });
+		sidebarCtrl?.renderItem(item, resolveParent(item));
 
 		const previewUrl = opts.getPreviewUrl?.(item)
 			?? (item.id === opts.item.id ? opts.initialImageUrl : undefined);
@@ -335,14 +309,14 @@ export function openFigureDetailModal(opts: FigureDetailOptions): () => void {
 		onZoomIn: () => { stageCtrl.zoomBy(0.25); },
 		onZoomOut: () => { stageCtrl.zoomBy(-0.25); },
 		onZoomReset: () => { stageCtrl.setZoom('fit'); },
+		onRotate: () => { stageCtrl.rotateCW(); },
 		onToggleInfo: toggleSide,
+		onToggleCrop: () => { if (cropEnabled) cropCtrl?.toggle(); },
 	});
 	const onKeyDown = (ev: Event) => {
 		const ke = ev as KeyboardEvent;
-		if (ke.key === 'Tab') {
-			trapModalFocus(modal, ke);
-			return;
-		}
+		if (ke.key === 'Tab') { trapModalFocus(modal, ke); return; }
+		if (cropCtrl?.isActive() && cropCtrl.handleKeyDown(ke)) return;
 		baseKeyDown(ev);
 	};
 
@@ -352,5 +326,33 @@ export function openFigureDetailModal(opts: FigureDetailOptions): () => void {
 	try { stage.focus?.({ preventScroll: true }); } catch {
 		try { stage.focus?.(); } catch { /* ignore */ }
 	}
-	return close;
+
+	return {
+		close,
+		setCropEnabled: (enabled: boolean) => {
+			cropEnabled = Boolean(enabled && opts.onCreateSubfigure);
+			cropBtn.hidden = !cropEnabled;
+			if (!cropEnabled) cropCtrl?.cancel();
+			const nextHint = createShortcutHintBar(doc, cropEnabled);
+			if (shortcutHint.parentElement === stage) shortcutHint.textContent = nextHint.textContent;
+		},
+		setPaletteLinkEnabled: (enabled: boolean) => {
+			if (!closed) actions.setPaletteLinkEnabled(enabled);
+		},
+		syncAlbums: (albums: readonly FigureAlbumRecord[], enabled: boolean) => {
+			if (!closed) sidebarCtrl?.syncAlbums(albums, enabled);
+		},
+		syncItems: (nextItems: readonly VisualFigureItem[]) => {
+			if (closed) return;
+			const cur = currentItem();
+			const refreshed = nextItems.length ? [...nextItems] : [cur];
+			const idx = refreshed.findIndex((it) => it.id === cur.id);
+			if (idx >= 0) {
+				navItems.splice(0, navItems.length, ...refreshed);
+				currentIndex = idx;
+				syncNavState();
+				navControls.sync(currentIndex);
+			}
+		},
+	};
 }

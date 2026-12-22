@@ -8,7 +8,7 @@
 			<html:div class="zbf-title-left">
 				<html:img class="zbf-brand-icon" alt=""/>
 				<html:h1 id="zbf-settings-title" data-l10n-id="zbf-prefs-title"/>
-				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"3.7.0"}'>v3.7.0</html:span>
+				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"4.0.2"}'>v4.0.2</html:span>
 			</html:div>
 			<html:span id="zbf-prefs-status" class="zbf-status-pill" role="status" aria-live="polite" data-l10n-id="zbf-prefs-status-ready"/>
 		</html:div>
@@ -886,19 +886,72 @@
 			</html:div>
 		</html:section>
 
-		<!-- Tab 9: Subsystem 8 - Scientific Images, Figures Inspector & Extraction -->
+		<!-- Tab 9: Subsystem 8 - Scientific Images (Reading, Collection, Presentation, Writing, Maintenance) -->
 		<html:section id="zbf-panel-images" class="zbf-panel" role="tabpanel" aria-labelledby="zbf-tab-images" data-zbf-panel="images" hidden="hidden">
 			<html:div id="zbf-off-images" class="zbf-disabled-banner" hidden="hidden">
 				<html:span data-l10n-id="zbf-off-notice"/>
 				<button type="button" class="zbf-enable-mod-btn" native="true" data-zbf-enable-mod="modules.images.enable" data-l10n-id="zbf-btn-enable-mod"/>
 			</html:div>
 			<html:div id="zbf-group-images" class="zbf-panel-stack">
-				<html:div class="zbf-card">
-					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-images-entries"/>
-					<html:div class="zbf-item-group">
-						<checkbox id="zbf-chk-fig-inspector" preference="extensions.zotero.bridgeflow.visualNotes.figureInspector.enable" native="true" data-l10n-id="zbf-pref-vn-fig-inspector"/>
-						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-fig-inspector"/>
+				<html:div id="zbf-card-images-reading" class="zbf-card">
+					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-images-reading"/>
+					<html:div class="zbf-stack">
+						<html:div class="zbf-item-group">
+							<checkbox id="zbf-chk-fig-inspector" preference="extensions.zotero.bridgeflow.visualNotes.figureInspector.enable" native="true" data-l10n-id="zbf-pref-vn-fig-inspector"/>
+							<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-fig-inspector"/>
+						</html:div>
+						<html:div id="zbf-sub-images-si-navigation" class="zbf-item-group">
+							<checkbox id="zbf-chk-images-si-navigation" preference="extensions.zotero.bridgeflow.images.gallery.siNavigation" native="true" data-l10n-id="zbf-pref-images-si-navigation"/>
+							<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-images-si-navigation"/>
+						</html:div>
 					</html:div>
+					<html:details id="zbf-card-images-extract" class="zbf-adv-details">
+						<html:summary class="zbf-adv-summary" data-l10n-id="zbf-sec-images-extract"/>
+						<html:div id="zbf-sub-images-extract" class="zbf-stack">
+							<html:p class="zbf-field-hint" data-l10n-id="zbf-desc-images-extract"/>
+							<html:div id="zbf-sub-images-scope" class="zbf-item-group">
+								<html:div class="zbf-inline-field">
+									<label data-l10n-id="zbf-pref-images-scope" control="zbf-sel-images-scope"/>
+									<menulist id="zbf-sel-images-scope" native="true" preference="extensions.zotero.bridgeflow.images.extract.scope">
+										<menupopup>
+											<menuitem value="all" data-l10n-id="zbf-opt-images-scope-all"/>
+											<menuitem value="figure" data-l10n-id="zbf-opt-images-scope-figure"/>
+											<menuitem value="table" data-l10n-id="zbf-opt-images-scope-table"/>
+										</menupopup>
+									</menulist>
+								</html:div>
+								<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-images-scope"/>
+							</html:div>
+							<html:div class="zbf-item-group">
+								<html:div class="zbf-field-grid-2">
+									<html:div id="zbf-sub-images-thumb-side" class="zbf-field-card">
+										<label data-l10n-id="zbf-pref-images-thumb-side" control="zbf-num-images-thumb-side"/>
+										<html:input id="zbf-num-images-thumb-side" class="zbf-num-input" type="number" min="240" max="1024" value="440" data-zbf-pref="images.extract.thumbnailMaxSide"/>
+									</html:div>
+									<html:div id="zbf-sub-images-snap-side" class="zbf-field-card">
+										<label data-l10n-id="zbf-pref-images-snap-side" control="zbf-num-images-snap-side"/>
+										<html:input id="zbf-num-images-snap-side" class="zbf-num-input" type="number" min="480" max="2048" value="880" data-zbf-pref="images.extract.snapshotMaxSide"/>
+									</html:div>
+								</html:div>
+								<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-images-sizes"/>
+							</html:div>
+							<html:div class="zbf-item-group">
+								<checkbox id="zbf-chk-images-autocrop" preference="extensions.zotero.bridgeflow.images.extract.autoCrop" native="true" data-l10n-id="zbf-pref-images-autocrop"/>
+								<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-images-autocrop"/>
+								<html:div id="zbf-sub-images-autocrop" class="zbf-sub-stack">
+									<checkbox id="zbf-chk-images-trim" preference="extensions.zotero.bridgeflow.images.extract.trimWhitespace" native="true" data-l10n-id="zbf-pref-images-trim"/>
+									<checkbox id="zbf-chk-images-fallback" preference="extensions.zotero.bridgeflow.images.extract.fallbackFullPage" native="true" data-l10n-id="zbf-pref-images-fallback"/>
+								</html:div>
+							</html:div>
+							<html:div class="zbf-actions">
+								<button id="zbf-btn-images-reset-extract" native="true" data-l10n-id="zbf-btn-images-reset-extract"/>
+							</html:div>
+						</html:div>
+					</html:details>
+				</html:div>
+
+				<html:div id="zbf-card-images-gallery" class="zbf-card">
+					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-images-gallery"/>
 					<html:div class="zbf-item-group">
 						<checkbox id="zbf-option-workspace-research-figures" preference="extensions.zotero.bridgeflow.workspace.research.figures" native="true" data-l10n-id="zbf-option-workspace-research-figures"/>
 						<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-images-library"/>
@@ -909,47 +962,71 @@
 							</html:div>
 						</html:div>
 					</html:div>
+					<html:div id="zbf-sub-images-gallery" class="zbf-stack">
+						<html:div class="zbf-item-group">
+							<checkbox id="zbf-chk-images-same-paper" preference="extensions.zotero.bridgeflow.images.gallery.samePaperFilter" native="true" data-l10n-id="zbf-pref-images-same-paper"/>
+							<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-images-same-paper"/>
+						</html:div>
+						<html:div class="zbf-item-group">
+							<checkbox id="zbf-chk-images-crop-subfigure" preference="extensions.zotero.bridgeflow.images.gallery.cropSubfigure" native="true" data-l10n-id="zbf-pref-images-crop-subfigure"/>
+							<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-images-crop-subfigure"/>
+						</html:div>
+						<html:div class="zbf-item-group">
+							<checkbox id="zbf-chk-images-albums" preference="extensions.zotero.bridgeflow.images.gallery.albums" native="true" data-l10n-id="zbf-pref-images-albums"/>
+							<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-images-albums"/>
+						</html:div>
+						<html:div class="zbf-item-group">
+							<checkbox id="zbf-chk-images-view-controls" preference="extensions.zotero.bridgeflow.images.gallery.viewControls" native="true" data-l10n-id="zbf-pref-images-view-controls"/>
+							<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-images-view-controls"/>
+							<html:div id="zbf-sub-images-view-controls" class="zbf-sub-stack">
+								<html:div class="zbf-inline-field">
+									<label data-l10n-id="zbf-pref-images-card-size" control="zbf-sel-images-card-size"/>
+									<menulist id="zbf-sel-images-card-size" native="true" preference="extensions.zotero.bridgeflow.images.gallery.cardSize">
+										<menupopup>
+											<menuitem value="small" data-l10n-id="zbf-opt-images-card-small"/>
+											<menuitem value="medium" data-l10n-id="zbf-opt-images-card-medium"/>
+											<menuitem value="large" data-l10n-id="zbf-opt-images-card-large"/>
+										</menupopup>
+									</menulist>
+								</html:div>
+								<checkbox id="zbf-chk-images-image-only" preference="extensions.zotero.bridgeflow.images.gallery.imageOnly" native="true" data-l10n-id="zbf-pref-images-image-only"/>
+							</html:div>
+						</html:div>
+					</html:div>
 				</html:div>
-				<html:div id="zbf-card-images-extract" class="zbf-card">
-					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-images-extract"/>
-					<html:div id="zbf-sub-images-extract" class="zbf-stack">
-						<html:p class="zbf-field-hint" data-l10n-id="zbf-desc-images-extract"/>
-						<html:div id="zbf-sub-images-scope" class="zbf-item-group">
-							<html:div class="zbf-inline-field">
-								<label data-l10n-id="zbf-pref-images-scope" control="zbf-sel-images-scope"/>
-								<menulist id="zbf-sel-images-scope" native="true" preference="extensions.zotero.bridgeflow.images.extract.scope">
-									<menupopup>
-										<menuitem value="all" data-l10n-id="zbf-opt-images-scope-all"/>
-										<menuitem value="figure" data-l10n-id="zbf-opt-images-scope-figure"/>
-										<menuitem value="table" data-l10n-id="zbf-opt-images-scope-table"/>
-									</menupopup>
-								</menulist>
-							</html:div>
-							<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-images-scope"/>
+
+				<html:div id="zbf-card-images-presentation" class="zbf-card">
+					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-images-presentation"/>
+					<html:div id="zbf-sub-images-presentation" class="zbf-stack">
+						<html:div id="zbf-sub-images-handout" class="zbf-item-group">
+							<checkbox id="zbf-chk-images-handout" preference="extensions.zotero.bridgeflow.images.gallery.handout" native="true" data-l10n-id="zbf-pref-images-handout"/>
+							<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-images-handout"/>
 						</html:div>
-						<html:div class="zbf-item-group">
-							<html:div class="zbf-field-grid-2">
-								<html:div id="zbf-sub-images-thumb-side" class="zbf-field-card">
-									<label data-l10n-id="zbf-pref-images-thumb-side" control="zbf-num-images-thumb-side"/>
-									<html:input id="zbf-num-images-thumb-side" class="zbf-num-input" type="number" min="240" max="1024" value="440" data-zbf-pref="images.extract.thumbnailMaxSide"/>
-								</html:div>
-								<html:div id="zbf-sub-images-snap-side" class="zbf-field-card">
-									<label data-l10n-id="zbf-pref-images-snap-side" control="zbf-num-images-snap-side"/>
-									<html:input id="zbf-num-images-snap-side" class="zbf-num-input" type="number" min="480" max="2048" value="880" data-zbf-pref="images.extract.snapshotMaxSide"/>
-								</html:div>
-							</html:div>
-							<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-images-sizes"/>
+						<html:div id="zbf-sub-images-palette-link" class="zbf-item-group">
+							<checkbox id="zbf-chk-images-palette-link" preference="extensions.zotero.bridgeflow.images.gallery.paletteLink" native="true" data-l10n-id="zbf-pref-images-palette-link"/>
+							<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-images-palette-link"/>
 						</html:div>
-						<html:div class="zbf-item-group">
-							<checkbox id="zbf-chk-images-autocrop" preference="extensions.zotero.bridgeflow.images.extract.autoCrop" native="true" data-l10n-id="zbf-pref-images-autocrop"/>
-							<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-images-autocrop"/>
-							<html:div id="zbf-sub-images-autocrop" class="zbf-sub-stack">
-								<checkbox id="zbf-chk-images-trim" preference="extensions.zotero.bridgeflow.images.extract.trimWhitespace" native="true" data-l10n-id="zbf-pref-images-trim"/>
-								<checkbox id="zbf-chk-images-fallback" preference="extensions.zotero.bridgeflow.images.extract.fallbackFullPage" native="true" data-l10n-id="zbf-pref-images-fallback"/>
-							</html:div>
+					</html:div>
+				</html:div>
+
+
+				<html:div id="zbf-card-images-maintenance" class="zbf-card">
+					<html:h2 class="zbf-card-title" data-l10n-id="zbf-sec-images-maintenance"/>
+					<html:div id="zbf-sub-images-maintenance" class="zbf-stack">
+						<html:div id="zbf-sub-images-health-check" class="zbf-item-group">
+							<checkbox id="zbf-chk-images-health-check" preference="extensions.zotero.bridgeflow.images.gallery.healthCheck" native="true" data-l10n-id="zbf-pref-images-health-check"/>
+							<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-images-health-check"/>
 						</html:div>
-						<html:div class="zbf-actions">
-							<button id="zbf-btn-images-reset-extract" native="true" data-l10n-id="zbf-btn-images-reset-extract"/>
+						<html:div id="zbf-sub-images-asset-backup" class="zbf-item-group">
+							<checkbox id="zbf-chk-images-asset-backup" preference="extensions.zotero.bridgeflow.images.gallery.assetBackup" native="true" data-l10n-id="zbf-pref-images-asset-backup"/>
+							<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-images-asset-backup"/>
+						</html:div>
+						<html:div id="zbf-sub-images-project-view" class="zbf-item-group">
+							<checkbox id="zbf-chk-images-project-view" preference="extensions.zotero.bridgeflow.images.gallery.projectView" native="true" data-l10n-id="zbf-pref-images-project-view"/>
+							</html:div>
+						<html:div id="zbf-sub-images-large-library" class="zbf-item-group">
+							<checkbox id="zbf-chk-images-large-library" preference="extensions.zotero.bridgeflow.images.gallery.largeLibrary" native="true" data-l10n-id="zbf-pref-images-large-library"/>
+							<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-images-large-library"/>
 						</html:div>
 					</html:div>
 				</html:div>
@@ -1037,6 +1114,19 @@
 							</html:div>
 							<html:div class="zbf-maint-btns">
 								<button id="zbf-clear-covers-cache" class="zbf-btn-danger" native="true" data-l10n-id="zbf-btn-clear-covers"/>
+							</html:div>
+						</html:div>
+						<html:div class="zbf-maint-row">
+							<html:div class="zbf-maint-info">
+								<html:div class="zbf-maint-head">
+									<html:span class="zbf-maint-name" data-l10n-id="zbf-maint-figure-assets-title"/>
+									<html:code class="zbf-maint-file">reading/figure-bookmarks.json · figure-images/</html:code>
+								</html:div>
+								<html:div class="zbf-maint-desc" data-l10n-id="zbf-maint-figure-assets-desc"/>
+							</html:div>
+							<html:div class="zbf-maint-btns">
+								<button id="zbf-btn-maint-figure-backup" native="true" data-l10n-id="zbf-btn-maint-figure-backup"/>
+								<button id="zbf-btn-maint-figure-health" native="true" data-l10n-id="zbf-btn-maint-figure-health"/>
 							</html:div>
 						</html:div>
 						<html:div class="zbf-maint-row">

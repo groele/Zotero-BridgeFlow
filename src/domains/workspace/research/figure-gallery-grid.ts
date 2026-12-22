@@ -1,10 +1,13 @@
 import { tLocale } from '../../../kernel/locale.ts';
 import type { LoadedFigureImage } from '../../../services/figure-image-cache.ts';
+import type { FigureAlbumRecord } from '../store/figure-bookmarks.ts';
 import { buildFallbackImageIcon } from './figure-gallery-detail.ts';
 import { createGalleryIcon } from './figure-gallery-icons.ts';
 import { formatPageBadge, shortCardTitleMarkup, type VisualFigureItem } from './figure-gallery-model.ts';
+import { resolvePaperGroupKey } from './figure-gallery-order.ts';
 import { renderSafeInlineTitle, toPlainTitleText } from './figure-gallery-title.ts';
 import type { FigureGalleryLayoutMode } from './figure-gallery-topbar.ts';
+import type { FigureCardSize } from './figure-gallery-view-state.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 
@@ -28,7 +31,14 @@ export interface RenderFigureGridOptions {
 	readonly onOpenDetail: (item: VisualFigureItem) => void;
 	readonly onQuickJump: (item: VisualFigureItem) => void;
 	readonly onQuickCopy?: (item: VisualFigureItem) => Promise<boolean>;
+	readonly onFilterPaper?: (item: VisualFigureItem) => void;
+	readonly samePaperEnabled?: boolean;
+	readonly activePaperKey?: string;
+	readonly albumsEnabled?: boolean;
+	readonly albumMap?: ReadonlyMap<string, FigureAlbumRecord>;
+	readonly onFilterAlbum?: (albumId: string) => void;
 	readonly layout?: FigureGalleryLayoutMode;
+	readonly cardSize?: FigureCardSize;
 	readonly batchMode?: boolean;
 	readonly selectedIds?: ReadonlySet<string>;
 	readonly onToggleSelect?: (item: VisualFigureItem) => void;
@@ -59,7 +69,9 @@ export function renderFigureMasonryGrid(opts: RenderFigureGridOptions): Intersec
 	}
 
 	const layout: FigureGalleryLayoutMode = opts.layout ?? 'masonry';
+	const cardSize: FigureCardSize = opts.cardSize ?? 'medium';
 	const batchMode = Boolean(opts.batchMode);
+	const samePaperEnabled = opts.samePaperEnabled !== false && typeof opts.onFilterPaper === 'function';
 
 	const applyFallbackMedia = (media: HTMLElement, item: VisualFigureItem) => {
 		media.setAttribute('data-state', 'fallback');
@@ -110,6 +122,12 @@ export function renderFigureMasonryGrid(opts: RenderFigureGridOptions): Intersec
 	const createCard = (item: VisualFigureItem): HTMLElement => {
 		const card = el(doc, 'article', 'zbf-fl-card');
 		card.setAttribute('data-figure-id', item.id);
+		if (item.isSubfigure) {
+			card.setAttribute('data-subfigure', 'true');
+			if (item.parentBookmarkId) card.setAttribute('data-parent-figure-id', item.parentBookmarkId);
+		}
+		const itemPaperKey = item.paperKey || resolvePaperGroupKey(item);
+		card.setAttribute('data-paper-key', itemPaperKey);
 		card.tabIndex = 0;
 		const selected = Boolean(batchMode && opts.selectedIds?.has(item.id));
 		if (batchMode) card.setAttribute('data-selected', String(selected));
@@ -117,6 +135,7 @@ export function renderFigureMasonryGrid(opts: RenderFigureGridOptions): Intersec
 		media.setAttribute('data-state', 'loading');
 		if (item.width > 0 && item.height > 0) media.style.aspectRatio = `${item.width} / ${item.height}`;
 		const quickActions = el(doc, 'div', 'zbf-fl-card-actions');
+		let quickCopyBtn: HTMLButtonElement | null = null;
 		if (opts.onQuickCopy) {
 			const copyLabel = t('复制', 'Copy');
 			const quickCopy = el(doc, 'button', 'zbf-fl-card-action-btn', copyLabel);
@@ -142,6 +161,7 @@ export function renderFigureMasonryGrid(opts: RenderFigureGridOptions): Intersec
 					if (quickCopy.isConnected) quickCopy.disabled = false;
 				});
 			});
+			quickCopyBtn = quickCopy;
 			quickActions.appendChild(quickCopy);
 		}
 		const quickJump = el(doc, 'button', 'zbf-fl-card-action-btn zbf-fl-jump-quick', t('定位 PDF', 'PDF'));
@@ -159,19 +179,59 @@ export function renderFigureMasonryGrid(opts: RenderFigureGridOptions): Intersec
 		renderSafeInlineTitle(doc, cardTitle, shortCardTitleMarkup(item));
 		meta.appendChild(cardTitle);
 		const sub = el(doc, 'div', 'zbf-fl-card-sub');
-		const src = el(doc, 'span', 'zbf-fl-card-src');
 		const rawSourceTitle = item.title || t('未命名文献', 'Untitled paper');
-		renderSafeInlineTitle(doc, src, rawSourceTitle);
 		const plainSourceTitle = toPlainTitleText(rawSourceTitle);
+		const pageBadge = formatPageBadge(item);
+		const cardAria = [toPlainTitleText(item.figure) || t('图表', 'Figure'), plainSourceTitle, pageBadge].filter(Boolean).join(' · ');
+		if (cardAria) card.setAttribute('aria-label', cardAria);
+		const src = samePaperEnabled
+			? el(doc, 'button', 'zbf-fl-card-src')
+			: el(doc, 'span', 'zbf-fl-card-src');
+		renderSafeInlineTitle(doc, src, rawSourceTitle);
 		if (plainSourceTitle) src.title = plainSourceTitle;
+		if (samePaperEnabled) {
+			(src as HTMLButtonElement).type = 'button';
+			src.setAttribute('data-action', 'filter-paper');
+			src.setAttribute('aria-pressed', String(Boolean(opts.activePaperKey && itemPaperKey === opts.activePaperKey)));
+			src.setAttribute('aria-label', `${t('限定同篇文献：', 'Filter same paper: ')}${plainSourceTitle || t('未命名文献', 'Untitled paper')}`);
+			src.addEventListener('click', (ev) => {
+				ev.preventDefault();
+				ev.stopPropagation();
+				opts.onFilterPaper?.(item);
+			});
+		} else {
+			src.setAttribute('data-paper-filter', 'off');
+		}
 		sub.append(
 			src,
-			el(doc, 'span', 'zbf-fl-card-page', formatPageBadge(item)),
+			el(doc, 'span', 'zbf-fl-card-page', pageBadge),
 		);
 		meta.appendChild(sub);
-		if (item.category) {
+		const resolvedAlbums = opts.albumsEnabled && opts.albumMap
+			? item.albumIds.map((id) => opts.albumMap?.get(id)).filter((a): a is FigureAlbumRecord => Boolean(a))
+			: [];
+		if (item.isSubfigure || item.category || resolvedAlbums.length) {
 			const chips = el(doc, 'div', 'zbf-fl-chip-row');
-			chips.appendChild(el(doc, 'span', 'zbf-fl-chip', item.category));
+			if (item.isSubfigure) chips.appendChild(el(doc, 'span', 'zbf-fl-chip zbf-fl-chip-sub', t('子图', 'Subfigure')));
+			if (item.category) chips.appendChild(el(doc, 'span', 'zbf-fl-chip', item.category));
+			for (const alb of resolvedAlbums.slice(0, 2)) {
+				const chip = el(doc, 'button', 'zbf-fl-chip zbf-fl-chip-album');
+				chip.type = 'button';
+				chip.setAttribute('data-album-chip-id', alb.id);
+				chip.title = `${t('按专辑筛选：', 'Filter album: ')}${alb.name}`;
+				const dot = el(doc, 'span', 'zbf-fl-album-dot');
+				dot.style.backgroundColor = alb.color || '#2563eb';
+				chip.append(dot, el(doc, 'span', '', alb.name));
+				chip.addEventListener('click', (ev) => {
+					ev.preventDefault();
+					ev.stopPropagation();
+					opts.onFilterAlbum?.(alb.id);
+				});
+				chips.appendChild(chip);
+			}
+			if (resolvedAlbums.length > 2) {
+				chips.appendChild(el(doc, 'span', 'zbf-fl-chip zbf-fl-chip-album-more', `+${resolvedAlbums.length - 2}`));
+			}
 			meta.appendChild(chips);
 		}
 
@@ -197,14 +257,32 @@ export function renderFigureMasonryGrid(opts: RenderFigureGridOptions): Intersec
 		};
 		card.addEventListener('click', activateCard);
 		card.addEventListener('keydown', (ev) => {
-			const key = (ev as KeyboardEvent).key;
+			if (ev.target !== card) return;
+			const ke = ev as KeyboardEvent;
+			if (ke.ctrlKey || ke.metaKey || ke.altKey) return;
+			const key = ke.key;
 			if (key === 'Enter' || key === ' ') {
 				ev.preventDefault();
 				activateCard();
 				return;
 			}
+			if ((key === 'p' || key === 'P') && samePaperEnabled) {
+				ev.preventDefault();
+				opts.onFilterPaper?.(item);
+				return;
+			}
+			if (key === 'j' || key === 'J') {
+				ev.preventDefault();
+				opts.onQuickJump(item);
+				return;
+			}
+			if ((key === 'c' || key === 'C') && quickCopyBtn) {
+				ev.preventDefault();
+				quickCopyBtn.click();
+				return;
+			}
 			if (key === 'ArrowRight' || key === 'ArrowLeft') {
-				const siblings = [...(card.parentElement?.querySelectorAll<HTMLElement>('.zbf-fl-card') ?? [])];
+				const siblings = [...(scroll.querySelectorAll<HTMLElement>('.zbf-fl-card') ?? [])];
 				const idx = siblings.indexOf(card);
 				if (idx < 0) return;
 				const next = siblings[idx + (key === 'ArrowRight' ? 1 : -1)];
@@ -226,7 +304,7 @@ export function renderFigureMasonryGrid(opts: RenderFigureGridOptions): Intersec
 	if (layout === 'grouped') {
 		const groups = new Map<string, { title: string; items: VisualFigureItem[] }>();
 		for (const item of items) {
-			const key = item.item || item.attachment || item.title || 'ungrouped';
+			const key = item.paperKey || resolvePaperGroupKey(item);
 			let bucket = groups.get(key);
 			if (!bucket) {
 				bucket = { title: item.title || t('未命名文献', 'Untitled paper'), items: [] };
@@ -247,6 +325,7 @@ export function renderFigureMasonryGrid(opts: RenderFigureGridOptions): Intersec
 			const body = el(doc, 'div', 'zbf-fl-group-body');
 			const grid = el(doc, 'div', 'zbf-fl-masonry');
 			grid.setAttribute('data-layout', 'grouped');
+			grid.setAttribute('data-card-size', cardSize);
 			for (const item of group.items) grid.appendChild(createCard(item));
 			body.appendChild(grid);
 			details.append(summary, body);
@@ -257,6 +336,7 @@ export function renderFigureMasonryGrid(opts: RenderFigureGridOptions): Intersec
 
 	const grid = el(doc, 'div', 'zbf-fl-masonry');
 	grid.setAttribute('data-layout', layout);
+	grid.setAttribute('data-card-size', cardSize);
 	for (const item of items) grid.appendChild(createCard(item));
 	scroll.appendChild(grid);
 	return observer;

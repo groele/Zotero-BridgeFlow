@@ -2,11 +2,13 @@ import type { FigureBookmarkAnchor, FigureLibrarySeed } from '../../../kernel/do
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import type { LoadedFigureImage } from '../../../services/figure-image-cache.ts';
 import { computeDetailUpgradeMinSide, readFigureExtractConfig } from '../../../services/pdf-figures/figure-extract-config.ts';
+import type { AlbumMutationResult, BatchAlbumResult } from '../store/figure-bookmarks.ts';
 import type { WorkspaceStateStore } from '../store/state-store.ts';
 import { copyFigureImageToClipboard } from './figure-gallery-clipboard.ts';
+import type { CreateSubfigurePayload } from './figure-gallery-crop-overlay.ts';
 import type { FigureDetailPatch } from './figure-gallery-detail.ts';
 import { downloadFigureImagePng, sanitizeFigureFilename } from './figure-gallery-export.ts';
-import { loadVisualFigureImage, type VisualFigureItem } from './figure-gallery-model.ts';
+import { buildVisualFigureItems, loadVisualFigureImage, type VisualFigureItem } from './figure-gallery-model.ts';
 import type { Paper, Sources } from './sources.ts';
 
 interface AnnotationCacheHost {
@@ -64,10 +66,10 @@ export function findSeedFigureMatch(
 	const annRef = toRef(seed.annotationID);
 	const attRef = toRef(seed.attachmentID);
 	const figLower = seed.figure ? seed.figure.trim().toLowerCase() : '';
-	return items.find((it) =>
+	const matches = (it: VisualFigureItem) =>
 		(annRef && it.annotation === annRef)
-		|| (attRef && figLower && it.attachment === attRef && (!seed.page || it.page === seed.page) && it.figure.toLowerCase() === figLower),
-	);
+		|| (attRef && figLower && it.attachment === attRef && (!seed.page || it.page === seed.page) && it.figure.toLowerCase() === figLower);
+	return items.find((it) => !it.isSubfigure && matches(it)) ?? items.find(matches);
 }
 
 export async function loadHighResFigureImage(
@@ -79,6 +81,12 @@ export async function loadHighResFigureImage(
 	signal: AbortSignal,
 ): Promise<LoadedFigureImage | null> {
 	if (signal.aborted) return null;
+	if (item.isSubfigure) {
+		if (!item.imageFile) return null;
+		const subCached = await store.figureBookmarks.loadImageUrl(item.imageFile, win);
+		if (signal.aborted) { subCached?.revoke?.(); return null; }
+		return subCached;
+	}
 	const host = (win as unknown as AnnotationCacheHost).Zotero ?? (globalThis as unknown as AnnotationCacheHost).Zotero;
 	if (item.annotation && host?.Annotations?.hasCacheImage && host?.Annotations?.getCacheImagePath && host?.File?.generateDataURI) {
 		const ann = api.find(item.annotation);
@@ -247,6 +255,75 @@ export async function saveVisualFigureEdit(
 		return false;
 	}
 	return false;
+}
+
+export async function createVisualSubfigure(
+	payload: CreateSubfigurePayload,
+	store: WorkspaceStateStore,
+	api: Sources,
+): Promise<VisualFigureItem | null> {
+	const { parent } = payload;
+	const res = await store.figureBookmarks.createSubfigure({
+		parent: {
+			id: parent.origin === 'bookmark' ? parent.id : undefined,
+			item: parent.item,
+			title: parent.title,
+			attachment: parent.attachment,
+			annotation: parent.annotation,
+			page: parent.page,
+			pageLabel: parent.pageLabel,
+			figure: parent.figure,
+			kind: parent.kind,
+			caption: parent.caption,
+			category: parent.category,
+			anchor: parent.anchor,
+		},
+		figure: payload.figure,
+		category: parent.category,
+		note: '',
+		cropRect: payload.cropRect,
+		imageDataUrl: payload.imageDataUrl,
+		width: payload.width,
+		height: payload.height,
+	});
+	if (!res.ok || !res.record) return null;
+	return buildVisualFigureItems(store, api).find((it) => it.id === res.record!.id) ?? null;
+}
+
+export async function setVisualFigureAlbums(
+	item: VisualFigureItem,
+	albumIds: readonly string[],
+	store: WorkspaceStateStore,
+): Promise<boolean> {
+	if (item.origin !== 'bookmark' || !item.bookmark) return false;
+	return store.figureBookmarks.setBookmarkAlbums(item.bookmark.id, albumIds);
+}
+
+export async function createAlbumAndAssignFigure(
+	item: VisualFigureItem,
+	name: string,
+	store: WorkspaceStateStore,
+): Promise<AlbumMutationResult> {
+	const created = await store.figureBookmarks.createAlbum({ name });
+	if (!created.ok || !created.album) return created;
+	if (item.origin === 'bookmark' && item.bookmark) {
+		await store.figureBookmarks.addBookmarksToAlbum([item.bookmark.id], created.album.id);
+	}
+	return created;
+}
+
+export function batchMutateFiguresAlbum(
+	items: readonly VisualFigureItem[],
+	albumId: string,
+	mode: 'add' | 'remove',
+	store: WorkspaceStateStore,
+): Promise<BatchAlbumResult> {
+	const bookmarkIds = items
+		.filter((it) => it.origin === 'bookmark' && it.bookmark)
+		.map((it) => it.bookmark!.id);
+	return mode === 'add'
+		? store.figureBookmarks.addBookmarksToAlbum(bookmarkIds, albumId)
+		: store.figureBookmarks.removeBookmarksFromAlbum(bookmarkIds, albumId);
 }
 
 export async function removeVisualFigureItem(

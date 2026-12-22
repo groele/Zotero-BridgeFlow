@@ -1,110 +1,19 @@
-import * as v from 'valibot';
-import type {
-	FigureBookmarkAnchor,
-	FigureBookmarkInput,
-	FigureBookmarkQuery,
-	FigureBookmarkToggleResult,
-} from '../kernel/domain-ports.ts';
+import type { FigureBookmarkInput, FigureBookmarkToggleResult } from '../kernel/domain-ports.ts';
 import { DurableCacheFile } from './durable-cache-file.ts';
+import {
+	buildStoreData, findStoreAlbum, listStoreAlbums, planBatchAlbumMutation,
+	planCreateAlbum, planDeleteAlbum, planRenameAlbum, planSetBookmarkAlbums,
+} from './figure-bookmarks-albums.ts';
+import {
+	buildSubfigureRecord, buildSubfigureSourceKey, makeBookmarkId, parseFigureBookmarks,
+	sanitizeAnchor, sanitizeCropRect, type AlbumMutationResult, type BatchAlbumResult,
+	type CreateAlbumInput, type CreateSubfigureInput, type CreateSubfigureResult,
+	type FigureAlbumRecord, type FigureBookmarkRecord, type FigureBookmarksData,
+	type ResolvedBookmarkMeta, type UpdateAlbumInput,
+} from './figure-bookmarks-schema.ts';
 import { FigureImageCache, type LoadedFigureImage } from './figure-image-cache.ts';
 
-const text = v.string();
-const num = v.number();
-const rectSchema = v.tuple([num, num, num, num]);
-const anchorSchema = v.strictObject({
-	kind: v.picklist(['figure', 'table', 'annotation']),
-	pageNumber: num,
-	pageLabel: v.optional(text),
-	rect: v.optional(rectSchema),
-	x: v.optional(num),
-	endX: v.optional(num),
-	y: v.optional(num),
-	bottomY: v.optional(num),
-});
-const bookmarkSchema = v.strictObject({
-	id: text,
-	sourceKey: text,
-	item: text,
-	title: text,
-	attachment: text,
-	page: num,
-	pageLabel: text,
-	annotation: text,
-	figure: text,
-	kind: v.picklist(['figure', 'table', 'annotation']),
-	caption: text,
-	category: text,
-	note: text,
-	imageFile: text,
-	width: num,
-	height: num,
-	anchor: v.optional(anchorSchema),
-	createdAt: num,
-	updatedAt: num,
-});
-const storeSchema = v.strictObject({
-	version: v.literal(1),
-	items: v.array(bookmarkSchema),
-});
-
-export type FigureBookmarkRecord = v.InferOutput<typeof bookmarkSchema>;
-export type FigureBookmarksData = v.InferOutput<typeof storeSchema>;
-
-export interface ResolvedBookmarkMeta {
-	readonly item: string;
-	readonly title: string;
-	readonly attachment: string;
-	readonly annotation: string;
-	readonly page: number;
-	readonly pageLabel: string;
-	readonly figure: string;
-	readonly kind: 'figure' | 'table' | 'annotation';
-	readonly caption: string;
-	readonly annotationCachePath?: string;
-}
-
-export function parseFigureBookmarks(raw: string): FigureBookmarksData {
-	return v.parse(storeSchema, JSON.parse(raw));
-}
-
-export function normalizeFigureKeyPart(label: string): string {
-	return String(label || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
-}
-
-export function buildFigureSourceKey(parts: {
-	readonly annotationRef?: string;
-	readonly attachmentRef?: string;
-	readonly page?: number;
-	readonly figure?: string;
-}): string {
-	const ann = String(parts.annotationRef || '').trim();
-	if (ann) return `ann:${ann}`;
-	const att = String(parts.attachmentRef || '').trim();
-	const page = Number.isInteger(parts.page) && (parts.page as number) > 0 ? Number(parts.page) : 0;
-	const fig = normalizeFigureKeyPart(parts.figure || '');
-	if (!att || !page || !fig) return '';
-	return `att:${att}|p:${page}|fig:${fig}`;
-}
-
-function makeBookmarkId(): string {
-	return `fbm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-type StoredAnchor = v.InferOutput<typeof anchorSchema>;
-
-function sanitizeAnchor(anchor?: FigureBookmarkAnchor): StoredAnchor | undefined {
-	if (!anchor || !Number.isInteger(anchor.pageNumber) || anchor.pageNumber < 1) return undefined;
-	const out: StoredAnchor = { kind: anchor.kind, pageNumber: anchor.pageNumber };
-	if (anchor.pageLabel) out.pageLabel = anchor.pageLabel;
-	if (anchor.rect && anchor.rect.length === 4 && anchor.rect.every((n) => Number.isFinite(n))) {
-		out.rect = [anchor.rect[0], anchor.rect[1], anchor.rect[2], anchor.rect[3]];
-	}
-	if (Number.isFinite(anchor.x)) out.x = anchor.x;
-	if (Number.isFinite(anchor.endX)) out.endX = anchor.endX;
-	if (Number.isFinite(anchor.y)) out.y = anchor.y;
-	if (Number.isFinite(anchor.bottomY)) out.bottomY = anchor.bottomY;
-	return out;
-}
+export * from './figure-bookmarks-schema.ts';
 
 export class FigureBookmarksStore {
 	private file: DurableCacheFile;
@@ -150,8 +59,30 @@ export class FigureBookmarksStore {
 
 	isLoaded(): boolean { return this.loaded; }
 
+	getStoragePaths(): { readonly dataPath: string; readonly backupPath: string; readonly imagesDir: string } {
+		return { dataPath: this.file.path, backupPath: this.file.backup, imagesDir: this.images.directory };
+	}
+
+	getLastError(): string { return this.file.lastError; }
+
 	save(replaceBackup = false): Promise<boolean> {
 		return this.file.write(() => JSON.stringify(this.value, null, 2), 60000, replaceBackup);
+	}
+
+	runExclusive<T>(fn: () => Promise<T>): Promise<T> {
+		return this.enqueue(fn);
+	}
+
+	async commitSnapshot(next: FigureBookmarksData, replaceBackup = false): Promise<boolean> {
+		const previous = this.value;
+		this.value = buildStoreData([...next.items], next.albums ? [...next.albums] : undefined);
+		if (!(await this.save(replaceBackup))) {
+			this.value = previous;
+			return false;
+		}
+		this.dirty = true;
+		this.notify();
+		return true;
 	}
 
 	onChange(listener: () => void): () => void {
@@ -180,6 +111,11 @@ export class FigureBookmarksStore {
 		return this.value.items.find((item) => item.id === id);
 	}
 
+	listSubfigures(parentBookmarkId: string): readonly FigureBookmarkRecord[] {
+		if (!parentBookmarkId) return [];
+		return this.value.items.filter((item) => item.parentBookmarkId === parentBookmarkId);
+	}
+
 	hasBySourceKey(sourceKey: string): boolean { return Boolean(this.findBySourceKey(sourceKey)); }
 	isInFlight(sourceKey: string): boolean { return this.inFlight.has(sourceKey); }
 
@@ -187,6 +123,83 @@ export class FigureBookmarksStore {
 		const run = this.queue.then(fn);
 		this.queue = run.catch(() => {});
 		return run;
+	}
+
+	private async commit(nextItems: FigureBookmarkRecord[], nextAlbums = this.value.albums): Promise<boolean> {
+		const previous = this.value;
+		this.value = buildStoreData(nextItems, nextAlbums);
+		if (!(await this.save())) {
+			this.value = previous;
+			return false;
+		}
+		this.dirty = true;
+		this.notify();
+		return true;
+	}
+
+	listAlbums(): readonly FigureAlbumRecord[] { return listStoreAlbums(this.value); }
+	findAlbumById(id: string): FigureAlbumRecord | undefined { return findStoreAlbum(this.value, id); }
+
+	createAlbum(input: CreateAlbumInput): Promise<AlbumMutationResult> {
+		return this.enqueue(async () => {
+			const planned = planCreateAlbum(this.value, input);
+			if (!planned.ok) return planned;
+			if (!(await this.commit(this.value.items, planned.nextAlbums))) {
+				return { ok: false, error: this.file.lastError || 'Save failed' };
+			}
+			return { ok: true, album: planned.album };
+		});
+	}
+
+	renameAlbum(id: string, patch: UpdateAlbumInput): Promise<AlbumMutationResult> {
+		return this.enqueue(async () => {
+			const planned = planRenameAlbum(this.value, id, patch);
+			if (!planned.ok) return planned;
+			if (!(await this.commit(this.value.items, planned.nextAlbums))) {
+				return { ok: false, error: this.file.lastError || 'Save failed' };
+			}
+			return { ok: true, album: planned.album };
+		});
+	}
+
+	deleteAlbum(id: string): Promise<boolean> {
+		return this.enqueue(async () => {
+			const planned = planDeleteAlbum(this.value, id);
+			if (!planned.found) return false;
+			return this.commit(planned.nextItems, planned.nextAlbums);
+		});
+	}
+
+	setBookmarkAlbums(id: string, albumIds: readonly string[]): Promise<boolean> {
+		return this.enqueue(async () => {
+			const planned = planSetBookmarkAlbums(this.value, id, albumIds);
+			if (!planned.found) return false;
+			if (!planned.changed) return true;
+			return this.commit(planned.nextItems);
+		});
+	}
+
+	private batchAlbum(
+		bookmarkIds: readonly string[],
+		albumId: string,
+		mode: 'add' | 'remove',
+	): Promise<BatchAlbumResult> {
+		return this.enqueue(async () => {
+			const planned = planBatchAlbumMutation(this.value, bookmarkIds, albumId, mode);
+			if (!planned.ok) return { ok: false, changed: 0, skipped: 0, error: planned.error };
+			if (planned.changed > 0 && !(await this.commit(planned.nextItems))) {
+				return { ok: false, changed: 0, skipped: planned.skipped, error: this.file.lastError || 'Save failed' };
+			}
+			return { ok: true, changed: planned.changed, skipped: planned.skipped };
+		});
+	}
+
+	addBookmarksToAlbum(bookmarkIds: readonly string[], albumId: string): Promise<BatchAlbumResult> {
+		return this.batchAlbum(bookmarkIds, albumId, 'add');
+	}
+
+	removeBookmarksFromAlbum(bookmarkIds: readonly string[], albumId: string): Promise<BatchAlbumResult> {
+		return this.batchAlbum(bookmarkIds, albumId, 'remove');
 	}
 
 	toggle(
@@ -204,18 +217,12 @@ export class FigureBookmarksStore {
 			try {
 				const existing = this.findBySourceKey(sourceKey);
 				if (existing) {
-					const previous = this.value.items.slice();
-					this.value.items = previous.filter((it) => it.id !== existing.id);
-					const persisted = await this.save();
-					if (!persisted) {
-						this.value.items = previous;
+					if (!(await this.commit(this.value.items.filter((it) => it.id !== existing.id)))) {
 						return { ok: false, saved: true, id: existing.id, error: this.file.lastError || 'Save failed' };
 					}
-					this.dirty = true;
 					if (existing.imageFile && !this.value.items.some((it) => it.imageFile === existing.imageFile)) {
 						void this.images.remove(existing.imageFile);
 					}
-					this.notify();
 					return { ok: true, saved: false };
 				}
 				let imageFile = '';
@@ -246,20 +253,47 @@ export class FigureBookmarksStore {
 					createdAt: now,
 					updatedAt: now,
 				};
-				const previous = this.value.items.slice();
-				this.value.items = [record, ...previous];
-				const persisted = await this.save();
-				if (!persisted) {
-					this.value.items = previous;
+				if (!(await this.commit([record, ...this.value.items]))) {
 					if (imageFile) void this.images.remove(imageFile);
 					return { ok: false, saved: false, error: this.file.lastError || 'Save failed' };
 				}
-				this.dirty = true;
-				this.notify();
 				return { ok: true, saved: true, id: record.id };
 			} finally {
 				this.inFlight.delete(sourceKey);
 			}
+		});
+	}
+
+	createSubfigure(input: CreateSubfigureInput): Promise<CreateSubfigureResult> {
+		return this.enqueue(async () => {
+			const cleanCrop = sanitizeCropRect(input.cropRect);
+			if (!cleanCrop) return { ok: false, error: 'Invalid crop rectangle' };
+			const width = Number.isFinite(input.width) && input.width > 0 ? Math.round(input.width) : 0;
+			const height = Number.isFinite(input.height) && input.height > 0 ? Math.round(input.height) : 0;
+			if (width < 1 || height < 1) return { ok: false, error: 'Invalid cropped image size' };
+
+			const id = makeBookmarkId();
+			const sourceKey = buildSubfigureSourceKey(id);
+			const imageFile = await this.images.saveDataUrl(sourceKey, input.imageDataUrl);
+			if (!imageFile) return { ok: false, error: 'Failed to store cropped image' };
+
+			const record = buildSubfigureRecord({
+				id,
+				sourceKey,
+				imageFile,
+				width,
+				height,
+				cropRect: cleanCrop,
+				input,
+				existingFigures: this.value.items.map((it) => it.figure),
+				hasParent: Boolean(input.parent.id && this.findById(input.parent.id)),
+			});
+
+			if (!(await this.commit([record, ...this.value.items]))) {
+				void this.images.remove(imageFile);
+				return { ok: false, error: this.file.lastError || 'Save failed' };
+			}
+			return { ok: true, record };
 		});
 	}
 
@@ -279,14 +313,7 @@ export class FigureBookmarksStore {
 				caption: patch.caption !== undefined ? patch.caption.trim() : previous.caption,
 				updatedAt: Date.now(),
 			};
-			this.value.items = this.value.items.map((it, i) => (i === idx ? next : it));
-			if (!(await this.save())) {
-				this.value.items = this.value.items.map((it, i) => (i === idx ? previous : it));
-				return false;
-			}
-			this.dirty = true;
-			this.notify();
-			return true;
+			return this.commit(this.value.items.map((it, i) => (i === idx ? next : it)));
 		});
 	}
 
@@ -294,17 +321,10 @@ export class FigureBookmarksStore {
 		return this.enqueue(async () => {
 			const existing = this.findById(id);
 			if (!existing) return false;
-			const previous = this.value.items.slice();
-			this.value.items = previous.filter((it) => it.id !== id);
-			if (!(await this.save())) {
-				this.value.items = previous;
-				return false;
-			}
-			this.dirty = true;
+			if (!(await this.commit(this.value.items.filter((it) => it.id !== id)))) return false;
 			if (existing.imageFile && !this.value.items.some((it) => it.imageFile === existing.imageFile)) {
 				void this.images.remove(existing.imageFile);
 			}
-			this.notify();
 			return true;
 		});
 	}
@@ -335,19 +355,4 @@ export class FigureBookmarksStore {
 	loadImageUrl(imageFile: string, win?: Window | null): Promise<LoadedFigureImage | null> {
 		return this.images.loadImageUrl(imageFile, win);
 	}
-}
-
-export function resolveQuerySourceKey(
-	query: FigureBookmarkQuery,
-	lookupRef: (id: number) => string,
-): string {
-	if (query.annotationID) {
-		const annRef = lookupRef(query.annotationID);
-		if (annRef) return buildFigureSourceKey({ annotationRef: annRef });
-	}
-	if (query.attachmentID && query.page && query.figure) {
-		const attRef = lookupRef(query.attachmentID);
-		if (attRef) return buildFigureSourceKey({ attachmentRef: attRef, page: query.page, figure: query.figure });
-	}
-	return '';
 }

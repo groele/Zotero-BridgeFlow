@@ -57,18 +57,26 @@ export function createPaletteActions(win: Window, actions: StudioActions) {
 		const swatches = actions.colors();
 		if (!source || !swatches.length || saving) return;
 		saving = save.disabled = true;
-		const name = source.title + ' · ' + tLocale('精修', 'Refined', doc);
+		const isTransientSeed = Boolean(!source.saved && source.source);
+		const name = isTransientSeed ? source.title : (source.title + ' · ' + tLocale('精修', 'Refined', doc));
 		const s = source.saved;
+		const meta = source.source;
 		try {
 			const record = await actions.store.savePalette({
-				sourceKey: 'refined:' + Date.now().toString(36) + ':' + Math.random().toString(36).slice(2),
+				sourceKey: isTransientSeed && meta?.sourceKey
+					? meta.sourceKey
+					: ('refined:' + Date.now().toString(36) + ':' + Math.random().toString(36).slice(2)),
 				name, paperTitle: s?.paperTitle ?? source.paperTitle, swatches,
-				figureLabel: s?.figureLabel ?? '', pageNumber: s?.pageNumber ?? 0,
-				itemID: s?.itemID ?? 0, attachmentID: s?.attachmentID ?? 0,
+				figureLabel: s?.figureLabel ?? meta?.figureLabel ?? '',
+				pageNumber: s?.pageNumber ?? meta?.pageNumber ?? 0,
+				itemID: s?.itemID ?? meta?.itemID ?? 0,
+				attachmentID: s?.attachmentID ?? meta?.attachmentID ?? 0,
 			});
 			if (!record) throw new Error('Empty palette');
 			actions.saved(source.id, record.id, swatches);
-			actions.status(tLocale(`已另存为 ${name}`, `Saved as ${name}`, doc));
+			actions.status(isTransientSeed
+				? tLocale(`已收藏 ${name}`, `Saved ${name}`, doc)
+				: tLocale(`已另存为 ${name}`, `Saved as ${name}`, doc));
 		} catch {
 			actions.status(tLocale('另存失败，已保留当前编辑', 'Could not save. Edits retained.', doc));
 		} finally {
@@ -97,7 +105,13 @@ export function createPaletteActions(win: Window, actions: StudioActions) {
 	return {
 		output, dispose: exportMenu.dispose,
 		update() {
-			const empty = !actions.current();
+			const cur = actions.current();
+			const empty = !cur;
+			const isSeed = Boolean(cur && !cur.saved && cur.source);
+			save.textContent = isSeed ? tLocale('收藏色卡', 'Save palette', doc) : tLocale('另存副本', 'Save copy', doc);
+			save.title = isSeed
+				? tLocale('保存该图提取配色至收藏库，关联原文来源以便复用', 'Save extracted palette with source link for reuse', doc)
+				: tLocale('将精修配色另存到收藏，保留原色卡', 'Save a new favorite and keep the original', doc);
 			copy.disabled = empty; save.disabled = empty || saving;
 			exportMenu.button.disabled = empty;
 		},

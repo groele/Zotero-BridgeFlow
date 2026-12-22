@@ -166,6 +166,8 @@ export function createFigureDetailKeyHandler(opts: {
 	readonly onZoomOut?: () => void;
 	readonly onZoomReset?: () => void;
 	readonly onToggleInfo?: () => void;
+	readonly onRotate?: () => void;
+	readonly onToggleCrop?: () => void;
 }): (ev: Event) => void {
 	return (ev: Event) => {
 		const ke = ev as KeyboardEvent;
@@ -227,6 +229,18 @@ export function createFigureDetailKeyHandler(opts: {
 				ev.stopPropagation?.();
 				opts.onToggleInfo();
 			}
+		} else if (ke.key === 'r' || ke.key === 'R') {
+			if (opts.onRotate) {
+				ev.preventDefault?.();
+				ev.stopPropagation?.();
+				opts.onRotate();
+			}
+		} else if (ke.key === 'x' || ke.key === 'X') {
+			if (opts.onToggleCrop) {
+				ev.preventDefault?.();
+				ev.stopPropagation?.();
+				opts.onToggleCrop();
+			}
 		}
 	};
 }
@@ -264,15 +278,20 @@ export function trapModalFocus(container: HTMLElement, ev: KeyboardEvent): void 
 	}
 }
 
-export function createShortcutHintBar(doc: Document): HTMLElement {
+export function createShortcutHintBar(doc: Document, cropEnabled = true): HTMLElement {
 	const t = (zh: string, en: string) => tLocale(zh, en, doc);
 	return el(
 		doc,
 		'div',
 		'zbf-fl-shortcut-hint',
-		t(
-			'←/→ 切换 · +/- 缩放 · Ctrl+C 复制 · I 信息栏 · Esc 关闭',
-			'←/→ Nav · +/- Zoom · Ctrl+C Copy · I Info · Esc Close'
-		)
+		cropEnabled
+			? t(
+				'←/→ 切换 · +/- 缩放 · R 旋转 · X 裁剪 · Ctrl+C 复制 · I 信息栏 · Esc 关闭',
+				'←/→ Nav · +/- Zoom · R Rotate · X Crop · Ctrl+C Copy · I Info · Esc Close',
+			)
+			: t(
+				'←/→ 切换 · +/- 缩放 · R 旋转 · Ctrl+C 复制 · I 信息栏 · Esc 关闭',
+				'←/→ Nav · +/- Zoom · R Rotate · Ctrl+C Copy · I Info · Esc Close',
+			),
 	);
 }

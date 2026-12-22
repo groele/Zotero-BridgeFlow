@@ -2,11 +2,11 @@ import type { FigureBookmarkAnchor } from '../../../kernel/domain-ports.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import { openAttachmentReaderTab } from '../../../services/host/host-queries.ts';
 import type { LoadedFigureImage } from '../../../services/figure-image-cache.ts';
-import { buildFigureSourceKey, type FigureBookmarkRecord } from '../store/figure-bookmarks.ts';
+import { buildFigureSourceKey, sanitizeAlbumIds, type FigureBookmarkRecord, type FigureCropRect } from '../store/figure-bookmarks.ts';
 import type { Evidence } from '../store/research-data.ts';
 import type { WorkspaceStateStore } from '../store/state-store.ts';
 import { UNCATEGORIZED_FILTER } from './figure-library.ts';
-import { sortVisualFiguresByPaper } from './figure-gallery-order.ts';
+import { resolvePaperGroupKey, sortVisualFiguresByPaper } from './figure-gallery-order.ts';
 import { toPlainTitleText, truncateSafeInlineMarkup } from './figure-gallery-title.ts';
 import type { Paper, Sources } from './sources.ts';
 
@@ -17,6 +17,7 @@ export interface VisualFigureItem {
 	readonly id: string;
 	readonly origin: 'bookmark' | 'evidence';
 	readonly sourceKey: string;
+	readonly paperKey?: string;
 	readonly figure: string;
 	readonly kind: 'figure' | 'table' | 'annotation';
 	readonly caption: string;
@@ -33,6 +34,11 @@ export interface VisualFigureItem {
 	readonly height: number;
 	readonly collectedAt: number;
 	readonly anchor?: FigureBookmarkAnchor;
+	readonly parentBookmarkId?: string;
+	readonly parentFigure?: string;
+	readonly cropRect?: FigureCropRect;
+	readonly albumIds: readonly string[];
+	readonly isSubfigure: boolean;
 	readonly bookmark?: FigureBookmarkRecord;
 	readonly evidence?: Evidence;
 	readonly hasEvidenceFields: boolean;
@@ -63,9 +69,11 @@ export function buildVisualFigureItems(store: WorkspaceStateStore, api?: Sources
 	const items: VisualFigureItem[] = [];
 	const seenKeys = new Set<string>();
 	const seenAnn = new Set<string>();
+	const validAlbumIds = new Set((store.figureBookmarks.listAlbums?.() ?? []).map((alb) => alb.id));
 	for (const bm of store.figureBookmarks.list()) {
+		const isSubfigure = Boolean(bm.cropRect);
 		if (bm.sourceKey) seenKeys.add(bm.sourceKey);
-		if (bm.annotation) seenAnn.add(bm.annotation);
+		if (bm.annotation && !isSubfigure) seenAnn.add(bm.annotation);
 		items.push({
 			id: bm.id,
 			origin: 'bookmark',
@@ -86,6 +94,11 @@ export function buildVisualFigureItems(store: WorkspaceStateStore, api?: Sources
 			height: bm.height,
 			collectedAt: bm.createdAt,
 			anchor: bm.anchor,
+			parentBookmarkId: bm.parentBookmarkId,
+			parentFigure: bm.parentFigure,
+			cropRect: bm.cropRect,
+			albumIds: sanitizeAlbumIds(bm.albumIds, validAlbumIds),
+			isSubfigure,
 			bookmark: bm,
 			hasEvidenceFields: false,
 		});
@@ -123,19 +136,41 @@ export function buildVisualFigureItems(store: WorkspaceStateStore, api?: Sources
 			width: 0,
 			height: 0,
 			collectedAt: 0,
+			albumIds: [],
+			isSubfigure: false,
 			evidence: row,
 			hasEvidenceFields: hasResearchEvidenceFields(row),
 		});
 	}
-	return sortVisualFiguresByPaper(items, api);
+	return sortVisualFiguresByPaper(items, api).map((item) => ({
+		...item,
+		paperKey: resolvePaperGroupKey(item, api),
+	}));
 }
 
 export function filterVisualFigures(
 	items: readonly VisualFigureItem[],
-	filter: { readonly kind: VisualFigureKindFilter; readonly category: string; readonly query: string },
+	filter: {
+		readonly kind: VisualFigureKindFilter;
+		readonly category: string;
+		readonly query: string;
+		readonly paperKey?: string;
+		readonly albumId?: string;
+		readonly albumNames?: ReadonlyMap<string, string>;
+	},
+	api?: Sources,
 ): VisualFigureItem[] {
+	const targetPaperKey = String(filter.paperKey || '').trim();
+	const targetAlbumId = String(filter.albumId || '').trim();
 	const terms = toPlainTitleText(filter.query).normalize('NFKC').trim().toLowerCase().split(/\s+/).filter(Boolean);
 	return items.filter((it) => {
+		if (targetPaperKey) {
+			const itemPaperKey = it.paperKey || resolvePaperGroupKey(it, api);
+			if (itemPaperKey !== targetPaperKey) return false;
+		}
+		if (targetAlbumId && !it.albumIds.includes(targetAlbumId)) {
+			return false;
+		}
 		if (filter.kind !== 'all') {
 			if (filter.kind === 'annotation') {
 				if (!it.annotation && it.kind !== 'annotation') return false;
@@ -149,7 +184,10 @@ export function filterVisualFigures(
 			return false;
 		}
 		if (!terms.length) return true;
-		const hay = `${toPlainTitleText(it.figure)} ${toPlainTitleText(it.title)} ${it.category} ${toPlainTitleText(it.caption)} ${toPlainTitleText(it.note)} ${it.pageLabel} p.${it.page}`.normalize('NFKC').toLowerCase();
+		const albumText = filter.albumNames && it.albumIds.length
+			? it.albumIds.map((id) => filter.albumNames?.get(id) || '').filter(Boolean).join(' ')
+			: '';
+		const hay = `${toPlainTitleText(it.figure)} ${toPlainTitleText(it.title)} ${it.category} ${albumText} ${toPlainTitleText(it.caption)} ${toPlainTitleText(it.note)} ${it.pageLabel} p.${it.page}`.normalize('NFKC').toLowerCase();
 		return terms.every((term) => hay.includes(term));
 	});
 }
@@ -258,6 +296,7 @@ export async function loadVisualFigureImage(
 		if (signal.aborted) { cached?.revoke?.(); return null; }
 		if (cached) return cached;
 	}
+	if (item.isSubfigure) return null;
 	const host = (win as unknown as AnnotationCacheHost).Zotero ?? (globalThis as unknown as AnnotationCacheHost).Zotero;
 	if (item.annotation && host?.Annotations?.hasCacheImage && host?.Annotations?.getCacheImagePath && host?.File?.generateDataURI) {
 		const ann = api.find(item.annotation);

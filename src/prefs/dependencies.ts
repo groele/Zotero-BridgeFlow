@@ -47,19 +47,24 @@ export function setRawStatusFeedback(doc: Document, text: string): void {
 export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefService): void {
 	prefs.invalidate();
 	const on = (k: PrefKey) => Boolean(prefs.get(k));
+	const mod = (s: string) => on(`modules.${s}.enable` as PrefKey);
+	const ws = (k: string) => on(`workspace.${k}` as PrefKey);
+	const vn = (k: string) => on(`visualNotes.${k}` as PrefKey);
+	const ins = (k: string) => on(`inspector.${k}` as PrefKey);
+	const wc = (k: string) => on(`wordCite.${k}` as PrefKey);
 	const byId = (id: string) => doc.getElementById(id);
-	const wsOn = on('modules.workspace.enable');
-	const insOn = on('modules.inspector.enable');
+	const wsOn = mod('workspace');
+	const insOn = mod('inspector');
 	const hostZ = (doc.defaultView as unknown as { Zotero?: { isMac?: boolean; isWin?: boolean } })?.Zotero
 		|| (globalThis as unknown as { Zotero?: { isMac?: boolean; isWin?: boolean } }).Zotero;
 	const wordSup = hostZ?.isMac === true || hostZ?.isWin !== false;
-	const wcOn = wordSup && on('modules.wordCite.enable');
-	const vnOn = on('modules.visualNotes.enable');
-	const dfOn = on('modules.dailyFolder.enable');
-	const prOn = on('modules.pdfReader.enable');
-	const csOn = on('modules.colorStudio.enable');
-	const imgOn = on('modules.images.enable');
-	const vSideOn = wsOn && on('workspace.enableVerticalSidebar');
+	const wcOn = wordSup && mod('wordCite');
+	const vnOn = mod('visualNotes');
+	const dfOn = mod('dailyFolder');
+	const prOn = mod('pdfReader');
+	const csOn = mod('colorStudio');
+	const imgOn = mod('images');
+	const vSideOn = wsOn && ws('enableVerticalSidebar');
 
 	const mods: Array<[string, boolean]> = [
 		['workspace', wsOn], ['visualnotes', vnOn], ['inspector', insOn], ['wordcite', wcOn],
@@ -72,27 +77,27 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 	const wordBanner = byId('zbf-word-unsupported-banner') as HTMLElement | null;
 	if (wordBanner) wordBanner.hidden = wordSup;
 
-	const cslOn = insOn && on('inspector.cslPreview.enable');
-	const lookupOn = insOn && on('inspector.lookup.enable');
-	const historyOn = lookupOn && on('inspector.lookup.historyEnable');
-	const wordPanelOn = wcOn && on('inspector.wordCite.enable');
-	const remCardOn = wordPanelOn && on('inspector.wordCite.showMetadataReminders');
-	const hGrp = wsOn && on('workspace.enableHorizontalGroups');
-	const sessOn = wsOn && on('workspace.enableSessions');
-	const resOn = wsOn && on('workspace.research.enable');
-	const figInsOn = imgOn && on('visualNotes.figureInspector.enable');
-	const figLibOn = imgOn && on('workspace.research.figures');
+	const cslOn = insOn && ins('cslPreview.enable');
+	const lookupOn = insOn && ins('lookup.enable');
+	const historyOn = lookupOn && ins('lookup.historyEnable');
+	const wordPanelOn = wcOn && ins('wordCite.enable');
+	const remCardOn = wordPanelOn && ins('wordCite.showMetadataReminders');
+	const hGrp = wsOn && ws('enableHorizontalGroups');
+	const sessOn = wsOn && ws('enableSessions');
+	const resOn = wsOn && ws('research.enable');
+	const figInsOn = imgOn && vn('figureInspector.enable');
+	const figLibOn = imgOn && ws('research.figures');
 	const imgExtOn = figInsOn || figLibOn;
 
 	const subtrees: Array<[string, boolean]> = [
 		['group-workspace', !wsOn],
 		['group-visualnotes', !vnOn],
-		['sub-reading-heatmap', !vnOn || !on('workspace.readingTitleHeatmap.enable')],
-		['sub-rating-cfg', !vnOn || !on('visualNotes.ratingColumn.enable')],
-		['sub-gallery-cfg', !vnOn || !on('visualNotes.gallery.enable')],
+		['sub-reading-heatmap', !vnOn || !ws('readingTitleHeatmap.enable')],
+		['sub-rating-cfg', !vnOn || !vn('ratingColumn.enable')],
+		['sub-gallery-cfg', !vnOn || !vn('gallery.enable')],
 		['card-vn-hub', !vnOn],
-		['sub-hub-cfg', !vnOn || !on('visualNotes.collectionHub.enable')],
-		['sub-status-cfg', !vnOn || !on('visualNotes.statusColumn.enable')],
+		['sub-hub-cfg', !vnOn || !vn('collectionHub.enable')],
+		['sub-status-cfg', !vnOn || !vn('statusColumn.enable')],
 		['group-inspector', !insOn],
 		['group-wordcite', !wcOn],
 		['group-word-perf', !wcOn],
@@ -100,13 +105,24 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 		['group-pdfreader', !prOn],
 		['card-annotations', !prOn],
 		['card-reader-assist', !prOn],
-		['sub-reader-switcher-cfg', !prOn || !on('workspace.enableReaderAttachmentSwitcher')],
-		['sub-margin-comments', !prOn || !on('visualNotes.marginComments.enable')],
-		['sub-margin-notes', !prOn || !on('visualNotes.marginNotes.enable')],
+		['sub-reader-switcher-cfg', !prOn || !ws('enableReaderAttachmentSwitcher')],
+		['sub-margin-comments', !prOn || !vn('marginComments.enable')],
+		['sub-margin-notes', !prOn || !vn('marginNotes.enable')],
 		['group-colorstudio', !csOn],
-		['sub-fs-palette', !csOn || !on('visualNotes.colorPalette.enable')],
+		['sub-fs-palette', !csOn || !vn('colorPalette.enable')],
 		['group-images', !imgOn],
+		['sub-images-si-navigation', !imgExtOn],
 		['sub-research-figures-toolbar', !figLibOn],
+		['sub-images-gallery', !figLibOn],
+		['sub-images-view-controls', !figLibOn || !on('images.gallery.viewControls')],
+		['sub-images-presentation', !figLibOn],
+		['sub-images-palette-link', !figLibOn || !csOn],
+
+		['sub-images-maintenance', !figLibOn],
+
+
+
+
 		['sub-images-extract', !imgExtOn],
 		['sub-images-scope', !figInsOn],
 		['sub-images-thumb-side', !figInsOn],
@@ -117,53 +133,64 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 		['sub-compactTop', !vSideOn || !hGrp],
 		['sub-vsidebar-cfg', !vSideOn],
 		['sub-vsidebar-typo', !vSideOn],
-		['sub-pinnedIcon', !wsOn || !on('workspace.enablePinnedTabs')],
+		['sub-pinnedIcon', !wsOn || !ws('enablePinnedTabs')],
 		['sub-multicol', !wsOn || prefs.get('workspace.newTabMode') !== 'collection'],
 		['session-actions', !sessOn],
 		['sub-rolling', !sessOn],
-		['sub-rolling-interval', !sessOn || !on('workspace.enableRollingSnapshots')],
-		['sub-reading-tracker-cfg', !wsOn || !on('workspace.enableReadingTracker')],
-		['sub-sleep-cfg', !wsOn || !on('workspace.enableTabSleep')],
-		['sub-stale-days', !wsOn || !on('workspace.enableStaleSuggestions')],
-		['sub-remark-cfg', !wsOn || !on('workspace.enableTabRemarks')],
-		['sub-hover-cfg', !wsOn || !on('workspace.enableHoverPreview')],
-		['sub-spotlight-cfg', !wsOn || !on('workspace.enableSpotlight')],
-		['sub-tabmenu', !wsOn || !on('workspace.enableTabContextMenu')],
+		['sub-rolling-interval', !sessOn || !ws('enableRollingSnapshots')],
+		['sub-reading-tracker-cfg', !wsOn || !ws('enableReadingTracker')],
+		['sub-sleep-cfg', !wsOn || !ws('enableTabSleep')],
+		['sub-stale-days', !wsOn || !ws('enableStaleSuggestions')],
+		['sub-remark-cfg', !wsOn || !ws('enableTabRemarks')],
+		['sub-hover-cfg', !wsOn || !ws('enableHoverPreview')],
+		['sub-spotlight-cfg', !wsOn || !ws('enableSpotlight')],
+		['sub-tabmenu', !wsOn || !ws('enableTabContextMenu')],
 		['sub-csl', !cslOn],
 		['sub-csl-layout', !cslOn],
 		['sub-lookup-history', !lookupOn],
 		['sub-lookup-quota', !historyOn],
-		['sub-pdf-preview', !prOn || !on('inspector.pdfPreview.enable')],
-		['sub-pdf-folder', !prOn || !on('inspector.pdfFolder.enable')],
+		['sub-pdf-preview', !prOn || !ins('pdfPreview.enable')],
+		['sub-pdf-folder', !prOn || !ins('pdfFolder.enable')],
 		['research-options', !resOn],
 		['sub-word-panel-card', !wcOn],
 		['sub-word-panel', !wordPanelOn],
 		['card-word-reminders', !wordPanelOn],
 		['sub-word-reminders', !remCardOn],
-		['sub-wc-tag-text', !wcOn || !on('wordCite.citationTags.enable')],
+		['sub-wc-tag-text', !wcOn || !wc('citationTags.enable')],
 	];
+	for (const name of ['health-check','handout','asset-backup','project-view','large-library'])
+		subtrees.push(['sub-images-'+name,!figLibOn]);
 	for (const [id, off] of subtrees) setSubtreeDisabled(byId(`zbf-${id}`), off);
 
 	const controls: Array<[string, boolean]> = [
 		['chk-fusion-copy-history', !insOn],
 		['chk-fusion-sidebar-badge', !wsOn || !wcOn],
-		['chk-fusion-spotlight', !wsOn || !on('workspace.enableSpotlight')],
+		['chk-fusion-spotlight', !wsOn || !ws('enableSpotlight')],
 		['chk-fusion-lookup-jump', !wsOn || !insOn],
-		['chk-pdf-neighbor', !prOn || !wsOn || !on('inspector.pdfPreview.enable')],
+		['chk-pdf-neighbor', !prOn || !wsOn || !ins('pdfPreview.enable')],
 		['chk-reader-att-switcher', !prOn],
 		['btn-open-palette-studio', !csOn],
 		['btn-export-palettes', !csOn],
 		['btn-open-figure-library', !figLibOn],
-		['btn-open-matrix', !vnOn || !on('workspace.enableAnnotationMatrix')],
-		['btn-open-collection-hub', !vnOn || !on('visualNotes.collectionHub.enable')],
+		['chk-images-si-navigation', !imgExtOn],
+		['chk-images-palette-link', !figLibOn || !csOn],
+
+
+
+
+
+		['btn-open-matrix', !vnOn || !ws('enableAnnotationMatrix')],
+		['btn-open-collection-hub', !vnOn || !vn('collectionHub.enable')],
 		['option-workspace-research-compare', !resOn || !prOn],
-		['option-wordcite-column-scope', !wcOn || !on('wordCite.column.enable')],
-		['option-inspector-lookup-batchword', !wcOn || !lookupOn || !on('inspector.lookup.batch')],
-		['chk-wc-drag', !wcOn || hostZ?.isMac === true || hostZ?.isWin === false],
-		['chk-wc-children', !wcOn || !on('wordCite.column.enable')],
-		['chk-orphan-expand', !wordPanelOn || !on('inspector.wordCite.showOrphanRecovery')],
-		['chk-rem-strict-online', !remCardOn || !on('inspector.wordCite.reminderCheckPagination')],
+		['option-wordcite-column-scope', !wcOn || !wc('column.enable')],
+		['option-inspector-lookup-batchword', !wcOn || !lookupOn || !ins('lookup.batch')],
+		['chk-wc-drag', !wcOn || !wordSup],
+		['chk-wc-children', !wcOn || !wc('column.enable')],
+		['chk-orphan-expand', !wordPanelOn || !ins('wordCite.showOrphanRecovery')],
+		['chk-rem-strict-online', !remCardOn || !ins('wordCite.reminderCheckPagination')],
 	];
+	for (const name of ['health-check','handout','asset-backup','project-view','large-library'])
+		controls.push(['chk-images-'+name,!figLibOn]);
 	for (const [id, off] of controls) setControlDisabled(byId(`zbf-${id}`), off);
 
 	syncMenulistLabels(doc);

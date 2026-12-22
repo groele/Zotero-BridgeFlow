@@ -18,38 +18,53 @@ interface ShapeSpec {
 }
 
 const GRADIENTS: readonly GradientSpec[] = [
-	{ key: 'sky', c1: '#38BDF8', c2: '#4F46E5' },
-	{ key: 'hill', c1: '#5EEAD4', c2: '#0D9488' },
-	{ key: 'mark', c1: '#FDE047', c2: '#F97316' },
+	{ key: 'sky', c1: '#4F8BFF', c2: '#4338CA' },
+	{ key: 'hill', c1: '#A5F3FC', c2: '#38BDF8' },
+	{ key: 'mark', c1: '#FCD34D', c2: '#F59E0B' },
 ];
 
 // Single visual source for main toolbar button, Zotero tab icon, and page header:
-// colorful blue picture frame with landscape peaks and yellow-orange bookmark ribbon.
+// refined sapphire-indigo gallery frame with luminous scientific landscape peaks
+// and a crisp warm-amber bookmark ribbon notched cleanly at top-right.
 const SHAPES: readonly ShapeSpec[] = [
 	{
 		tag: 'rect',
-		attrs: { x: '2.2', y: '4.8', width: '17.4', height: '15.2', rx: '3.2' },
+		attrs: { x: '2', y: '4.5', width: '17.6', height: '16.5', rx: '4' },
 		fillGradient: 'sky',
 	},
 	{
+		tag: 'rect',
+		attrs: {
+			x: '2.5',
+			y: '5',
+			width: '16.6',
+			height: '15.5',
+			rx: '3.5',
+			fill: 'none',
+			stroke: '#FFFFFF',
+			'stroke-opacity': '0.24',
+			'stroke-width': '0.9',
+		},
+	},
+	{
 		tag: 'circle',
-		attrs: { cx: '7.1', cy: '9.6', r: '1.75', fill: '#FEF08A' },
+		attrs: { cx: '7.4', cy: '9.8', r: '1.65', fill: '#FEF3C7' },
 	},
 	{
 		tag: 'path',
-		attrs: { d: 'M8.8 18.2l3.7-4.4a1.1 1.1 0 0 1 1.7 0l3.7 4.4c.3.4 0 .9-.5.9H9.3c-.5 0-.8-.5-.5-.9z' },
+		attrs: { d: 'M9.2 18.8l3.5-4.3a1 1 0 0 1 1.56 0l3.44 4.3c.26.34.02.82-.4.82H9.6c-.42 0-.66-.48-.4-.82z', opacity: '0.88' },
 		fillGradient: 'hill',
 	},
 	{
 		tag: 'path',
-		attrs: { d: 'M3.9 18.2l3.9-5.1a1.1 1.1 0 0 1 1.75 0l3.85 5.1c.3.4 0 .9-.5.9H4.4c-.5 0-.8-.5-.5-.9z', fill: '#FFFFFF', opacity: '0.93' },
+		attrs: { d: 'M4.1 18.8l3.7-5a1.05 1.05 0 0 1 1.68 0l3.72 5c.26.34.02.82-.42.82H4.52c-.44 0-.68-.48-.42-.82z', fill: '#FFFFFF', opacity: '0.95' },
 	},
 	{
 		tag: 'path',
 		attrs: {
-			d: 'M14.7 2.8A1.2 1.2 0 0 1 15.9 1.6h4.2a1.2 1.2 0 0 1 1.2 1.2v8.9l-3.3-2.3-3.3 2.3V2.8z',
+			d: 'M14.6 3.1A1.6 1.6 0 0 1 16.2 1.5h3.8a1.6 1.6 0 0 1 1.6 1.6v8.8a.6.6 0 0 1-.96.48L18.1 10.5l-2.54 1.88a.6.6 0 0 1-.96-.48V3.1z',
 			stroke: '#FFFFFF',
-			'stroke-width': '0.85',
+			'stroke-width': '1.05',
 			'stroke-linejoin': 'round',
 		},
 		fillGradient: 'mark',

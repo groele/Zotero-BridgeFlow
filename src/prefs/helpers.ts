@@ -46,6 +46,7 @@ export function bindPreferenceActions(
 	const getApp = () => (globalThis as any).Zotero?.zoterobridgeflow;
 	const getMainWin = () => (globalThis as any).Zotero?.getMainWindow?.() || targetWin;
 	const onBtn = (id: string, fn: () => unknown) => bindActionBtn(doc.getElementById(id), fn);
+	const status = (suffix: string, text: string) => setStatusFeedback(doc, `zbf-prefs-status-${suffix}`, text);
 	const confirmMsg = (zh: string, en: string) => !targetWin?.confirm || targetWin.confirm(tLocale(zh, en, doc));
 	const today = () => new Date().toISOString().slice(0, 10);
 	const withMainApp = (fn: (mw: Window, app: any) => void) => {
@@ -131,25 +132,17 @@ export function bindPreferenceActions(
 		} catch { /* ignore */ }
 	};
 
-	onBtn('zbf-btn-export-workspace', () => {
-		void exportJsonBackup(
-			tLocale('导出工作区布局备份 (JSON)', 'Export Workspace Layout Backup (JSON)', doc),
-			`BridgeFlow-Workspace-${today()}.json`,
-			getApp()?.workspace?.store?.exportJson?.(),
-			'zbf-prefs-status-ws-exported',
-			'✓ Exported workspace layout JSON backup',
-		);
-	});
-
-	onBtn('zbf-btn-export-reading', () => {
-		void exportJsonBackup(
-			tLocale('导出阅读时长与热力图备份 (JSON)', 'Export Reading Progress & Heatmap Backup (JSON)', doc),
-			`BridgeFlow-ReadingProgress-${today()}.json`,
-			getApp()?.workspace?.store?.exportReadingJson?.(),
-			'zbf-prefs-status-reading-exported',
-			'✓ Exported reading progress & heatmap JSON backup',
-		);
-	});
+	const jsonExports: ReadonlyArray<[string, string, string, string, () => string | undefined, string, string]> = [
+		['zbf-btn-export-workspace', '导出工作区布局备份 (JSON)', 'Export Workspace Layout Backup (JSON)', 'Workspace', () => getApp()?.workspace?.store?.exportJson?.(), 'ws-exported', '✓ Exported workspace layout JSON backup'],
+		['zbf-btn-export-reading', '导出阅读时长与热力图备份 (JSON)', 'Export Reading Progress & Heatmap Backup (JSON)', 'ReadingProgress', () => getApp()?.workspace?.store?.exportReadingJson?.(), 'reading-exported', '✓ Exported reading progress & heatmap JSON backup'],
+		['zbf-btn-export-brief-notes', '导出条目简记 (Note) 备份 (JSON)', 'Export Brief Notes Backup (JSON)', 'BriefNotes', () => getApp()?.workspace?.store?.exportBriefNotesJson?.(), 'notes-exported', '✓ Exported brief notes JSON backup'],
+		['zbf-btn-export-ratings', '导出文献星级评价备份 (JSON)', 'Export Star Ratings Backup (JSON)', 'ItemRatings', () => getApp()?.services?.ratings?.exportJson?.(), 'ratings-exported', '✓ Exported item ratings JSON backup'],
+	];
+	for (const [id, zh, en, prefix, readJson, st, okText] of jsonExports) {
+		onBtn(id, () => {
+			void exportJsonBackup(tLocale(zh, en, doc), `BridgeFlow-${prefix}-${today()}.json`, readJson(), `zbf-prefs-status-${st}`, okText);
+		});
+	}
 
 	onBtn('zbf-clear-reading-notes', () => {
 		if (!confirmMsg(
@@ -160,22 +153,12 @@ export function bindPreferenceActions(
 		app?.workspace?.store?.clearReadingProgress?.();
 		app?.workspace?.refreshAllWindows?.();
 		app?.visualNotes?.refreshLibraryViews?.();
-		setStatusFeedback(doc, 'zbf-prefs-status-reading-cleared', '✓ Cleared reading progress & heatmap cache');
+		status('reading-cleared', '✓ Cleared reading progress & heatmap cache');
 	});
 
 	bindBriefNoteMaintenanceTools({ doc, targetWin, bindActionBtn, getApp, syncAll });
 	bindColorStudioPreferenceTools({ doc, targetWin, bindActionBtn, getApp, getMainWin, exportJsonBackup });
 	bindImagesPreferenceTools({ doc, targetWin, prefs, bindActionBtn, getApp, getMainWin, syncAll });
-
-	onBtn('zbf-btn-export-brief-notes', () => {
-		void exportJsonBackup(
-			tLocale('导出条目简记 (Note) 备份 (JSON)', 'Export Brief Notes Backup (JSON)', doc),
-			`BridgeFlow-BriefNotes-${today()}.json`,
-			getApp()?.workspace?.store?.exportBriefNotesJson?.(),
-			'zbf-prefs-status-notes-exported',
-			'✓ Exported brief notes JSON backup',
-		);
-	});
 
 	onBtn('zbf-clear-brief-notes', async () => {
 		if (!confirmMsg(
@@ -184,22 +167,12 @@ export function bindPreferenceActions(
 		)) return;
 		const app = getApp();
 		if (!await app?.workspace?.store?.clearBriefNotes?.()) {
-			setStatusFeedback(doc, 'zbf-prefs-status-notes-clear-failed', 'The local brief notes cache could not be fully cleared.');
+			status('notes-clear-failed', 'The local brief notes cache could not be fully cleared.');
 			return;
 		}
 		app?.workspace?.refreshAllWindows?.();
 		app?.visualNotes?.refreshLibraryViews?.();
-		setStatusFeedback(doc, 'zbf-prefs-status-notes-cleared', '✓ Cleared local brief notes cache file');
-	});
-
-	onBtn('zbf-btn-export-ratings', () => {
-		void exportJsonBackup(
-			tLocale('导出文献星级评价备份 (JSON)', 'Export Star Ratings Backup (JSON)', doc),
-			`BridgeFlow-ItemRatings-${today()}.json`,
-			getApp()?.services?.ratings?.exportJson?.(),
-			'zbf-prefs-status-ratings-exported',
-			'✓ Exported item ratings JSON backup',
-		);
+		status('notes-cleared', '✓ Cleared local brief notes cache file');
 	});
 
 	onBtn('zbf-clear-ratings-cache', async () => {
@@ -211,7 +184,7 @@ export function bindPreferenceActions(
 		const cache = app?.services?.ratings;
 		if (!await cache?.clearAll()) { showWriteError(cache?.lastError); return; }
 		app?.visualNotes?.refreshLibraryViews?.();
-		setStatusFeedback(doc, 'zbf-prefs-status-ratings-cleared', '✓ Cleared local item ratings cache file');
+		status('ratings-cleared', '✓ Cleared local item ratings cache file');
 	});
 
 	onBtn('zbf-clear-covers-cache', () => {
@@ -221,11 +194,11 @@ export function bindPreferenceActions(
 		)) return;
 		void (getApp()?.services?.clearPdfCoverCache?.() ?? Promise.resolve(false)).then((cleared: boolean) => {
 			if (!cleared) {
-				setStatusFeedback(doc, 'zbf-prefs-status-covers-clear-failed', 'PDF cover cache could not be fully cleared.');
+				status('covers-clear-failed', 'PDF cover cache could not be fully cleared.');
 				return;
 			}
 			getApp()?.visualNotes?.galleryBoard?.refreshWindows?.();
-			setStatusFeedback(doc, 'zbf-prefs-status-covers-cleared', '✓ Cleared Gallery PDF cover thumbnail cache');
+			status('covers-cleared', '✓ Cleared Gallery PDF cover thumbnail cache');
 		});
 	});
 
@@ -233,7 +206,7 @@ export function bindPreferenceActions(
 		prefs.resetAllDefaults();
 		syncAll();
 		targetWin?.setTimeout?.(() => syncMenulistLabels(doc), 0);
-		setStatusFeedback(doc, 'zbf-prefs-status-reset', '✓ Restored all default settings');
+		status('reset', '✓ Restored all default settings');
 	});
 
 	onBtn('zbf-btn-ws-save-session', () => {
@@ -241,7 +214,7 @@ export function bindPreferenceActions(
 		const openKeys = app?.workspace?.tabs?.openKeys?.(getMainWin()) || [];
 		app?.workspace?.store?.saveSession?.(`Snapshot ${new Date().toLocaleTimeString()}`, { openKeys });
 		app?.workspace?.refreshAllWindows?.();
-		setStatusFeedback(doc, 'zbf-prefs-status-ws-snapshot', '✓ Saved current workspace snapshot');
+		status('ws-snapshot', '✓ Saved current workspace snapshot');
 	});
 
 	onBtn('zbf-btn-ws-reset-width', () => {
@@ -249,22 +222,22 @@ export function bindPreferenceActions(
 		prefs.set('workspace.verticalSidebarCollapsed', false);
 		syncAll();
 		getApp()?.workspace?.refreshAllWindows?.();
-		setStatusFeedback(doc, 'zbf-prefs-status-saved', '✓ Settings saved and applied');
+		status('saved', '✓ Settings saved and applied');
 	});
 
 	onBtn('zbf-btn-csl-refresh', () => {
 		void getApp()?.inspector?.refreshAllPreviews?.();
-		setStatusFeedback(doc, 'zbf-prefs-status-csl-refreshed', '✓ Refreshed sidebar CSL preview & panels');
+		status('csl-refreshed', '✓ Refreshed sidebar CSL preview & panels');
 	});
 
-	initAnnotationColorEditor(doc, prefs, () => setStatusFeedback(doc, 'zbf-prefs-status-saved', '✓ Settings saved and applied'));
+	initAnnotationColorEditor(doc, prefs, () => status('saved', '✓ Settings saved and applied'));
 
 	onBtn('zbf-btn-reset-ann-colors', () => {
 		prefs.set('inspector.annotations.colorLabels', '');
 		prefs.set('inspector.annotations.enabledColors', '');
 		syncAnnotationColorInputs(doc, '', '');
 		syncAll();
-		setStatusFeedback(doc, 'zbf-prefs-status-saved', '✓ Settings saved and applied');
+		status('saved', '✓ Settings saved and applied');
 	});
 
 	onBtn('zbf-btn-open-matrix', () => withMainApp((mw, app) => {
@@ -278,13 +251,13 @@ export function bindPreferenceActions(
 		prefs.set('inspector.pdfPreview.defaultZoom', 100);
 		prefs.set('inspector.pdfPreview.mode', 'section');
 		syncAll();
-		setStatusFeedback(doc, 'zbf-prefs-status-pdf-reset', '✓ Restored PDF default zoom and height');
+		status('pdf-reset', '✓ Restored PDF default zoom and height');
 	});
 
 	onBtn('zbf-btn-default-cachedir', () => {
 		prefs.set('inspector.lookup.cacheDirectory', '');
 		syncAll();
-		setStatusFeedback(doc, 'zbf-prefs-status-saved', '✓ Settings saved and applied');
+		status('saved', '✓ Settings saved and applied');
 	});
 
 	onBtn('zbf-btn-browse-cachedir', async () => {
@@ -295,26 +268,26 @@ export function bindPreferenceActions(
 			if (await picker.show() === picker.returnOK && picker.file) {
 				prefs.set('inspector.lookup.cacheDirectory', String(picker.file));
 				syncAll();
-				setStatusFeedback(doc, 'zbf-prefs-status-saved', '✓ Settings saved and applied');
+				status('saved', '✓ Settings saved and applied');
 			}
 		} catch { /* ignore */ }
 	});
 
 	onBtn('zbf-btn-word-resync', () => {
 		void getApp()?.wordCite?.resyncNow?.();
-		setStatusFeedback(doc, 'zbf-prefs-status-word-resynced', '✓ Triggered Word citation status sync');
+		status('word-resynced', '✓ Triggered Word citation status sync');
 	});
 	onBtn('zbf-btn-word-refresh', () => {
 		getApp()?.kernel?.bus?.emit('word:refresh-request', { win: getMainWin() || undefined });
-		setStatusFeedback(doc, 'zbf-prefs-status-word-refreshed', '✓ Sent refresh command to active Word document');
+		status('word-refreshed', '✓ Sent refresh command to active Word document');
 	});
 	onBtn('zbf-btn-word-purge-cols', () => {
 		void getApp()?.wordCite?.collections?.purgeStaleCollections?.();
-		setStatusFeedback(doc, 'zbf-prefs-status-word-purged', '✓ Purged stale Word temporary collections');
+		status('word-purged', '✓ Purged stale Word temporary collections');
 	});
 	onBtn('zbf-btn-word-clear-tags', () => {
 		void getApp()?.wordCite?.tagGovernance?.syncCitedItems?.(new Set());
-		setStatusFeedback(doc, 'zbf-prefs-status-word-tags-cleared', '✓ Cleared all managed citation tags');
+		status('word-tags-cleared', '✓ Cleared all managed citation tags');
 	});
 
 	for (const days of [7, 30, 90] as const) {

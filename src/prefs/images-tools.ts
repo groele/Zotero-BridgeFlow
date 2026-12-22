@@ -1,10 +1,21 @@
+import type { PrefKey } from '../kernel/pref-schema.ts';
 import type { UnifiedPrefService } from '../kernel/pref-service.ts';
 import { FIGURE_EXTRACT_DEFAULTS } from '../services/pdf-figures/figure-extract-config.ts';
-import { setStatusFeedback, syncMenulistLabels } from './dependencies.ts';
+import { setStatusFeedback, syncMenulistLabels, updatePreferenceDependencies } from './dependencies.ts';
+
+function switches(...ns:string[]): ReadonlyArray<readonly [string,PrefKey]> {
+ return ns.map(n=>['zbf-chk-images-'+n.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()),('images.gallery.'+n) as PrefKey] as const);
+}
+export const IMAGES_GALLERY_TOOL_SWITCH_CONTROLS=switches('paletteLink','assetBackup');
+export const IMAGES_GALLERY_WORKFLOW_SWITCH_CONTROLS=switches('healthCheck','handout');
+const ctrls=[...IMAGES_GALLERY_TOOL_SWITCH_CONTROLS,...IMAGES_GALLERY_WORKFLOW_SWITCH_CONTROLS,...switches('siNavigation','projectView','largeLibrary')];
+const syncKeys: readonly PrefKey[]=['modules.images.enable','modules.colorStudio.enable','visualNotes.figureInspector.enable','workspace.research.figures',...ctrls.map(p=>p[1])];
 
 interface ImagesAppLike {
 	readonly images?: {
 		openFigureLibrary?(win?: Window | null): boolean;
+		openAssetBackup?(win?: Window | null): boolean;
+		openHealthCheck?(win?: Window | null): boolean;
 	};
 	readonly kernel?: {
 		readonly ports?: {
@@ -23,28 +34,31 @@ export interface ImagesPrefToolsContext {
 	readonly syncAll: () => void;
 }
 
-export function bindImagesPreferenceTools(ctx: ImagesPrefToolsContext): void {
-	const { doc, targetWin, prefs, bindActionBtn, getApp, getMainWin, syncAll } = ctx;
+export function syncImagesGallerySwitchControls(doc: Document, prefs: UnifiedPrefService): void {
+	prefs.invalidate();
+	for (const [id, k] of ctrls) {
+		const c = doc.getElementById(id) as (Element & { checked?: boolean }) | null;
+		if (!c) continue;
+		const on = Boolean(prefs.get(k));
+		try { c.checked = on; } catch {}
+		on ? c.setAttribute('checked', 'true') : c.removeAttribute('checked');
+	}
+	updatePreferenceDependencies(doc, prefs);
+}
 
-	bindActionBtn(doc.getElementById('zbf-btn-open-figure-library'), () => {
-		const mw = getMainWin();
-		const app = getApp();
-		if (!mw || !app) return;
-		mw.focus?.();
-		if (typeof app.images?.openFigureLibrary === 'function') {
-			app.images.openFigureLibrary(mw);
-			return;
-		}
-		app.kernel?.ports?.get?.('images')?.openFigureLibrary?.(mw);
+export function bindImagesPreferenceTools(c: ImagesPrefToolsContext): void {
+	const { doc, targetWin, prefs, bindActionBtn: b, getApp, getMainWin, syncAll } = c;
+	const g = (id: string) => doc.getElementById(id);
+	prefs.observeKeys(syncKeys, () => syncImagesGallerySwitchControls(doc, prefs));
+	const run = (id: string, fn: (mw: Window, app: ImagesAppLike) => void) => b(g(id), () => {
+		const mw = getMainWin(), app = getApp();
+		if (mw && app) { mw.focus?.(); fn(mw, app); }
 	});
-
-	bindActionBtn(doc.getElementById('zbf-btn-images-reset-extract'), () => {
-		prefs.set('images.extract.scope', FIGURE_EXTRACT_DEFAULTS.scope);
-		prefs.set('images.extract.thumbnailMaxSide', FIGURE_EXTRACT_DEFAULTS.thumbnailMaxSide);
-		prefs.set('images.extract.snapshotMaxSide', FIGURE_EXTRACT_DEFAULTS.snapshotMaxSide);
-		prefs.set('images.extract.autoCrop', FIGURE_EXTRACT_DEFAULTS.autoCrop);
-		prefs.set('images.extract.trimWhitespace', FIGURE_EXTRACT_DEFAULTS.trimWhitespace);
-		prefs.set('images.extract.fallbackFullPage', FIGURE_EXTRACT_DEFAULTS.fallbackFullPage);
+	run('zbf-btn-open-figure-library', (mw, app) => (app.images?.openFigureLibrary ? app.images : app.kernel?.ports?.get?.('images'))?.openFigureLibrary?.(mw));
+	run('zbf-btn-maint-figure-backup', (mw, app) => app.images?.openAssetBackup?.(mw));
+	run('zbf-btn-maint-figure-health', (mw, app) => app.images?.openHealthCheck?.(mw));
+	b(g('zbf-btn-images-reset-extract'), () => {
+		for (const [k, v] of Object.entries(FIGURE_EXTRACT_DEFAULTS)) prefs.set(('images.extract.' + k) as PrefKey, v);
 		syncAll();
 		targetWin?.setTimeout?.(() => syncMenulistLabels(doc), 0);
 		setStatusFeedback(doc, 'zbf-prefs-status-images-extract-reset', '✓ Restored default image extraction parameters');

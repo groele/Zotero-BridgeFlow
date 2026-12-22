@@ -1,3 +1,4 @@
+import type { FigureAlbumRecord } from '../store/figure-bookmarks.ts';
 import { resolvePngPayload } from './figure-gallery-clipboard.ts';
 import type { VisualFigureItem } from './figure-gallery-model.ts';
 import { toPlainTitleText } from './figure-gallery-title.ts';
@@ -73,8 +74,27 @@ function quoteMarkdownBlock(text: string): string {
 		.join('\n');
 }
 
-export function buildFiguresMarkdownDigest(items: readonly VisualFigureItem[]): string {
+export function sanitizeAlbumFilename(albumName: string, ext = 'md'): string {
+	const base = sanitizeFigureFilename(albumName || 'album', '', ext);
+	return base.startsWith('album_') ? base : `album_${base}`;
+}
+
+export interface FiguresMarkdownDigestOptions {
+	readonly album?: FigureAlbumRecord | null;
+	readonly albumNames?: ReadonlyMap<string, string>;
+}
+
+export function buildFiguresMarkdownDigest(
+	items: readonly VisualFigureItem[],
+	opts?: FiguresMarkdownDigestOptions,
+): string {
 	const sections: string[] = [];
+	if (opts?.album) {
+		const headerLines: string[] = [`# ${opts.album.name}`];
+		if (opts.album.description) headerLines.push(opts.album.description);
+		headerLines.push(`- Figures: ${items.length}`);
+		sections.push(headerLines.join('\n'));
+	}
 	for (const item of items) {
 		const figure = toPlainTitleText(item.figure).trim() || 'Figure';
 		const title = toPlainTitleText(item.title).trim();
@@ -85,6 +105,12 @@ export function buildFiguresMarkdownDigest(items: readonly VisualFigureItem[]): 
 		const lines: string[] = [heading];
 		const category = String(item.category || '').trim();
 		if (category) lines.push(`- Category: \`${category}\``);
+		if (opts?.albumNames && item.albumIds?.length) {
+			const names = item.albumIds
+				.map((id) => opts.albumNames?.get(id) || '')
+				.filter(Boolean);
+			if (names.length) lines.push(`- Albums: ${names.map((n) => `\`${n}\``).join(', ')}`);
+		}
 
 		const caption = toPlainTitleText(item.caption).trim();
 		const note = toPlainTitleText(item.note).trim();
@@ -128,4 +154,24 @@ export function downloadTextFile(
 	} catch {
 		return false;
 	}
+}
+
+export async function runSequentialDownloads(
+	count: number,
+	downloadAt: (index: number) => Promise<boolean>,
+	delayMs = 90,
+): Promise<number> {
+	const total = Math.max(0, Math.floor(count));
+	let succeeded = 0;
+	for (let i = 0; i < total; i += 1) {
+		try {
+			if (await downloadAt(i)) succeeded += 1;
+		} catch { /* Continue remaining downloads. */ }
+		if (delayMs > 0 && i < total - 1) {
+			await new Promise<void>((resolve) => {
+				globalThis.setTimeout(resolve, delayMs);
+			});
+		}
+	}
+	return succeeded;
 }

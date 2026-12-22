@@ -20,12 +20,18 @@ export interface PaletteSourceTarget {
 	readonly pageNumber: number;
 }
 
+export interface PaletteEntrySource extends PaletteSourceTarget {
+	readonly sourceKey: string;
+	readonly figureLabel: string;
+}
+
 export interface PaletteListEntry {
 	readonly id: string;
 	readonly title: string;
 	readonly paperTitle: string;
 	readonly swatches: readonly PaletteColorSwatch[];
 	readonly saved?: SavedColorPalette;
+	readonly source?: PaletteEntrySource;
 }
 
 export function condensePaperTitle(raw: string, maxChars = 30): string {

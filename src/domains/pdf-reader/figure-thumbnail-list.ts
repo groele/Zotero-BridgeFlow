@@ -65,9 +65,10 @@ export function buildBookmarkIcon(doc: Document, saved: boolean): SVGSVGElement 
 	svg.setAttribute('fill', 'none');
 	svg.setAttribute('aria-hidden', 'true');
 	const path = doc.createElementNS(SVG_NS, 'path');
-	path.setAttribute('d', 'M5.25 3.25H14.75C15.3 3.25 15.75 3.7 15.75 4.25V16.65C15.75 17.07 15.27 17.31 14.94 17.05L10 13.2L5.06 17.05C4.73 17.31 4.25 17.07 4.25 16.65V4.25C4.25 3.7 4.7 3.25 5.25 3.25Z');
+	path.setAttribute('d', 'M5.5 3.1H14.5C15.33 3.1 16 3.77 16 4.6V16.75C16 17.24 15.44 17.52 15.05 17.22L10 13.4L4.95 17.22C4.56 17.52 4 17.24 4 16.75V4.6C4 3.77 4.67 3.1 5.5 3.1Z');
 	path.setAttribute('stroke', 'currentColor');
-	path.setAttribute('stroke-width', '1.6');
+	path.setAttribute('stroke-width', '1.65');
+	path.setAttribute('stroke-linecap', 'round');
 	path.setAttribute('stroke-linejoin', 'round');
 	path.setAttribute('fill', saved ? 'currentColor' : 'none');
 	svg.appendChild(path);

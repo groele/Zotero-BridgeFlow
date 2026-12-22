@@ -1,5 +1,6 @@
 import { CiteBadgeBridge } from './bridges/cite-badge-bridge.ts';
 import { CopyHistoryBridge } from './bridges/copy-history-bridge.ts';
+import { FigurePaletteBridge } from './bridges/figure-palette-bridge.ts';
 import { SpotlightLookupBridge } from './bridges/spotlight-lookup-bridge.ts';
 import { SpotlightFusionBridge } from './bridges/spotlight-fusion-bridge.ts';
 import { VisualNotesBridge } from './bridges/visual-notes-bridge.ts';
@@ -59,6 +60,7 @@ export class BridgeFlowApp {
 		this.kernel.registerBridge(new SpotlightLookupBridge(this.kernel));
 		this.kernel.registerBridge(new SpotlightFusionBridge(this.kernel, this.workspace, this.wordCite, this.services.clipboard));
 		this.kernel.registerBridge(new VisualNotesBridge(this.kernel, this.workspace, this.visualNotes));
+		this.kernel.registerBridge(new FigurePaletteBridge(this.kernel));
 	}
 
 	init(info: PluginInfo): void {

@@ -413,7 +413,7 @@ test('Icon consistency: Zotero tab, page header title, and main toolbar share th
 	const brandFp = extractShapeFingerprint(brandSvg);
 	assert.deepEqual(tbFp, brandFp);
 	assert.equal(tbFp.viewBox, '0 0 24 24');
-	assert.deepEqual(tbFp.stops, ['#38BDF8', '#4F46E5', '#5EEAD4', '#0D9488', '#FDE047', '#F97316']);
+	assert.deepEqual(tbFp.stops, ['#4F8BFF', '#4338CA', '#A5F3FC', '#38BDF8', '#FCD34D', '#F59E0B']);
 	for (const d of tbFp.paths) assert.ok(decodeTabSvg.includes(d), 'tab SVG shares exact path geometry');
 	for (const c of tbFp.stops) assert.ok(decodeTabSvg.includes(c), 'tab SVG shares exact gradient palette');
 
@@ -864,9 +864,27 @@ test('Figure Library: removes Research Desk button, copies PNG & caption, naviga
 	noteArea.value = 'Edited note';
 	noteArea.dispatchEvent({ type: 'input' });
 	assert.equal(saveBtn.getAttribute('data-dirty'), 'true');
+	// Rotate 90 degrees via button & 'r' key, and reset on '0'
+	const rotateBtn = detail.querySelectorAll('button').find((b) => b.getAttribute('data-action') === 'rotate-image');
+	assert.ok(rotateBtn);
+	rotateBtn.click();
+	assert.equal(stageView.getAttribute('data-rotation'), '90');
+	doc.dispatchDocEvent({ type: 'keydown', key: 'r' });
+	assert.equal(stageView.getAttribute('data-rotation'), '180');
+	doc.dispatchDocEvent({ type: 'keydown', key: '0' });
+	assert.equal(stageView.getAttribute('data-rotation'), '0');
 
-	// Close lightbox and test gallery layout modes (uniform / grouped) & batch Markdown export
+	// Close lightbox and test category chip strip, layout modes (uniform / grouped), batch Markdown & PNG export
 	doc.dispatchDocEvent({ type: 'keydown', key: 'Escape' });
+	const catChips = pageEl.querySelectorAll('.zbf-fl-cat-chip');
+	assert.ok(catChips.length >= 3);
+	const ramanChip = catChips.find((c) => c.textContent.includes('Raman'));
+	assert.ok(ramanChip);
+	ramanChip.click();
+	assert.equal(pageEl.querySelectorAll('.zbf-fl-card').length, 1);
+	catChips[0].click();
+	assert.equal(pageEl.querySelectorAll('.zbf-fl-card').length, 3);
+
 	const uniformBtn = pageEl.querySelectorAll('button').find((b) => b.getAttribute('data-layout') === 'uniform');
 	const groupedBtn = pageEl.querySelectorAll('button').find((b) => b.getAttribute('data-layout') === 'grouped');
 	assert.ok(uniformBtn && groupedBtn);
@@ -880,9 +898,14 @@ test('Figure Library: removes Research Desk button, copies PNG & caption, naviga
 	batchBtn.click();
 	pageEl.querySelectorAll('.zbf-fl-card')[0].click();
 	const exportMdBtn = pageEl.querySelectorAll('button').find((b) => b.getAttribute('data-action') === 'export-markdown');
-	assert.ok(exportMdBtn);
+	const batchPngBtn = pageEl.querySelectorAll('button').find((b) => b.getAttribute('data-action') === 'batch-download-png');
+	assert.ok(exportMdBtn && batchPngBtn);
 	const dlBefore = downloads.length;
 	exportMdBtn.click();
 	assert.equal(downloads.length, dlBefore + 1);
 	assert.match(downloads.at(-1).download, /\.md$/);
+	batchPngBtn.click();
+	await new Promise((r) => setTimeout(r, 30));
+	assert.equal(downloads.length, dlBefore + 2);
+	assert.match(downloads.at(-1).download, /\.png$/);
 });

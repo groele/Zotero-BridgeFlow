@@ -533,7 +533,7 @@ test('Visual Figure Library opens in Zotero tab, renders lazy waterfall with bro
 		ports,
 		bus: { on: () => () => {}, emit() {} },
 		notifier: { subscribe: () => () => {} },
-		commands: { register: (def) => { if (def.owner === 'images') imagesCommandsDef = def; return () => {}; } },
+		commands: { register: (def) => { if (def.id === 'images.commands') imagesCommandsDef = def; return () => {}; } },
 		isDisposed: false,
 	};
 

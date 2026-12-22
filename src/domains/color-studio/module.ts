@@ -1,13 +1,24 @@
 import { DisposableStack } from '../../kernel/disposable.ts';
+import type {
+	FigurePaletteExtractInput,
+	FigurePaletteExtractResult,
+	FigurePaletteOpenInput,
+	FigurePaletteOpenResult,
+} from '../../kernel/domain-ports.ts';
 import { tLocale } from '../../kernel/locale.ts';
 import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
 import type { PrefKey } from '../../kernel/pref-schema.ts';
 import type { DomainModule } from '../../kernel/types.ts';
 import { openLibraryItem } from '../../services/open-library-item.ts';
-import { getSharedColorPaletteStore } from '../../services/color-palette-store.ts';
+import { getSharedColorPaletteStore, type ColorPaletteStore } from '../../services/color-palette-store.ts';
 import { insertInMainToolbarSlot } from '../../services/main-toolbar-slot.ts';
 import type { ServiceContainer } from '../../services/service-container.ts';
 import { ReaderColorPaletteController } from './color-palette-controller.ts';
+import {
+	buildPaletteLibrarySeed,
+	extractColorStudioPaletteFromImage,
+	saveFigurePaletteSeed,
+} from './color-palette-intake.ts';
 import { closePaletteLibraryModal, openPaletteLibraryModal } from './color-palette-library-modal.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
@@ -76,14 +87,20 @@ export class ColorStudioDomainModule implements DomainModule {
 
 	private readonly kernel: PluginKernel;
 	private readonly services: ServiceContainer;
+	private readonly storeOverride?: ColorPaletteStore;
 	private readonly disposables = new DisposableStack();
 	private readonly windows = new Map<Window, HTMLButtonElement | null>();
 	private active = false;
 
-	constructor(kernel: PluginKernel, services: ServiceContainer) {
+	constructor(kernel: PluginKernel, services: ServiceContainer, storeOverride?: ColorPaletteStore) {
 		this.kernel = kernel;
 		this.services = services;
-		this.colorPalette = new ReaderColorPaletteController(kernel, services?.clipboard, (win) => this.openPaletteLibrary(win));
+		this.storeOverride = storeOverride;
+		this.colorPalette = new ReaderColorPaletteController(kernel, services?.clipboard, (win) => this.openPaletteLibrary(win), storeOverride);
+	}
+
+	private getStore(): ColorPaletteStore {
+		return this.storeOverride ?? getSharedColorPaletteStore();
 	}
 
 	isActive(): boolean { return this.active; }
@@ -94,6 +111,16 @@ export class ColorStudioDomainModule implements DomainModule {
 		this.disposables.reset();
 		this.syncCachePolicy();
 		this.colorPalette.start();
+
+		if (this.kernel.ports?.register) {
+			this.disposables.add(this.kernel.ports.register('color-studio', {
+				isAvailable: () => this.active,
+				openPaletteLibrary: (win, seedInput) => this.openPaletteLibrary(win, seedInput),
+				extractPaletteFromImage: (win, input, signal) => this.extractPaletteFromImage(win, input, signal),
+				openExtractedPalette: (win, input) => this.openExtractedPalette(win, input),
+				findSavedPaletteId: (sourceKey) => this.getStore().findBySourceKey(sourceKey)?.id ?? null,
+			}));
+		}
 
 		this.disposables.add(this.kernel.prefs.observeKeys([...COLOR_STUDIO_WATCHED_PREFS], () => {
 			if (!this.active) return;
@@ -147,39 +174,118 @@ export class ColorStudioDomainModule implements DomainModule {
 		this.windows.delete(win);
 	}
 
-	openPaletteLibrary(win: Window): void {
-		if (!this.active || !win) return;
+	openPaletteLibrary(win?: Window, seedInput?: FigurePaletteOpenInput): boolean {
+		const targetWin = win || this.getTargetWindow();
+		if (!this.active || !targetWin) return false;
+		const seed = seedInput ? buildPaletteLibrarySeed(seedInput, targetWin.document) ?? undefined : undefined;
 		openPaletteLibraryModal({
-			win,
+			win: targetWin,
+			store: this.getStore(),
 			clipboard: this.services?.clipboard,
-			onFallbackOpenItem: (id) => { void openLibraryItem(id, win, this.kernel.ports.get('workspace')); },
+			seed,
+			onFallbackOpenItem: (id) => { void openLibraryItem(id, targetWin, this.kernel.ports?.get?.('workspace')); },
 		});
+		return true;
+	}
+
+	async extractPaletteFromImage(
+		win: Window,
+		input: FigurePaletteExtractInput,
+		signal?: AbortSignal,
+	): Promise<FigurePaletteExtractResult> {
+		if (!this.active) {
+			return {
+				ok: false,
+				swatches: [],
+				errorCode: 'disabled',
+				error: tLocale('科研配色模块已关闭', 'Color Studio is disabled', win?.document),
+			};
+		}
+		const algo = this.kernel.prefs.get('figureStudio.palette.algorithm') === 'chroma-weighted' ? 'chroma-weighted' : 'oklab';
+		const excludeEdgeMix = Boolean(this.kernel.prefs.get('figureStudio.palette.excludeEdgeMix'));
+		return extractColorStudioPaletteFromImage(win, input, {
+			algorithm: algo,
+			excludeEdgeMix,
+			store: this.getStore(),
+		}, signal);
+	}
+
+	async openExtractedPalette(win: Window, input: FigurePaletteOpenInput): Promise<FigurePaletteOpenResult> {
+		const targetWin = win || this.getTargetWindow();
+		const doc = targetWin?.document ?? null;
+		if (!this.active || !targetWin) {
+			return {
+				ok: false,
+				opened: false,
+				errorCode: 'disabled',
+				error: tLocale('科研配色模块已关闭', 'Color Studio is disabled', doc),
+			};
+		}
+		const seed = buildPaletteLibrarySeed(input, doc);
+		if (!seed) {
+			return {
+				ok: false,
+				opened: false,
+				errorCode: 'no-swatches',
+				error: tLocale('暂无可载入的配色方案', 'No palette colors to open', doc),
+			};
+		}
+		let savedId: string | undefined;
+		if (input.save) {
+			const saved = await saveFigurePaletteSeed(this.getStore(), seed);
+			if (!saved) {
+				return {
+					ok: false,
+					opened: false,
+					errorCode: 'save-failed',
+					error: tLocale('保存配色失败，请检查存储空间或收藏上限', 'Could not save palette; check storage or library limit', doc),
+				};
+			}
+			savedId = saved.id;
+		}
+		const shouldOpen = input.openStudio !== false;
+		if (shouldOpen) {
+			openPaletteLibraryModal({
+				win: targetWin,
+				store: this.getStore(),
+				clipboard: this.services?.clipboard,
+				seed,
+				onFallbackOpenItem: (id) => { void openLibraryItem(id, targetWin, this.kernel.ports?.get?.('workspace')); },
+			});
+		}
+		return { ok: true, opened: shouldOpen, savedId };
+	}
+
+	private getTargetWindow(): Window | null {
+		const hostWin = (globalThis as { Zotero?: { getMainWindow?: () => Window | null } }).Zotero?.getMainWindow?.();
+		if (hostWin && !(hostWin as Window & { closed?: boolean }).closed) return hostWin;
+		return this.windows.keys().next().value ?? null;
 	}
 
 	async exportSavedPalettesJson(): Promise<string | undefined> {
-		const store = getSharedColorPaletteStore();
+		const store = this.getStore();
 		await store.ensureLoaded();
 		return store.readOnly && !store.listSaved().length ? undefined : store.exportSavedJson();
 	}
 
 	clearFigureCache(): Promise<boolean> {
-		return getSharedColorPaletteStore().clearPaperCache();
+		return this.getStore().clearPaperCache();
 	}
 
 	clearSavedPalettes(): Promise<boolean> {
-		return getSharedColorPaletteStore().clearSaved();
+		return this.getStore().clearSaved();
 	}
 
 	private syncCachePolicy(): void {
 		const enabled = this.kernel.prefs.get('visualNotes.colorPalette.enable');
-		getSharedColorPaletteStore().figures.configure(enabled && this.kernel.prefs.get('figureStudio.palette.diskCache'), !enabled);
+		this.getStore().figures.configure(enabled && this.kernel.prefs.get('figureStudio.palette.diskCache'), !enabled);
 	}
 
 	stop(): void {
 		if (!this.active) return;
 		this.active = false;
 		this.colorPalette.stop();
-		getSharedColorPaletteStore().figures.configure(false, true);
+		this.getStore().figures.configure(false, true);
 		for (const [win, btn] of this.windows.entries()) {
 			closePaletteLibraryModal(win);
 			btn?.remove();

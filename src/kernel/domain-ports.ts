@@ -123,6 +123,7 @@ export interface PdfReaderPort {
 
 export interface ImagesPort {
 	openFigureLibrary(win?: Window, seed?: FigureLibrarySeed): boolean;
+	openAssetBackup?(win?: Window): boolean;
 	isFigureBookmarked(query: FigureBookmarkQuery): boolean;
 	toggleFigureBookmark(input: FigureBookmarkInput): Promise<FigureBookmarkToggleResult>;
 	getFigureBookmarkCount(): number;
@@ -138,6 +139,93 @@ export interface InspectorPort {
 	openLookup?(query: string, win?: Window): boolean;
 }
 
+export interface ColorStudioPaletteSwatch {
+	readonly hex: string;
+	readonly rgb: string;
+	readonly hsl: string;
+	readonly r: number;
+	readonly g: number;
+	readonly b: number;
+	readonly ratio: number;
+	readonly luminance: number;
+	readonly pixelCount: number;
+}
+
+export interface FigurePaletteSource {
+	readonly sourceKey: string;
+	readonly name?: string;
+	readonly paperTitle?: string;
+	readonly figureLabel?: string;
+	readonly pageNumber?: number;
+	readonly itemID?: number;
+	readonly attachmentID?: number;
+	readonly itemRef?: string;
+	readonly attachmentRef?: string;
+	readonly bookmarkId?: string;
+}
+
+export interface FigurePaletteExtractInput {
+	readonly source: FigurePaletteSource;
+	readonly imageDataUrl?: string;
+	readonly imageUrl?: string;
+	readonly pixels?: Uint8ClampedArray | readonly number[];
+	readonly width?: number;
+	readonly height?: number;
+	readonly maxColors?: number;
+}
+
+export interface FigurePaletteExtractResult {
+	readonly ok: boolean;
+	readonly swatches: readonly ColorStudioPaletteSwatch[];
+	readonly savedId?: string;
+	readonly errorCode?: 'disabled' | 'no-image' | 'extract-failed' | 'unavailable';
+	readonly error?: string;
+}
+
+export interface FigurePaletteOpenInput {
+	readonly source: FigurePaletteSource;
+	readonly swatches: readonly ColorStudioPaletteSwatch[];
+	readonly save?: boolean;
+	readonly openStudio?: boolean;
+}
+
+export interface FigurePaletteOpenResult {
+	readonly ok: boolean;
+	readonly opened: boolean;
+	readonly savedId?: string;
+	readonly errorCode?: 'disabled' | 'no-swatches' | 'save-failed' | 'unavailable';
+	readonly error?: string;
+}
+
+export interface ColorStudioPort {
+	isAvailable(): boolean;
+	openPaletteLibrary(win?: Window, seed?: FigurePaletteOpenInput): boolean;
+	extractPaletteFromImage(
+		win: Window,
+		input: FigurePaletteExtractInput,
+		signal?: AbortSignal,
+	): Promise<FigurePaletteExtractResult>;
+	openExtractedPalette(
+		win: Window,
+		input: FigurePaletteOpenInput,
+	): Promise<FigurePaletteOpenResult>;
+	findSavedPaletteId?(sourceKey: string): string | null;
+}
+
+export interface FigurePaletteLinkPort {
+	isAvailable(): boolean;
+	extractPaletteFromImage(
+		win: Window,
+		input: FigurePaletteExtractInput,
+		signal?: AbortSignal,
+	): Promise<FigurePaletteExtractResult>;
+	openInColorStudio(
+		win: Window,
+		input: FigurePaletteOpenInput,
+	): Promise<FigurePaletteOpenResult>;
+	subscribeAvailability(listener: (available: boolean) => void): Disposable;
+}
+
 export interface DomainPortMap {
 	workspace: WorkspacePort;
 	'word-cite': WordCitePort;
@@ -145,6 +233,8 @@ export interface DomainPortMap {
 	inspector: InspectorPort;
 	'pdf-reader': PdfReaderPort;
 	images: ImagesPort;
+	'color-studio': ColorStudioPort;
+	'figure-palette': FigurePaletteLinkPort;
 }
 
 export type DomainPortId = keyof DomainPortMap;
