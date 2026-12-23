@@ -209,6 +209,7 @@ export class CitationLookupSectionController {
 				try {
 					await executeBatchLookup({
 						lines: batchLines, doc, statusDiv, engine: this.engine, libraryID,
+						skipped: textToSearch.split(/\r?\n/).filter(line => line.trim()).length - batchLines.length,
 						useHistory: this.kernel.prefs.get('inspector.lookup.historyEnable'),
 						signal: controller.signal, isActive,
 						onLocate: (id) => locateItemInZoteroLibrary(id, { win: doc.defaultView }),

@@ -7,6 +7,7 @@ import { WorkspaceHorizontalBar } from './topbar/horizontal-bar.ts';
 import { WorkspaceToolbarActions } from './topbar/horizontal-toolbar.ts';
 import { WorkspaceHoverCard } from './sidebar/hover-card.ts';
 import type { WorkspaceSpotlightEngine } from './spotlight/spotlight-engine.ts';
+import { closePageComparison } from './spotlight/page-comparison.ts';
 import { WorkspaceSpotlightPanel } from './spotlight/spotlight-panel.ts';
 import type { WorkspaceStateStore } from './store/state-store.ts';
 import { WorkspaceTabContextMenu } from './tabs/tab-context-menu.ts';
@@ -204,6 +205,7 @@ export class WorkspaceWindowUI {
 		this.popover?.destroy();
 		this.hoverCard?.destroy();
 		this.spotlightPanel?.destroy();
+		closePageComparison(this.win);
 		this.styleEl?.remove();
 		this.styleEl = null;
 	}

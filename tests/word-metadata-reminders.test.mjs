@@ -152,7 +152,7 @@ test('inspectItemMetadataFields & CSS guards: granular switches, itemTypeID look
 		// Turning off venue & suggested switches suppresses venue error & suggested badges
 		assert.equal(inspectItemMetadataFields(viaTypeID, true, { checkVenue: false, showSuggested: false }), null);
 
-		// Online First paper with DOI: not flagged while browsing uncited, flagged when cited in Word or strictOnlineFirst=true
+		// Online First paper with DOI: the same default and strict checks apply in both scopes
 		const onlineFirst = makeItem(4, {
 			itemType: 'journalArticle',
 			fields: {
@@ -162,19 +162,28 @@ test('inspectItemMetadataFields & CSS guards: granular switches, itemTypeID look
 				DOI: '10.1038/s41565-026-00001-x',
 			},
 		});
-		assert.equal(inspectItemMetadataFields(onlineFirst, true, {}, { isCitedInWord: false }), null);
-		assert.deepEqual(inspectItemMetadataFields(onlineFirst, true, {}, { isCitedInWord: true }), [
-			{ kind: 'missing', text: '缺少卷期页码' },
-		]);
-		assert.deepEqual(inspectItemMetadataFields(onlineFirst, true, { strictOnlineFirst: true }, { isCitedInWord: false }), [
+		assert.equal(inspectItemMetadataFields(onlineFirst, true), null);
+		assert.deepEqual(inspectItemMetadataFields(onlineFirst, true, { strictOnlineFirst: true }), [
 			{ kind: 'missing', text: '缺少卷期页码' },
 		]);
 
-		// CSS regression guards: B4 borderless cornflower-blue CTA (#3a76d2/#2d5fb8) + harmonized palette + 18px coordinated stats
+		// Tint the two actions independently, never the card edges or disabled buttons.
+		assert.match(WORD_CITE_SCHEME_C_CSS, /[.]zbf-word-cite-action [{] --zbf-action-tone:/);
+		assert.match(WORD_CITE_SCHEME_C_CSS, /[.]zbf-word-refresh-action [{] --zbf-action-tone:/);
+		assert.match(WORD_CITE_SCHEME_C_CSS, /[.]zbf-wc-actions button:disabled [{] --zbf-action-tint: 0%/);
 		assert.equal(/background\s*:\s*var\(--fill-primary/.test(WORD_CITE_SCHEME_C_CSS), false);
 		assert.equal(/var\(--material-border/.test(WORD_CITE_SCHEME_C_CSS), false);
-		assert.equal(/#3a76d2/.test(WORD_CITE_SCHEME_C_CSS) && /#c9323f/.test(WORD_CITE_SCHEME_C_CSS) && /#eff4fd/.test(WORD_CITE_SCHEME_C_CSS), true);
-		assert.equal(/font-size:\s*18px;\s*font-weight:\s*500/.test(WORD_CITE_SCHEME_C_CSS), true);
+		assert.match(WORD_CITE_SCHEME_C_CSS, /padding:\s*6px 12px 10px/);
+		assert.match(WORD_CITE_SCHEME_C_CSS, /\.zbf-wc-actions\s*\{[^}]*minmax\(0,\s*3fr\)\s+minmax\(0,\s*1fr\)[^}]*gap:\s*7px/);
+		assert.match(WORD_CITE_SCHEME_C_CSS, /@container\s*\(max-width:\s*248px\)/);
+		assert.match(WORD_CITE_SCHEME_C_CSS, /font-size:\s*16px;\s*font-weight:\s*500/);
+		assert.doesNotMatch(WORD_CITE_SCHEME_C_CSS, /linear-gradient|#c9323f/);
+		assert.match(WORD_CITE_SCHEME_C_CSS, /\.zbf-wc-cite-card\s*\{[^}]*background: light-dark\(#f5effc, #352e42\)/);
+		assert.doesNotMatch(WORD_CITE_SCHEME_C_CSS, /\.zbf-wc-ord-badge|\.zbf-wc-cite-card::before|--zbf-spine/);
+		assert.match(WORD_CITE_SCHEME_C_CSS, /\.zbf-wc-card, \.zbf-wc-stat-cell, \.zbf-wc-actions button, \.zbf-wc-rem-card, \.zbf-wc-acc\s*\{[^}]*background: var\(--zbf-wc-card\); border: 1px solid var\(--zbf-wc-line\); border-radius: 8px/);
+		assert.match(WORD_CITE_SCHEME_C_CSS, /\.zbf-word-cite-action \.zbf-wc-tile-label\s*\{[^}]*color: var\(--zbf-wc-pill-fg\)/);
+		assert.match(WORD_CITE_SCHEME_C_CSS, /\.zbf-wc-actions button\s*\{[^}]*padding:\s*8px 10px/);
+		assert.doesNotMatch(WORD_CITE_SCHEME_C_CSS, /\.zbf-wc-doc-card\.is-live\s*\{[^}]*\b(?:background|border-color):/);
 		assert.equal(/--zbf-w-b1/.test(WORD_CITE_SCHEME_C_CSS), true);
 		assert.equal(/overflow-x\s*:\s*hidden/.test(REMINDERS_CARD_CSS), true);
 	} finally {
@@ -273,17 +282,20 @@ test('Scheme C Word Citation Workspace: always-visible reminder card, async item
 
 		const wrap = body.children[0];
 		const [mainView, receiptEl] = wrap.children;
-		const [docCard, statStrip, citeCard, actionsEl, orphanBox, reminderBox] = mainView.children;
+		const [docCard, statStrip, citeCard, actionsEl, overviewBtn, orphanBox, reminderBox] = mainView.children;
 		const [docRow] = docCard.children;
 		const [wBadge, docMeta] = docRow.children;
 		const [docNameEl] = docMeta.children;
 		const [citedCell, inTextCell, orphanCell] = statStrip.children;
-		const [citeHeadEl, citeTitleRow] = citeCard.children;
+		const [citeHeadEl, citeTitleRow, , citeFootEl] = citeCard.children;
+		assert.equal(citeHeadEl.children[0].textContent, '当前选中文献');
+		assert.equal(citeFootEl.children[0].className, 'zbf-wc-kw-root');
+		assert.equal(citeFootEl.children[1].className, 'zbf-wc-synergy');
 		const [remHeadBtn, remBodyEl] = reminderBox.children;
 		const [toolbar, listEl] = remBodyEl.children;
 		const [filterBar] = toolbar.children;
 
-		// Before Word connects: amber card (no .is-live), Fluent SVG Word icon, unified '—' tiles, governance cards below actionsEl
+		// Before Word connects: neutral card with amber Word icon (no .is-live), Fluent SVG Word icon, unified '—' tiles, governance cards below actionsEl
 		assert.equal(docCard.classList.contains('is-live'), false);
 		assert.equal(statStrip.classList.contains('is-live'), false);
 		assert.equal(wBadge.children[0].localName, 'svg');
@@ -291,7 +303,11 @@ test('Scheme C Word Citation Workspace: always-visible reminder card, async item
 		assert.equal(citedCell.children[0].textContent, '—');
 		assert.equal(inTextCell.children[0].textContent, '—');
 		assert.equal(orphanCell.children[0].textContent, '—');
-		assert.equal(mainView.children.indexOf(actionsEl) < mainView.children.indexOf(orphanBox), true);
+		assert.equal(actionsEl.children.length, 2);
+		assert.equal(overviewBtn.className, 'zbf-wc-overview');
+		assert.equal(overviewBtn.hidden, true);
+		assert.equal(mainView.children.indexOf(actionsEl) + 1, mainView.children.indexOf(overviewBtn));
+		assert.equal(mainView.children.indexOf(overviewBtn) + 1, mainView.children.indexOf(orphanBox));
 		assert.equal(mainView.children.indexOf(orphanBox) < mainView.children.indexOf(reminderBox), true);
 
 		// Even BEFORE Word connects and when selected item is 100% complete, reminder card stays visible with green ✓!
@@ -316,29 +332,38 @@ test('Scheme C Word Citation Workspace: always-visible reminder card, async item
 			],
 		});
 
-		// Live session updates: .is-live classes, split docStem/docExt, [5] badge & frequency pill
+		// Live session updates: .is-live classes, split docStem/docExt, frequency only, without ordinals in selection or action
 		assert.equal(docCard.classList.contains('is-live'), true);
 		assert.equal(statStrip.classList.contains('is-live'), true);
+		assert.equal(overviewBtn.hidden, false);
+		assert.equal(overviewBtn.textContent, '引文概览');
 		assert.equal(docNameEl.children[0].textContent, 'Manuscript');
 		assert.equal(docNameEl.children[1].textContent, '.docx');
-		assert.equal(citeTitleRow.children[0].textContent, '[5]');
+		assert.equal(citeTitleRow.children.length, 1);
+		assert.equal(citeTitleRow.children[0].textContent, 'Complete Paper');
 		assert.equal(citeHeadEl.children[1].textContent, '文内已引 2 处');
-		assert.match(actionsEl.children[0].textContent, /\[5\]/);
+		assert.equal(actionsEl.children[0].children[1].children.length, 2);
+		assert.equal(actionsEl.children[0].children[1].children[0].textContent, '插入引文');
+		assert.equal(actionsEl.children[0].children[1].children[1].textContent, 'Word 光标处');
+		assert.equal(actionsEl.children[0].title, '插入到 Word 光标处');
 
-		// Uncited item keeps clean title (hidden ordinal badge), concise '尚未引用', and clean insert label
+		// Uncited item keeps clean title, concise '尚未引用', and clean insert label
 		const itemUncited = makeItem(399, { key: 'UNCITED', fields: { title: 'Uncited Paper' } });
 		win.ZoteroPane.getSelectedItems = () => [itemUncited];
 		registered.onItemChange({ body, item: itemUncited });
-		assert.equal(citeTitleRow.children[0].hidden, true);
+		assert.equal(citeTitleRow.children[0].textContent, 'Uncited Paper');
 		assert.equal(citeHeadEl.children[1].textContent, '尚未引用');
-		assert.equal(actionsEl.children[0].textContent, '插入到 Word 光标处');
+		assert.equal(actionsEl.children[0].title, '插入到 Word 光标处');
+		assert.equal(actionsEl.children[0].children[1].children[0].textContent, '插入引文');
+		assert.equal(actionsEl.children[0].children[1].children[1].textContent, 'Word 光标处');
+		assert.equal(actionsEl.children[0].children[1].children.length, 2);
 		win.ZoteroPane.getSelectedItems = () => [itemClean];
 		registered.onItemChange({ body, item: itemClean });
 
 		// Wait for async hydration of item 302
 		await new Promise((r) => setTimeout(r, 15));
 		assert.equal(remHeadBtn.children[0].textContent, '!');
-		assert.equal(remHeadBtn.children[1].textContent, '2 篇引用文献信息待补全');
+		assert.equal(remHeadBtn.children[1].textContent, '当前稿件 · 2 篇待补全');
 		assert.equal(remHeadBtn.children[2].textContent, '查看');
 
 		// In-place toggle expand / collapse without hiding mainView
@@ -359,7 +384,7 @@ test('Scheme C Word Citation Workspace: always-visible reminder card, async item
 		assert.equal(remHeadBtn.children[0].textContent, '✓');
 		app.kernel.prefs.set('inspector.wordCite.reminderScope', 'both');
 		app.wordCite.wordCiteSection.refreshAll();
-		assert.equal(remHeadBtn.children[1].textContent, '2 篇引用文献信息待补全');
+		assert.equal(remHeadBtn.children[1].textContent, '当前稿件 · 2 篇待补全');
 
 		// Test showOrphanRecovery = false hides orphan card
 		app.kernel.prefs.set('inspector.wordCite.showOrphanRecovery', false);
@@ -377,16 +402,17 @@ test('Scheme C Word Citation Workspace: always-visible reminder card, async item
 
 		listEl.children[0].children[2].children[1].click();
 		await app.services.reminders.flushNow();
-		assert.equal(remHeadBtn.children[1].textContent, '1 篇引用文献信息待补全');
+		assert.equal(remHeadBtn.children[1].textContent, '当前稿件 · 1 篇待补全');
 		const undoBtn = receiptEl.children[1].children[1].children[0];
 		undoBtn.click();
-		assert.equal(remHeadBtn.children[1].textContent, '2 篇引用文献信息待补全');
+		assert.equal(remHeadBtn.children[1].textContent, '当前稿件 · 2 篇待补全');
 
 		listEl.children[0].children[2].children[1].click();
 		await app.services.reminders.flushNow();
 		const reloadCache = new MetadataRemindersDiskCache();
 		await reloadCache.init();
-		assert.equal(reloadCache.isIgnored(itemA), true);
+		assert.equal(reloadCache.isIgnored('issue:1:ITEM_A:journalArticle:creators'), true);
+		assert.equal(reloadCache.isIgnored(itemA), false, 'only the current issue is muted');
 
 		filterBar.children[1].click();
 		assert.equal(listEl.children.length, 1);

@@ -1,3 +1,65 @@
+## 4.5.6
+
+- Process complete citation batches, respect reader budgets, and distinguish unresolved Word sessions.
+- Reuse manuscript checks, yield during annotation search, and support larger verified workspace backups.
+
+## 4.5.5
+
+- Open subfigure cropping with a ready-to-adjust selection, draggable corners and edges, and a separate reset and save bar. Preserve the source image.
+
+## 4.5.4
+
+- Respect the strict finalization preference for DOI-bearing papers without volume and page data, even when cited in Word. Identify manuscript reminders separately from the current selection.
+
+## 4.5.3
+
+- Distinguish the selected reference from the blue and green Word actions with a soft lavender card in light and dark themes.
+
+- Refresh citation statistics directly from the matching Word manuscript without rewriting fields. Retain the selected measure, valid filters, expanded rows and scroll position. Keep the last results if reading fails.
+
+## 4.5.2
+
+- Open the Word citation overview in a native Zotero tab per manuscript. Keep filters when revisiting the tab or locating a reference in the library.
+- Group manuscript totals, journal shares and publication years above a compact, scrollable reference list, with matching filter colors in light and dark themes.
+
+## 4.5.1
+
+- Give the citation overview a full-width row immediately below Insert and Refresh. Keep it available when the document switcher is hidden.
+
+## 4.5.0
+
+- Explore cited journals and publication years in the active Word document. Cross-filter linked references, switch to occurrence counts, locate records and copy the filtered journal-by-year totals.
+
+## 4.4.0
+
+- Compare manuscript, supplement and reply citations, flag explicitly required references, and filter project evidence using equivalent units.
+- Separate selected and cited counts. Mute and restore individual metadata issues without suppressing new ones.
+
+## 4.3.3
+
+- Word 引文面板只在插入、刷新按钮上使用浅蓝和薄荷绿底色，保留中性边框。悬停与按下时底色略加深，禁用时退回中性底色。
+
+## 4.3.2
+
+- Word 引文面板与元数据操作共用相同的卡片间距、圆角与操作行高。移除彩色外框、侧线和整块着色。连接与异常状态通过图标、数字和文字区分。
+- 插入与刷新维持 3∶1。插入按钮采用图标、动作和位置提示，窄栏保留刷新图标及辅助说明。关键词输入与引用次数保留，插入区域继续隐藏序号。
+
+## 4.3.1
+
+- Word 引文面板恢复紧凑布局。选中文献卡片用珊瑚色侧线标识，引用次数回到标题上方。关键词和阅读入口同排，窄栏可换行。
+- 插入与刷新仍按 3∶1 排列，改为单行小图标。选中文献和插入按钮继续隐藏编号。
+
+## 4.3.0
+
+- Word 引文面板统一卡片、图标、边缘与双列按钮布局。插入与刷新宽度保持 3∶1。窄侧栏保留刷新图标、悬停说明和辅助标签。当前文档与统计数字采用分层强调色。移除插入区的编号，突出题名和出处。
+- 侧栏可添加 Zotero 手动关键词标签，支持多词去重、中文输入法、只读保护和独立开关。
+- 新增双文库页检索结果对比。在快速查找输入 // 选取对照页，按需计算差集和交集，在新页选中结果。
+- 单独开关控制对比功能。保持两页原有筛选和选择，不写入文献或分类。
+
+## 4.1.0
+
+- Find library tabs across Zotero 11 windows by title or query with / in Spotlight. Pin the active library tab using native commands. Recognize secondary and unloaded library tabs and pinned readers.
+
 ## 4.0.7 · 图表卡片一键直接取消收藏
 
 - 将图表素材库卡片右上角「取消收藏」图标改为单击直接移除，无需二次确认。

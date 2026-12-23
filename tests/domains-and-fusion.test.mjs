@@ -478,14 +478,17 @@ test('WordCiteSectionController Plan C: sidenav click only opens panel; buttons 
 	assert.equal(latestSummary, '序号 [3] · 共引 14 篇');
 	const wrap = body.children[0];
 	const [mainView, receipt] = wrap.children;
-	const [docCard, statStrip, citeCard, actions] = mainView.children;
+	const [docCard, statStrip, citeCard, actions, overview] = mainView.children;
 	const [docRow] = docCard.children;
 	const [, docMeta, docSwitchBtn] = docRow.children;
 	const [docNameEl, docSub] = docMeta.children;
 	const [, , , colBtn] = docSub.children;
 	const [citedCell, inTextCell, orphanCell] = statStrip.children;
-	const [citeHeadEl, citeTitleRow, , synergy] = citeCard.children;
-	const [ordBadgeEl, citeTitleEl] = citeTitleRow.children;
+	const [citeHeadEl, citeTitleRow, , citeFootEl] = citeCard.children;
+	const [kicker, freq] = citeHeadEl.children;
+	const [keywords, synergy] = citeFootEl.children;
+	assert.equal(kicker.textContent, '当前选中文献');
+	const [citeTitleEl] = citeTitleRow.children;
 	const [groupBtn] = synergy.children;
 	const [insertBtn, refreshBtn] = actions.children;
 
@@ -494,8 +497,10 @@ test('WordCiteSectionController Plan C: sidenav click only opens panel; buttons 
 	assert.equal(citedCell.children[0].textContent, '14');
 	assert.equal(inTextCell.children[0].textContent, '2');
 	assert.equal(orphanCell.children[0].textContent, '0');
-	assert.equal(ordBadgeEl.textContent, '[3]');
-	assert.equal(citeHeadEl.children[1].textContent, '文内已引 2 处');
+	assert.equal(citeTitleRow.children.length, 1);
+	assert.equal(keywords.hidden, true);
+	assert.doesNotMatch(insertBtn.title, /\[3\]/);
+	assert.equal(freq.textContent, '文内已引 2 处');
 	assert.equal(citeTitleEl.textContent, 'Optical Microcavity');
 	assert.equal(groupBtn.textContent, '↗ 引用所在分组「核心基底」(3)');
 	assert.equal(colBtn.hidden, false);
@@ -562,6 +567,13 @@ test('WordCiteSectionController Plan C: sidenav click only opens panel; buttons 
 	assert.equal(docRow.hidden, true);
 	assert.equal(statStrip.hidden, true);
 	assert.equal(docCard.hidden, true);
+	assert.equal(overview.hidden, false, 'Overview remains available without the document row');
+	app.kernel.prefs.set('inspector.wordCite.showOverview', false);
+	app.wordCite.wordCiteSection.refreshAll();
+	assert.equal(overview.hidden, true);
+	app.kernel.prefs.set('inspector.wordCite.showOverview', true);
+	app.wordCite.wordCiteSection.refreshAll();
+	assert.equal(overview.hidden, false);
 	assert.equal(groupBtn.hidden, true);
 	assert.equal(colBtn.hidden, true);
 	assert.equal(synergy.hidden, true);

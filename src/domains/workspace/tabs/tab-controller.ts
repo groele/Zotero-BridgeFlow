@@ -1,6 +1,7 @@
+import { librarySelected } from '../../../services/host/library-tabs.ts';
 import { previewRestore } from './restore-preview.ts';
 import { projectWorkspaceTabs } from './tab-projection.ts';
-import { closeWorkspaceTabs, isTabBusy } from './tab-close.ts';
+import { closeWorkspaceTabs, isTabBusy, sleepTrackedTabs } from './tab-close.ts';
 import type { TypedEventBus } from '../../../kernel/event-bus.ts';
 import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
 import type { OpenItemRequestPayload } from '../../../kernel/types.ts';
@@ -157,18 +158,14 @@ export class WorkspaceTabController {
 		return this.sleepMatchingTabs(win, (tab) => !tab.virtual && !tab.pinned && !tab.sleeping && tab.tabID !== selectedID && tab.lastViewedAt > 0 && tab.lastViewedAt < cutoff);
 	}
 
+	sleepExcessTabs(win: Window): number {
+		const budget = this.prefs.get('workspace.activeReaderBudget');
+		if (!(budget > 0) || !this.prefs.get('workspace.enableTabSleep')) return 0;
+		return sleepTrackedTabs(win, this.buildTrackedTabs(win), this.store, () => true, budget);
+	}
+
 	private sleepMatchingTabs(win: Window, predicate: (tab: TrackedTab) => boolean): number {
-		const tabsApi = (win as any).Zotero_Tabs;
-		if (typeof tabsApi?.unload !== 'function') return 0;
-		const selectedID = String(tabsApi.selectedID || '');
-		const sleptKeys: string[] = [];
-		for (const tab of this.buildTrackedTabs(win)) {
-			if (!predicate(tab) || tab.tabID === selectedID) continue;
-			if (tabsApi.canUnload?.(tab.tabID) === false || isTabBusy(win, tab.tabID)) continue;
-			if (tabsApi.unload(tab.tabID) === false) continue;
-			sleptKeys.push(tab.key);
-		}
-		return this.store.setSleepingBatch(sleptKeys, true);
+		return sleepTrackedTabs(win, this.buildTrackedTabs(win), this.store, predicate);
 	}
 
 	async reloadTab(win: Window, tabID: string): Promise<boolean> {
@@ -333,7 +330,7 @@ export class WorkspaceTabController {
 
 	resolveActiveReaderSnapshot(win: Window): { tabID: string; key: string; page: number; total: number } | null {
 		const selectedID = String((win as any).Zotero_Tabs?.selectedID || '');
-		if (!selectedID || selectedID === 'zotero-pane') return null;
+		if (!selectedID || librarySelected(win)) return null;
 		const current = this.buildTrackedTabs(win).find((t) => !t.virtual && t.tabID === selectedID);
 		if (!current || current.key.startsWith('tab:') || !current.type.startsWith('reader')) return null;
 		const { page, total } = readReaderPageMetrics(selectedID);

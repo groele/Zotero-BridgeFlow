@@ -70,10 +70,10 @@ export const ORPHAN_AND_RECEIPT_CSS = `
 .zbf-wc-orphan-lookup:hover { background: light-dark(rgba(40,115,200,0.08), rgba(96,165,250,0.14)); }
 .zbf-wc-orphan-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 6px; border-top: 1px solid var(--zbf-wc-divider, light-dark(rgba(0,0,0,0.06), rgba(255,255,255,0.07))); }
 .zbf-wc-orphan-hint { font-size: 10px; color: var(--zbf-wc-fg-muted, light-dark(#6e7781, #8b949e)); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.zbf-wc-receipt { margin: 0; display: grid; gap: 5px; font-size: 11px; padding: 6px 9px; border-radius: 6px; line-height: 1.4; border: 1px solid transparent; }
-.zbf-wc-receipt.is-ok { background: light-dark(rgba(24, 121, 78, 0.08), rgba(24, 121, 78, 0.16)); border-color: light-dark(rgba(24, 121, 78, 0.2), rgba(34, 197, 94, 0.3)); color: light-dark(#18794e, #4ade80); }
-.zbf-wc-receipt.is-warn { background: light-dark(rgba(217, 119, 6, 0.09), rgba(245, 158, 11, 0.16)); border-color: light-dark(rgba(217, 119, 6, 0.22), rgba(245, 158, 11, 0.32)); color: light-dark(#9a5209, #fbbf24); }
-.zbf-wc-receipt.is-err { background: light-dark(rgba(220, 38, 38, 0.08), rgba(220, 38, 38, 0.16)); border-color: light-dark(rgba(220, 38, 38, 0.2), rgba(248, 113, 113, 0.32)); color: light-dark(#b91c1c, #f87171); }
+.zbf-wc-receipt { margin: 0; display: grid; gap: 5px; font-size: 11px; padding: 6px 9px; border-radius: 6px; line-height: 1.4; border: 1px solid var(--zbf-wc-line); background: var(--zbf-wc-card); }
+.zbf-wc-receipt.is-ok { color: light-dark(#18794e, #4ade80); }
+.zbf-wc-receipt.is-warn { color: light-dark(#9a5209, #fbbf24); }
+.zbf-wc-receipt.is-err { color: light-dark(#b91c1c, #f87171); }
 .zbf-wc-rcp-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; font-weight: 600; }
 .zbf-wc-rcp-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zbf-wc-rcp-close { flex: none; background: none; border: 0; padding: 0 3px; font-size: 13px; line-height: 1; color: inherit; opacity: 0.7; cursor: pointer; border-radius: 4px; }
@@ -85,7 +85,7 @@ export const ORPHAN_AND_RECEIPT_CSS = `
 .zbf-wc-rcp-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; min-width: 0; padding-top: 3px; border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
 .zbf-wc-rcp-note { font-size: 10px; opacity: 0.85; min-width: 0; flex: 1 1 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zbf-wc-rcp-actions { display: inline-flex; align-items: center; gap: 5px; margin-inline-start: auto; }
-.zbf-wc-rcp-btn { background: light-dark(rgba(255,255,255,0.82), rgba(255,255,255,0.08)); border: 1px solid currentColor; border-radius: 4px; padding: 2px 7px; font-size: 10.5px; font-weight: 600; color: inherit; cursor: pointer; white-space: nowrap; }
+.zbf-wc-rcp-btn { background: light-dark(rgba(255,255,255,0.82), rgba(255,255,255,0.08)); border: 1px solid var(--zbf-wc-line); border-radius: 4px; padding: 2px 7px; font-size: 10.5px; font-weight: 600; color: inherit; cursor: pointer; white-space: nowrap; }
 .zbf-wc-rcp-btn:hover { background: light-dark(#ffffff, rgba(255,255,255,0.16)); }
 `;
 

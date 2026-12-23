@@ -1,3 +1,4 @@
+import { librarySelected } from '../../services/host/library-tabs.ts';
 import { DisposableStack } from '../../kernel/disposable.ts';
 import type {
 	FigurePaletteExtractInput,
@@ -136,7 +137,7 @@ export class ColorStudioDomainModule implements DomainModule {
 			isEnabled: () => this.active && Boolean(this.kernel.prefs.get('fusion.spotlightCrossDomain')),
 			build: (win, doc) => {
 				const activeTabID = String((win as { Zotero_Tabs?: { selectedID?: string } }).Zotero_Tabs?.selectedID || '');
-				const isReaderTab = Boolean(activeTabID && activeTabID !== 'zotero-pane');
+				const isReaderTab = Boolean(activeTabID && !librarySelected(win));
 				return [
 					...(isReaderTab && this.kernel.prefs.get('visualNotes.colorPalette.enable') ? [{
 						id: 'cmd:toggle-color-palette',

@@ -1,3 +1,4 @@
+import { librarySelected } from '../../services/host/library-tabs.ts';
 import { siCommands } from './si-navigation.ts';
 import { DisposableStack } from '../../kernel/disposable.ts';
 import { tLocale } from '../../kernel/locale.ts';
@@ -153,10 +154,10 @@ export class PdfReaderDomainModule implements DomainModule {
 			isEnabled: () => this.active && Boolean(this.kernel.prefs.get('fusion.spotlightCrossDomain')),
 			build: (win, doc) => {
 				const activeTabID = String((win as { Zotero_Tabs?: { selectedID?: string } }).Zotero_Tabs?.selectedID || '');
-				const isReaderTab = Boolean(activeTabID && activeTabID !== 'zotero-pane');
+				const isReaderTab = Boolean(activeTabID && !librarySelected(win));
 				const siEnabled=()=>this.active && Boolean(this.kernel.prefs.get('modules.images.enable') && this.kernel.prefs.get('images.gallery.siNavigation'));
 				return [
-					...(isReaderTab && siEnabled()?siCommands(win,activeTabID,siEnabled):[]),
+					...(isReaderTab && siEnabled()?siCommands(win,activeTabID,siEnabled,()=>Boolean(this.kernel.prefs.get('images.gallery.siSelection'))):[]),
 					...(isReaderTab && this.kernel.prefs.get('modules.images.enable') && this.kernel.prefs.get('visualNotes.figureInspector.enable') ? [{
 						id: 'cmd:toggle-figure-inspector',
 						title: tLocale('> 打开当前 PDF 图表目录', '> Browse PDF Figures & Tables', doc),

@@ -1,3 +1,4 @@
+import { returnToLibrary } from '../../../services/host/library-tabs.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import type { Disposable } from '../../../kernel/types.ts';
 import {
@@ -124,10 +125,7 @@ export class WordCitationCollectionManager {
 		const col = targetID ? this.sessionCollections.get(targetID) : null;
 		if (!col?.id) return null;
 		const targetWin: any = (win as any)?.ZoteroPane ? win : (globalThis as any).Zotero?.getMainWindow?.();
-		const tabs = targetWin?.Zotero_Tabs;
-		if (tabs?.selectedID && tabs.selectedID !== 'zotero-pane' && typeof tabs.select === 'function') {
-			try { tabs.select('zotero-pane'); } catch { /* ignore */ }
-		}
+		if (targetWin) returnToLibrary(targetWin);
 		const pane = targetWin?.ZoteroPane;
 		return { col, pane, cv: pane?.collectionsView };
 	}

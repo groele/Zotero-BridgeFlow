@@ -1,3 +1,4 @@
+import { isLibraryRecord } from '../../../services/host/library-tabs.ts';
 import { tLocale } from '../../../kernel/locale.ts';
 import { getHostTabs, getReaderPrimaryDocument } from '../../../services/host/index.ts';
 import { createWorkspaceElement } from '../workspace-elements.ts';
@@ -5,12 +6,7 @@ import type { SpotlightItemResult } from '../../../kernel/types.ts';
 import type { WorkspaceSpotlightEngine } from './spotlight-engine.ts';
 import { createWorkspaceIcon } from '../workspace-icons.ts';
 import { extractSpotlightHighlightTokens, renderSpotlightOptionRow } from './spotlight-row-renderer.ts';
-
-interface SectionGroup {
-	key: string;
-	title: string;
-	items: SpotlightItemResult[];
-}
+import { partitionSections } from './spotlight-sections.ts';
 
 export class WorkspaceSpotlightPanel {
 	private readonly win: Window;
@@ -23,6 +19,7 @@ export class WorkspaceSpotlightPanel {
 	private activeIndex = 0;
 	private rows: HTMLElement[] = [];
 	private timer = 0;
+	private pendingSearch?: AbortController;
 	private readerDismissCleanups: Array<() => void> = [];
 	private readonly dismissOutside = (event: Event) => {
 		if (this.panelEl && !event.composedPath().includes(this.panelEl)
@@ -31,8 +28,8 @@ export class WorkspaceSpotlightPanel {
 	private readonly onResize = () => {
 		if (this.isOpen()) this.positionNearAnchor();
 	};
-
 	private scheduleResults(delay: number): void {
+		this.pendingSearch?.abort();
 		this.win.clearTimeout(this.timer);
 		this.timer = this.win.setTimeout(() => {
 			this.timer = 0;
@@ -55,6 +52,7 @@ export class WorkspaceSpotlightPanel {
 		if (this.isOpen()) {
 			if (this.inputEl && initialQuery) {
 				this.inputEl.value = initialQuery;
+				this.panelEl?.querySelector('.zbf-spot-clear')?.removeAttribute('hidden');
 				this.renderResults(initialQuery);
 			}
 			this.positionNearAnchor(anchor);
@@ -74,11 +72,15 @@ export class WorkspaceSpotlightPanel {
 
 		const input = createWorkspaceElement(this.doc, 'input') as HTMLInputElement;
 		input.id = 'zbf-spotlight-input';
-		input.type = 'search';
+		input.type = 'text';
+		input.inputMode = 'search';
 		input.setAttribute('role', 'combobox');
 		input.setAttribute('aria-expanded', 'true');
 		input.setAttribute('aria-controls', 'zbf-spotlight-list');
-		input.placeholder = tLocale(
+		input.placeholder = this.engine.libraryTabsEnabled?.(this.win) ? tLocale(
+			'查找标签 · / 文库页 · @ 批注 · # 标签 · > 命令',
+			'Tabs · / Library tabs · @ Annotations · # Tags · > Commands', this.doc,
+		) : tLocale(
 			'查找标签、备注或会话；@ 查批注 · # 筛标签 · > 命令…',
 			'Search tabs, notes, sessions; @ annotations · # tags · > commands…',
 			this.doc,
@@ -125,12 +127,13 @@ export class WorkspaceSpotlightPanel {
 		this.listEl = list;
 		this.positionNearAnchor(anchor);
 		input.focus();
-		input.select();
+		if (/^[/@#>]$/.test(initialQuery)) input.setSelectionRange?.(1, 1);
+		else input.select();
 		this.doc.addEventListener('pointerdown', this.dismissOutside, true);
 		const readerDismiss = () => { if (this.isOpen()) this.close(); };
 		const readerApi = (globalThis as { Zotero?: { Reader?: { getByTabID?: (id: string) => unknown } } }).Zotero?.Reader;
 		for (const tab of getHostTabs(this.win)) {
-			if (!tab?.id || tab.type === 'library') continue;
+			if (!tab?.id || isLibraryRecord(tab)) continue;
 			try {
 				const rDoc = getReaderPrimaryDocument(readerApi?.getByTabID?.(tab.id));
 				if (rDoc && rDoc !== this.doc) {
@@ -149,6 +152,8 @@ export class WorkspaceSpotlightPanel {
 	}
 
 	close(): void {
+		this.pendingSearch?.abort();
+		this.engine.annotationCache?.clear();
 		this.doc.removeEventListener('pointerdown', this.dismissOutside, true);
 		for (const fn of this.readerDismissCleanups) fn();
 		this.readerDismissCleanups = [];
@@ -175,7 +180,7 @@ export class WorkspaceSpotlightPanel {
 			|| (this.doc.getElementById('zbf-toolbar-actions') as HTMLElement | null);
 		const winW = this.win.innerWidth || 1200;
 		const winH = this.win.innerHeight || 800;
-		const panelW = Math.min(480, winW - 24);
+		const panelW = Math.min(520, winW - 24);
 		this.panelEl.style.width = `${panelW}px`;
 
 		let top = 44;
@@ -189,47 +194,40 @@ export class WorkspaceSpotlightPanel {
 		}
 		this.panelEl.style.top = `${top}px`;
 		this.panelEl.style.left = `${left}px`;
-		if (this.listEl) this.listEl.style.maxHeight = `${Math.max(140, Math.min(440, winH - top - 82))}px`;
+		if (this.listEl) this.listEl.style.maxHeight = `${Math.max(52, Math.min(440, winH - top - 116))}px`;
 	}
 
-	private partitionSections(items: readonly SpotlightItemResult[]): SectionGroup[] {
-		const openTabs: SpotlightItemResult[] = [];
-		const closedTabs: SpotlightItemResult[] = [];
-		const groups: SpotlightItemResult[] = [];
-		const sessions: SpotlightItemResult[] = [];
-		const wordCites: SpotlightItemResult[] = [];
-		const library: SpotlightItemResult[] = [];
-		const commands: SpotlightItemResult[] = [];
-
-		for (const it of items) {
-			if (it.id.startsWith('closed:')) closedTabs.push(it);
-			else if (it.id.startsWith('group:')) groups.push(it);
-			else if (it.id.startsWith('session:')) sessions.push(it);
-			else if (it.id.startsWith('lib:') || it.id.startsWith('recent-added:')) library.push(it);
-			else if (it.category === 'citation' || it.id.startsWith('word-cite:')) wordCites.push(it);
-			else if (it.category === 'command' || it.id.startsWith('cmd:')) commands.push(it);
-			else openTabs.push(it);
-		}
-		return [
-			{ key: 'tabs', title: tLocale('打开的标签页', 'Open tabs', this.doc), items: openTabs },
-			{ key: 'word', title: tLocale('Word 正在引用的文献', 'Cited in Word', this.doc), items: wordCites },
-			{ key: 'closed', title: tLocale('最近关闭的标签页', 'Recently closed', this.doc), items: closedTabs },
-			{ key: 'sessions', title: tLocale('会话与快照', 'Sessions and snapshots', this.doc), items: sessions },
-			{ key: 'groups', title: tLocale('标签组', 'Tab groups', this.doc), items: groups },
-			{ key: 'library', title: tLocale('文库文献', 'Library items', this.doc), items: library },
-			{ key: 'actions', title: tLocale('快捷操作', 'Actions', this.doc), items: commands },
-		].filter((s) => s.items.length > 0);
-	}
-
-	private renderResults(rawQuery: string, page = 1): void {
+	private async renderResults(rawQuery: string, page = 1): Promise<void> {
 		if (!this.listEl) return;
+		this.pendingSearch?.abort();
+		const task = new AbortController();
+		this.pendingSearch = task;
+		let all: SpotlightItemResult[];
+		if (rawQuery.trim().startsWith('@') && this.engine.queryAnnotations) {
+			this.results = [];
+			this.rows = [];
+			this.syncAccessibleSelection();
+			this.listEl.textContent = tLocale('正在检索批注…', 'Searching annotations…', this.doc);
+			try {
+				all = await this.engine.queryAnnotations(rawQuery, this.win, page, task.signal);
+			} catch {
+				if (!task.signal.aborted) this.listEl.textContent = tLocale('批注检索失败，请重试', 'Annotation search failed. Try again.', this.doc);
+				return;
+			}
+			if (task.signal.aborted || this.inputEl?.value !== rawQuery) return;
+		} else all = this.engine.query(rawQuery, this.win, page);
 		const fragment = this.doc.createDocumentFragment();
-		const all = this.engine.query(rawQuery, this.win, page);
+		const compare = rawQuery.trim().startsWith('//') && this.engine.canCompare?.(this.win);
+		const libraries = compare || (rawQuery.trim().startsWith('/') && this.engine.libraryTabsEnabled?.(this.win));
+		const foot = this.panelEl?.querySelector?.('.zbf-spot-footer');
+		if (foot) foot.textContent = compare ? tLocale('↑↓ 选择对照页　 Enter 对比　 Esc 关闭', '↑↓ Select　 Enter Compare　 Esc Close', this.doc) : libraries
+			? this.engine.canCompare?.(this.win) ? tLocale('↑↓ 选择　 Enter 切换文库页　 // 对比两页', '↑↓ Select　 Enter Switch tab　 // Compare', this.doc) : tLocale('↑↓ 选择　 Enter 切换文库页　 Esc 关闭', '↑↓ Select　 Enter Switch tab　 Esc Close', this.doc)
+			: tLocale('↑↓ 选择　 Enter 打开　 Ctrl+Enter 插引　 Alt+Enter 复制', '↑↓ Select　 Enter Open　 Ctrl+Enter Cite　 Alt+Enter Copy', this.doc);
 		const limit = this.engine.pageSize * page;
 		const more = rawQuery.trim().startsWith('@') && all.length > limit;
 		if (more) all.pop();
 		const hasQuery = rawQuery.trim().length > 0;
-		const sections = this.partitionSections(all);
+		const sections = partitionSections(this.doc, all);
 
 		if (!sections.length) {
 			this.results = [];
@@ -237,7 +235,7 @@ export class WorkspaceSpotlightPanel {
 			this.syncAccessibleSelection();
 			const empty = createWorkspaceElement(this.doc, 'div');
 			empty.className = 'zbf-spotlight-empty';
-			empty.textContent = hasQuery ? tLocale('没有匹配项。搜索整库请使用 Zotero 主文库搜索框。', 'No matches. Use the library search to search all items.', this.doc) : tLocale('当前没有打开的阅读标签。输入分组、会话名称，或输入 > 查看命令。', 'No open reader tabs. Search groups or sessions, or type > for commands.', this.doc);
+			empty.textContent = compare ? tLocale('没有匹配的已加载文库页。请先打开另一结果页。', 'No matching loaded tab. Open another library tab first.', this.doc) : hasQuery ? tLocale('没有匹配项。搜索整库请使用 Zotero 主文库搜索框。', 'No matches. Use the library search to search all items.', this.doc) : tLocale('当前没有打开的阅读标签。输入分组、会话名称，或输入 > 查看命令。', 'No open reader tabs. Search groups or sessions, or type > for commands.', this.doc);
 			this.listEl.replaceChildren(empty);
 			return;
 		}
@@ -253,7 +251,7 @@ export class WorkspaceSpotlightPanel {
 			secHead.className = 'zbf-spot-sec-head';
 			secHead.setAttribute('data-collapsed', collapsed ? 'true' : 'false');
 			const secTitle = createWorkspaceElement(this.doc, 'span');
-			secTitle.textContent = `${sec.title} (${sec.items.length})`;
+			secTitle.textContent = (compare ? tLocale('选择对照页', 'Compare with', this.doc) : libraries ? tLocale('文库标签页', 'Library tabs', this.doc) : sec.title) + '  (' + sec.items.length + ')';
 			const secArrow = createWorkspaceElement(this.doc, 'span');
 			secArrow.className = 'zbf-spot-sec-arrow';
 			secArrow.textContent = collapsed ? '▸' : '▾';

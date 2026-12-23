@@ -5,6 +5,8 @@ import { itemRef, type Evidence } from '../store/research-data.ts';
 import { buildSeedEvidence, figureLibrary, renderFigureThumbnail } from './figure-library.ts';
 import { createPanel } from './panel.ts';
 import { sources, title, makeEvidence, csv, searchPapers, AnnotationIndex } from './sources.ts';
+import { evidenceFilter } from './evidence-filter.ts';
+import { manuscriptPanel } from './manuscript-panel.ts';
 import { writingTools } from './writing.ts';
 
 export function openDesk(
@@ -36,18 +38,24 @@ export function openDesk(
 	});
 	ui.signal.addEventListener('abort', off, { once: true });
 	const project = input(head, t('项目', 'Project'), db.rows.at(-1)?.project || t('默认项目', 'Default'));
-	const projects = select(head, [['', t('切换项目', 'Switch project')], ...[...new Set(db.rows.map((r) => r.project))].map((p): [string, string] => [p, p])]);
+	const projects = select(head, [['', t('切换项目', 'Switch project')], ...[...new Set([...db.rows, ...db.manuscriptTargets ?? []].map((r) => r.project))].map((p): [string, string] => [p, p])]);
 	let activeView: 'matrix' | 'library' | 'compare' | 'browse' | 'other' = 'matrix';
 	const current = () => db.rows.filter((row) => row.project === project.value.trim());
-	const filter = input(nav, t('关键词', 'Filter'));
-	const views = select(nav, [['', t('保存的视图', 'Saved views')], ...Object.keys(db.views).map((v): [string, string] => [v, v])]);
+	const useUnits = kernel.prefs.get('workspace.research.matchUnits');
+	const filters = el('section', nav);
+	filters.className = 'zbf-evidence-filter';
+	const filter = input(filters, useUnits ? t('关键词或数值，如 1.55 eV', 'Keyword or value, e.g. 1.55 eV') : t('关键词', 'Filter'));
+	filter.addEventListener('keydown', event => {
+		if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); matrix(); }
+	}, { signal: ui.signal });
+	const views = select(filters, [['', t('保存的视图', 'Saved views')], ...Object.keys(db.views).map((v): [string, string] => [v, v])]);
 	views.hidden = !kernel.prefs.get('workspace.research.views');
 	views.onchange = () => { filter.value = db.views[views.value] ?? ''; matrix(); };
 	const save = async () => {
 		if (!await store.research.save()) throw new Error(t('写入失败，修改仅在内存中', 'Write failed, changes only in memory'));
 	};
-	button(nav, t('筛选', 'Filter'), () => matrix());
-	if (!views.hidden) button(nav, t('保存视图', 'Save view'), async () => {
+	button(filters, t('筛选', 'Filter'), () => matrix());
+	if (!views.hidden) button(filters, t('保存视图', 'Save view'), async () => {
 		const name = win.prompt(t('视图名', 'View name'))?.trim();
 		if (!name || name in Object.prototype) return;
 		const hadView = Object.hasOwn(db.views, name);
@@ -158,7 +166,7 @@ export function openDesk(
 		}
 		ui.close();
 	}
-	function matrix(rows = current().filter((r) => Object.values(r).join(' ').toLowerCase().includes(filter.value.toLowerCase())), hits = false, offset = 0) {
+	function matrix(rows = current().filter(evidenceFilter(filter.value, useUnits)), hits = false, offset = 0) {
 		activeView = 'matrix';
 		clear();
 		const bar = el('section', body);
@@ -298,6 +306,7 @@ export function openDesk(
 	const offCompare = kernel.prefs.observeKeys(['workspace.research.compare'], syncComparison);
 	ui.signal.addEventListener('abort', () => { offReader(); offCompare(); }, { once: true });
 	writingTools(ui, kernel, api, current, save, jump);
+	manuscriptPanel(ui, kernel, api, db, () => project.value.trim(), save);
 	const enabled = kernel.prefs.get('workspace.research.figures');
 	if (enabled) button(nav, t('图表素材库', 'Figure library'), () => {
 		if (onOpenVisualLibrary && onOpenVisualLibrary() !== false) ui.close();

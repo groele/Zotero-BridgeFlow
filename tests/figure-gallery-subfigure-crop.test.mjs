@@ -665,10 +665,34 @@ test('End-to-end 3.10.0 subfigure flow: zoom+rotate crop, cancel/delete safety, 
 	cropBtn.click();
 	const overlay = detail.querySelector('.zbf-fl-crop-overlay');
 	assert.ok(overlay);
+	const cropBox = overlay.querySelector('.zbf-fl-crop-box');
+	const values = () => ['x', 'y', 'w', 'h'].map(k => Number(Number(cropBox.getAttribute('data-crop-' + k)).toFixed(5)));
+	assert.deepEqual(values(), [0, 0, 1, 1]);
+	const reset = detail.querySelector('[data-action="reset-crop"]');
+	overlay.setPointerCapture = () => { throw new DOMException('Invalid pointer id', 'NotFoundError'); };
+	for (const handle of ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']) {
+		const target = cropBox.querySelector('[data-crop-handle="' + handle + '"]');
+		const west = handle.includes('w'), north = handle.includes('n');
+		const x = west ? 0 : 1000, y = north ? 0 : 600;
+		overlay.dispatchEvent({ type: 'pointerdown', target, button: 0, clientX: x, clientY: y });
+		doc.dispatchDocEvent({ type: 'pointermove', clientX: west ? 100 : 900, clientY: north ? 60 : 540 });
+		doc.dispatchDocEvent({ type: 'pointerup' });
+		assert.deepEqual(values(), [west ? .1 : 0, north ? .1 : 0, /[we]/.test(handle) ? .9 : 1, /[ns]/.test(handle) ? .9 : 1], handle);
+		reset.click();
+		assert.deepEqual(values(), [0, 0, 1, 1]);
+	}
+	detail.querySelector('[data-aspect="1:1"]').click();
+	assert.deepEqual(values(), [.2, 0, .6, 1]);
+	overlay.dispatchEvent({ type: 'pointerdown', target: cropBox, button: 0, clientX: 300, clientY: 100 });
+	doc.dispatchDocEvent({ type: 'pointermove', clientX: 400, clientY: 100 });
+	assert.deepEqual(values(), [.3, 0, .6, 1]);
+	doc.dispatchDocEvent({ type: 'pointercancel' });
+	assert.deepEqual(values(), [.2, 0, .6, 1]);
 	const filesBeforeCancel = mem.files.size;
 	overlay.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 100, clientY: 100 });
 	doc.dispatchDocEvent({ type: 'pointermove', clientX: 400, clientY: 300 });
 	doc.dispatchDocEvent({ type: 'pointerup' });
+	assert.deepEqual(values(), [.2, 0, .6, 1], 'matte drag does not replace selection');
 	doc.dispatchDocEvent({ type: 'keydown', key: 'Escape' });
 	assert.equal(detail.querySelector('.zbf-fl-crop-overlay'), null, 'Escape exits crop mode');
 	assert.ok(page.querySelector('.zbf-fl-detail-backdrop'), 'Escape from crop keeps lightbox open');
@@ -682,12 +706,13 @@ test('End-to-end 3.10.0 subfigure flow: zoom+rotate crop, cancel/delete safety, 
 	cropBtn.click();
 	const activeOverlay = detail.querySelector('.zbf-fl-crop-overlay');
 	assert.ok(activeOverlay);
+	assert.deepEqual(values(), [.3, 0, .4, 1], 'rotated zoom opens on exactly the visible region');
 	const labelInput = detail.querySelector('.zbf-fl-crop-label');
 	assert.equal(labelInput.value, 'Fig. 2a', 'auto-suggests Fig. 2a');
 
 	// Stage is 1000x600, image 1000x600 at scale=1.5 rotated 90° => visW=900, visH=1500, left=50, top=-450
 	// Dragging (50, -450) -> (500, -75) covers visual [0..0.5, 0..0.25]
-	activeOverlay.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 50, clientY: -450 });
+	activeOverlay.dispatchEvent({ type: 'pointerdown', shiftKey: true, button: 0, clientX: 50, clientY: -450 });
 	doc.dispatchDocEvent({ type: 'pointermove', clientX: 500, clientY: -75 });
 	doc.dispatchDocEvent({ type: 'pointerup' });
 

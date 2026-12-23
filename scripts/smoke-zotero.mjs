@@ -47,6 +47,7 @@ export const HOST_CONTRACTS = Object.freeze([
 		entries: ['chrome/content/zotero/tabs.js'],
 		symbols: [
 			'this._tabs',
+			'this.add',
 			'this.rename',
 			'this.select',
 			'this.close',
@@ -322,7 +323,11 @@ export function verifyZoteroOmniContracts(entriesMap, platformIniText = null, ap
 
 		if (typeof sourceText === 'string') {
 			for (const symbol of spec.symbols) {
-				if (sourceText.includes(symbol)) {
+				// Zotero 11 formats the same notification across multiple lines.
+				const matched = symbol === "Zotero.Notifier.trigger('select', 'tab'"
+					? /Zotero\.Notifier\.trigger\(\s*(['"])select\1\s*,\s*(['"])tab\2/.test(sourceText)
+					: sourceText.includes(symbol);
+				if (matched) {
 					matchedSymbols.push(symbol);
 				} else {
 					missingSymbols.push(symbol);

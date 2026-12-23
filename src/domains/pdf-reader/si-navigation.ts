@@ -1,3 +1,4 @@
+import { chooseFigure, selectedFigure } from './si-selection.ts';
 import { tLocale } from '../../kernel/locale.ts';
 import { getHostReaders,openAttachmentReaderTab } from '../../services/host/host-queries.ts';
 import { extractPdfFiguresIndex } from '../../services/pdf-figures/figure-index-extract.ts';
@@ -8,13 +9,14 @@ type Attachment={id:number;parentItemID:number;libraryID:number;deleted?:boolean
 type Host={Reader:{getByTabID(id:string):object};Items:{get(id:number):Attachment}};
 const history=new WeakMap<Window,{id:number;pageIndex:number;owner:number}>();
 const running=new WeakMap<Window,AbortController>();
-export function siCommands(win:Window, tab:string,enabled:()=>boolean){
+export function siCommands(win:Window, tab:string,enabled:()=>boolean,smart:()=>boolean=()=>false){
  const t=(cn:string,en:string)=>tLocale(cn,en,win.document);
  const run=async(back:boolean)=>{
   running.get(win)?.abort();
-  const ctrl=new AbortController();
+  const ctrl=new ((win as Window & typeof globalThis).AbortController ?? globalThis.AbortController)();
   running.set(win,ctrl);
-  const live=()=>!ctrl.signal.aborted && enabled() && !win.closed;
+  const active=()=> (win as unknown as { Zotero_Tabs?: { selectedID?: string } }).Zotero_Tabs?.selectedID;
+  const live=()=>!ctrl.signal.aborted && enabled() && !win.closed && (!active() || active()===tab);
   const z=(globalThis as unknown as {Zotero:Host}).Zotero;
   const reader=z.Reader.getByTabID(tab);
   if(!reader||!live())return;
@@ -27,7 +29,9 @@ export function siCommands(win:Window, tab:string,enabled:()=>boolean){
    if(await openAttachmentReaderTab(prev.id,{pageIndex:prev.pageIndex}))history.delete(win);
    return;
   }
-  const label=win.prompt(t('输入图表编号（搜索本篇已打开的正文及 SI）','Figure or table in open PDFs of this paper'),ctx.viewWin?.getSelection()?.toString().slice(0,80)||'');
+  const selection=ctx.viewWin?.getSelection()?.toString() || '';
+  const direct=smart()?selectedFigure(selection):undefined;
+  const label=direct ?? win.prompt(t('输入图表编号（搜索本篇已打开的正文及 SI）','Figure or table in open PDFs of this paper'),selection.slice(0,80));
   if(!label)return;
   const ref=parseFigureReference(label);
   if(!ref)return win.alert(t('请输入 Fig. 2 或 Fig. S2 等编号','Enter a label such as Fig. 2 or Fig. S2'));
@@ -45,9 +49,13 @@ export function siCommands(win:Window, tab:string,enabled:()=>boolean){
   if(!live()||z.Reader.getByTabID(tab)!==reader)return;
   const result=matchReferenceToEntries(ref,[...sources.values()],current.id);
   if(!result.candidates.length)return win.alert(t('未找到，请先打开同篇的目标 PDF 或补充材料。','No match. Open the relevant PDF or SI for this paper first.'));
-  const n=result.status==='unique'?1:Number(win.prompt(result.candidates.map((x,i)=>[i+1,x.filename||x.attachmentTitle,x.entry.label,'p.'+x.pageNumber].join(' · ')).join('\n')));
+  const inline=smart();
+  const exact=result.status==='unique' && (!direct || result.candidates[0].tier===1);
+  const n=exact?1:inline?await chooseFigure(win,result.candidates,ctrl.signal):Number(win.prompt(result.candidates.map((x,i)=>[i+1,x.filename||x.attachmentTitle,x.entry.label,'p.'+x.pageNumber].join(' · ')).join('\n')));
   const pick=result.candidates[n-1];
-  if(!pick||!live())return;
+  if(!pick||!live()||z.Reader.getByTabID(tab)!==reader || (inline && !smart()))return;
+  const target=z.Items.get(pick.attachmentID);
+  if(!target||target.deleted||target.parentItemID!==current.parentItemID||target.libraryID!==current.libraryID)return;
   const page=Number((ctx.viewWin?.PDFViewerApplication as {page?:number})?.page);
   if(await openAttachmentReaderTab(pick.attachmentID,{pageIndex:pick.pageNumber-1})){
    history.set(win,{id:current.id,owner:current.parentItemID,pageIndex:Math.max(0,(page||1)-1)});
@@ -56,6 +64,6 @@ export function siCommands(win:Window, tab:string,enabled:()=>boolean){
  return [false,true].filter(back=>!back||history.has(win)).map(back=>({
   id:back?'cmd:si-return':'cmd:si-find',title:'> '+(back?t('返回图表跳转前位置','Return to source page'):t('正文与 SI 图号跳转','Find figure in main text or SI')),
   keywords:'SI figure table 图表 跳转 补充材料',badge:'PDF',subtitle:t('同篇已打开的 PDF','Open PDFs of this paper'),
-  action:()=>{void run(back).catch(()=>{if(enabled())win.alert(t('读取图表失败','Could not read figures'));});}
+  action:()=>{void run(back).catch(error=>{if(enabled() && !win.closed && error?.name!=='AbortError')win.alert(t('读取图表失败','Could not read figures'));});}
  }));
 }

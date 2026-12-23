@@ -28,6 +28,7 @@ export const DEFAULT_REMINDER_RULE_CONFIG: ReminderRuleConfig = {
 
 export interface ReminderFieldBadge {
 	readonly text: string;
+	readonly issue?: string;
 	readonly kind: 'missing' | 'suggested';
 }
 
@@ -97,7 +98,7 @@ export function inspectItemMetadataFields(
 	item: any,
 	zh: boolean,
 	rules: Partial<ReminderRuleConfig> = DEFAULT_REMINDER_RULE_CONFIG,
-	options?: { isCitedInWord?: boolean },
+	options?: { identifyIssues?: boolean },
 ): ReminderFieldBadge[] | null {
 	const cfg: ReminderRuleConfig = { ...DEFAULT_REMINDER_RULE_CONFIG, ...rules };
 	const primary = normalizeToRegularItem(item);
@@ -105,79 +106,82 @@ export function inspectItemMetadataFields(
 
 	const rawType = resolveZoteroItemType(primary);
 	const badges: ReminderFieldBadge[] = [];
-	const add = (kind: 'missing' | 'suggested', zhText: string, enText: string) => {
+	const add = (kind: 'missing' | 'suggested', zhText: string, enText: string, issue?: string) => {
 		if (kind === 'suggested' && !cfg.showSuggested) return;
-		badges.push({ kind, text: zh ? zhText : enText });
+		badges.push({ kind, text: zh ? zhText : enText, ...(options?.identifyIssues && issue ? { issue } : {}) });
 	};
 
 	const title = safeGetItemField(primary, 'title').trim();
-	if (!title) add('missing', '缺少题名', 'Missing title');
+	if (!title) add('missing', '缺少题名', 'Missing title', 'title');
 
 	if (cfg.checkCreatorsYear) {
 		const creatorOptional = rawType === 'webpage' || rawType === 'statute' || rawType === 'case' || rawType === 'standard';
 		if (!hasAnyCreator(primary)) {
 			if (creatorOptional) add('suggested', '作者建议补全', 'Author suggested');
-			else add('missing', '缺少作者', 'Missing author');
+			else add('missing', '缺少作者', 'Missing author', 'creators');
 		}
 		const year = (safeGetItemField(primary, 'year') || safeGetItemField(primary, 'date')).trim();
 		if (!year) {
 			if (rawType === 'webpage') add('suggested', '日期建议补全', 'Date suggested');
-			else add('missing', '缺少年份', 'Missing year');
+			else add('missing', '缺少年份', 'Missing year', 'year');
 		}
 	}
 
 	const doi = safeGetItemField(primary, 'DOI').trim();
 	const pages = safeGetItemField(primary, 'pages').trim();
 	const vol = safeGetItemField(primary, 'volume').trim();
-	const requireFormalPagination = cfg.strictOnlineFirst || Boolean(options?.isCitedInWord);
 
 	if (rawType === 'journalArticle') {
 		if (cfg.checkVenue && !safeGetItemField(primary, 'publicationTitle').trim()) {
-			add('missing', '缺少期刊名', 'Missing journal');
+			add('missing', '缺少期刊名', 'Missing journal', 'journal');
 		}
 		if (cfg.checkPagination) {
-			if (!vol && !pages) {
-				if (doi && !requireFormalPagination) add('suggested', '卷期页码建议补全', 'Vol./pages suggested');
-				else add('missing', '缺少卷期页码', 'Missing vol./pages');
-			} else if (!vol && pages) {
-				add('missing', '缺少卷号', 'Missing volume');
-			} else if (vol && !pages) {
-				if (cfg.strictOnlineFirst) add('missing', '缺少页码', 'Missing pages');
+			const locator = pages || safeGetItemField(primary, 'articleNumber').trim()
+				|| safeGetItemField(primary, 'extra').match(/^(?:article[- ]number|eLocator)\s*:\s*(\S+)/im)?.[1];
+			if (!vol && !locator) {
+				// Citation in Word does not establish that a final volume and pages have been assigned.
+				const hasDOI = /^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)?10\.\d{4,9}\/\S+$/i.test(doi);
+				if (hasDOI && !cfg.strictOnlineFirst) add('suggested', '卷页待核实', 'Check volume and pages when available');
+				else add('missing', '缺少卷期页码', 'Missing vol./pages', 'pagination');
+			} else if (!vol && locator) {
+				add('missing', '缺少卷号', 'Missing volume', 'volume');
+			} else if (vol && !locator) {
+				if (cfg.strictOnlineFirst) add('missing', '缺少页码', 'Missing pages', 'pages');
 				else add('suggested', '页码建议补全', 'Pages suggested');
 			}
 		}
 		if (!doi) add('suggested', 'DOI 建议补全', 'DOI suggested');
 	} else if (rawType === 'conferencePaper') {
 		if (cfg.checkVenue && !(safeGetItemField(primary, 'proceedingsTitle') || safeGetItemField(primary, 'conferenceName')).trim()) {
-			add('missing', '缺少会议名', 'Missing venue');
+			add('missing', '缺少会议名', 'Missing venue', 'conference');
 		}
 		if (cfg.checkPagination && !pages) add('suggested', '页码建议补全', 'Pages suggested');
 		if (!doi) add('suggested', 'DOI 建议补全', 'DOI suggested');
 	} else if (rawType === 'book') {
-		if (cfg.checkVenue && !safeGetItemField(primary, 'publisher').trim()) add('missing', '缺少出版社', 'Missing publisher');
+		if (cfg.checkVenue && !safeGetItemField(primary, 'publisher').trim()) add('missing', '缺少出版社', 'Missing publisher', 'publisher');
 		if (!safeGetItemField(primary, 'ISBN').trim()) add('suggested', 'ISBN 建议补全', 'ISBN suggested');
 	} else if (rawType === 'bookSection') {
 		if (cfg.checkVenue) {
-			if (!safeGetItemField(primary, 'bookTitle').trim()) add('missing', '缺少书名', 'Missing book title');
+			if (!safeGetItemField(primary, 'bookTitle').trim()) add('missing', '缺少书名', 'Missing book title', 'bookTitle');
 			if (!safeGetItemField(primary, 'publisher').trim()) add('suggested', '出版社建议补全', 'Publisher suggested');
 		}
 		if (cfg.checkPagination && !pages) add('suggested', '页码建议补全', 'Pages suggested');
 	} else if (rawType === 'thesis') {
 		if (cfg.checkVenue && !(safeGetItemField(primary, 'university') || safeGetItemField(primary, 'publisher')).trim()) {
-			add('missing', '缺少授予单位', 'Missing university');
+			add('missing', '缺少授予单位', 'Missing university', 'university');
 		}
 	} else if (rawType === 'preprint') {
 		const repo = (safeGetItemField(primary, 'repository') || safeGetItemField(primary, 'archiveID') || doi || safeGetItemField(primary, 'url')).trim();
-		if (cfg.checkVenue && !repo) add('missing', '缺少预印本库', 'Missing archive');
+		if (cfg.checkVenue && !repo) add('missing', '缺少预印本库', 'Missing archive', 'archive');
 		else if (!doi && !safeGetItemField(primary, 'archiveID').trim()) add('suggested', 'DOI/arXiv 建议补全', 'DOI/arXiv suggested');
 	} else if (rawType === 'report') {
 		if (cfg.checkVenue && !(safeGetItemField(primary, 'institution') || safeGetItemField(primary, 'publisher')).trim()) {
-			add('missing', '缺少机构名', 'Missing institution');
+			add('missing', '缺少机构名', 'Missing institution', 'institution');
 		}
 	} else if (rawType === 'webpage') {
-		if (cfg.checkVenue && !safeGetItemField(primary, 'url').trim()) add('missing', '缺少网址', 'Missing URL');
+		if (cfg.checkVenue && !safeGetItemField(primary, 'url').trim()) add('missing', '缺少网址', 'Missing URL', 'url');
 	} else if (rawType === 'patent') {
-		if (cfg.checkVenue && !safeGetItemField(primary, 'patentNumber').trim()) add('missing', '缺少专利号', 'Missing patent no.');
+		if (cfg.checkVenue && !safeGetItemField(primary, 'patentNumber').trim()) add('missing', '缺少专利号', 'Missing patent no.', 'patent');
 	}
 
 	return badges.some((b) => b.kind === 'missing') ? badges : null;

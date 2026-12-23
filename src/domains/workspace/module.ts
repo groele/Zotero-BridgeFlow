@@ -116,9 +116,9 @@ export class WorkspaceDomainModule implements DomainModule {
 			const targetWin = win || this.getTargetWindow();
 			if (this.active && targetWin) this.neighbors.publish(targetWin, this.tabs.buildTrackedTabs(targetWin), true);
 		}));
-
 		this.disposables.add(
 			this.kernel.notifier.subscribe(['tab', 'collection', 'item'], ({ event, type, ids }) => {
+				if (type === 'item') this.spotlight.annotationCache.clear();
 				if (type === 'tab') {
 					this.handleTabEvent(event, ids.map(String));
 				} else if (event === 'modify' || event === 'add' || event === 'delete' || event === 'trash' || event === 'restore') {

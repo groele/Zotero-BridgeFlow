@@ -1,3 +1,6 @@
+import { hasLibraryTabs, isLibraryRecord, librarySelected } from '../../../services/host/library-tabs.ts';
+import { comparePagesCommand } from './page-comparison.ts';
+import { findLibraryPages, pinLibraryCommand } from './library-commands.ts';
 import { tLocale } from '../../../kernel/locale.ts';
 import type { CommandRegistry } from '../../../kernel/command-registry.ts';
 import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
@@ -6,7 +9,7 @@ import { getHostTabs } from '../../../services/host/index.ts';
 import { stripItemTitleMarkup } from '../../../services/item-resolution.ts';
 import type { WorkspaceStateStore } from '../store/state-store.ts';
 import type { WorkspaceTabController } from '../tabs/tab-controller.ts';
-import { filterOpenTabsByTagOrStatus, searchOpenTabAnnotations } from './spotlight-annotation-search.ts';
+import { AnnotationSearchCache, searchAnnotationsInBatches, filterOpenTabsByTagOrStatus, searchOpenTabAnnotations } from './spotlight-annotation-search.ts';
 
 export class WorkspaceSpotlightEngine {
 	private readonly providers = new Set<SpotlightProvider>();
@@ -28,12 +31,33 @@ export class WorkspaceSpotlightEngine {
 		};
 	}
 
+	readonly annotationCache = new AnnotationSearchCache();
+	async queryAnnotations(raw: string, win: Window, page: number, signal: AbortSignal): Promise<SpotlightItemResult[]> {
+		if (this.prefs.get('workspace.annotationSearch') === false) return [];
+		return searchAnnotationsInBatches(signal, raw.trim().slice(1), win, this.prefs, this.store, this.tabs,
+			this.pageSize * page + 1, this.annotationCache);
+	}
+
 	get pageSize() { return Math.max(10, Math.min(100, Number(this.prefs.get('workspace.spotlightMaxResults')) || 40)); }
+
+	libraryTabsEnabled(win: Window): boolean {
+		return this.prefs.get('workspace.libraryTabs') !== false && hasLibraryTabs(win);
+	}
+
+	canCompare(win: Window): boolean {
+		return this.prefs.get('workspace.comparePages') === true && hasLibraryTabs(win) && librarySelected(win);
+	}
 
 	query(rawTerm: string, win: Window, annotationPage = 1): SpotlightItemResult[] {
 		const rawMax = this.prefs.get('workspace.spotlightMaxResults');
 		const maxRes = typeof rawMax === 'number' && Number.isFinite(rawMax) ? Math.max(10, Math.min(100, rawMax)) : 40;
 		const term = rawTerm.trim().toLowerCase();
+		if (term.startsWith('//') && this.canCompare(win)) {
+			return comparePagesCommand(win, term.slice(2), () => this.canCompare(win)).slice(0, maxRes);
+		}
+		if (term.startsWith('/') && this.libraryTabsEnabled(win)) {
+			return findLibraryPages(win, term.slice(1), () => this.libraryTabsEnabled(win)).slice(0, maxRes);
+		}
 		if (term.startsWith('>') && term !== '>tabs' && term !== '>recent') {
 			const command = term.slice(1).trim();
 			const results = this.filterBuiltInCommands(command, win);
@@ -97,7 +121,7 @@ export class WorkspaceSpotlightEngine {
 			: nativeTabs;
 		const allowWord = Boolean(this.prefs.get('modules.wordCite.enable'));
 		for (const tab of source) {
-			if (tab.type === 'library') continue;
+			if (isLibraryRecord(tab)) continue;
 			const attID = Number(tab.data?.itemID || 0);
 			const key = attID ? 'item:' + attID : 'tab:' + tab.id;
 			const title = stripItemTitleMarkup(tab.title || '') || key;
@@ -124,7 +148,7 @@ export class WorkspaceSpotlightEngine {
 		if (this.prefs.get('workspace.enableVirtualMembers') && this.store.state.groups?.length && this.store.state.virtualMembers) {
 			const liveKeys = new Set<string>();
 			for (const tab of nativeTabs) {
-				if (tab.type !== 'library') liveKeys.add(tab.data?.itemID ? 'item:' + tab.data.itemID : 'tab:' + tab.id);
+				if (!isLibraryRecord(tab)) liveKeys.add(tab.data?.itemID ? 'item:' + tab.data.itemID : 'tab:' + tab.id);
 			}
 			for (const group of this.store.state.groups) {
 				for (const key of group.memberKeys || []) {
@@ -199,6 +223,7 @@ export class WorkspaceSpotlightEngine {
 
 	private buildBuiltInCommands(win: Window): SpotlightItemResult[] {
 		return [
+			...(this.libraryTabsEnabled(win) ? pinLibraryCommand(win, () => this.libraryTabsEnabled(win)) : []),
 			{
 				id: 'cmd:auto-group',
 				category: 'command',
@@ -283,7 +308,7 @@ export class WorkspaceSpotlightEngine {
 						ZoteroPane?: { getSelectedItems?: () => Array<{ id?: number }> };
 					};
 					const selID = String(hostWin.Zotero_Tabs?.selectedID || '');
-					const tracked = selID && selID !== 'zotero-pane'
+					const tracked = selID && !librarySelected(win)
 						? this.tabs.buildTrackedTabs(win).find((t) => !t.virtual && t.tabID === selID)
 						: undefined;
 					if (tracked && tracked.itemID > 0) {

@@ -306,7 +306,7 @@ export class WordIntegrationPoller {
 				'Zotero.Integration',
 				(orig) => async (...args: unknown[]) => {
 					const [, , docId] = args;
-					if (typeof docId === 'string' && docId.trim() && docId.trim() !== '__doc__' && !/\.app\/?$/i.test(docId.trim())) {
+					if (typeof docId === 'string' && extractDirectDocCandidate({ docId })) {
 						this.pendingCmdDocHint = docId.trim();
 					}
 					const epoch = this.stopEpoch;

@@ -1,3 +1,4 @@
+import { librarySelected } from '../../../services/host/library-tabs.ts';
 import type { WordInsertResultPayload } from '../../../kernel/types.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import { normalizeToRegularItem } from '../../../services/item-resolution.ts';
@@ -98,7 +99,7 @@ export function resolveActiveSelectionForWord(win?: Window): any[] {
 	const pane = (targetWin as any)?.ZoteroPane;
 	if (!tabs || !pane) return [];
 
-	if (tabs.selectedID === 'zotero-pane' || tabs.selectedIndex === 0) {
+	if (librarySelected(targetWin)) {
 		return pane.getSelectedItems?.() || [];
 	}
 	const reader = zotero?.Reader?.getByTabID?.(tabs.selectedID);

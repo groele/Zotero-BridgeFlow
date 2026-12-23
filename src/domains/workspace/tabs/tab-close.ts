@@ -46,3 +46,25 @@ export async function closeWorkspaceTabs(
 	}
 	return toClose.length;
 }
+
+export function sleepTrackedTabs(
+	win: Window, tracked: readonly TrackedTab[], store: WorkspaceStateStore,
+	matches: (tab: TrackedTab) => boolean, budget = 0,
+): number {
+	const api = (win as Window & { Zotero_Tabs?: {
+		selectedID?: string; canUnload?(id: string): boolean; unload?(id: string): boolean | void;
+	} }).Zotero_Tabs;
+	if (!api?.unload) return 0;
+	const active = tracked.filter(t => !t.virtual && !t.sleeping);
+	const excess = active.length - budget;
+	if (excess <= 0) return 0;
+	if (budget) active.sort((a, b) => a.lastViewedAt - b.lastViewedAt);
+	const slept: string[] = [];
+	for (const tab of active) {
+		if (slept.length >= excess) break;
+		if (tab.pinned || tab.tabID === String(api.selectedID || '') || !matches(tab)) continue;
+		if (api.canUnload?.(tab.tabID) === false || isTabBusy(win, tab.tabID)) continue;
+		if (api.unload(tab.tabID) !== false) slept.push(tab.key);
+	}
+	return slept.length ? store.setSleepingBatch(slept, true) : 0;
+}

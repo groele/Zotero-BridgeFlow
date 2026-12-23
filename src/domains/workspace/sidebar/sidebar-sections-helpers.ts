@@ -1,3 +1,5 @@
+import { tLocale } from '../../../kernel/locale.ts';
+import { returnToLibrary } from '../../../services/host/library-tabs.ts';
 import { createWorkspaceElement } from '../workspace-elements.ts';
 import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
 import { buildSidebarTabRow, type SidebarRowDeps } from './sidebar-list-helpers.ts';
@@ -29,7 +31,7 @@ export function renderSidebarEmptyBox(
 		libBtn.type = 'button';
 		libBtn.className = 'zbf-sb-empty-btn';
 		libBtn.textContent = '返回「我的文库」';
-		libBtn.addEventListener('click', () => (win as any).Zotero_Tabs?.select?.('zotero-pane'));
+		libBtn.addEventListener('click', () => returnToLibrary(win));
 		const sesBtn = createWorkspaceElement(doc, 'button');
 		sesBtn.type = 'button';
 		sesBtn.className = 'zbf-sb-empty-btn';
@@ -55,7 +57,8 @@ export function renderSidebarStatusBar(
 	const virtual = allTracked.filter((t) => t.virtual).length;
 
 	const counts = createWorkspaceElement(doc, 'span');
-	counts.textContent = `活动 ${active} · 休眠 ${sleeping} · 虚拟 ${virtual}`;
+	counts.textContent = tLocale(`活动 ${active} · 休眠 ${sleeping} · 虚拟 ${virtual}`,
+		`Active ${active} · Sleeping ${sleeping} · Virtual ${virtual}`, doc);
 	statusEl.appendChild(counts);
 
 	const budget = prefs.get('workspace.activeReaderBudget');
@@ -63,10 +66,20 @@ export function renderSidebarStatusBar(
 		const warn = createWorkspaceElement(doc, 'button');
 		warn.type = 'button';
 		warn.className = 'zbf-sb-budget-warn';
-		warn.textContent = `超出 ${budget} 篇上限 · 休眠后台`;
+		const count = active - budget;
+		warn.textContent = tLocale(`休眠超额 ${count} 篇`, `Sleep up to ${count}`, doc);
+		warn.title = tLocale(`按最久未读优先，保留 ${budget} 篇，跳过当前、固定和忙碌标签`,
+			`Keep ${budget} active. Sleep least recently used tabs first, skipping selected, pinned or busy tabs.`, doc);
 		warn.addEventListener('click', () => {
-			tabs.sleepInactiveTabs(win);
+			const slept = tabs.sleepExcessTabs(win);
 			onRefresh();
+			if (slept < count) {
+				const message = createWorkspaceElement(doc, 'span');
+				message.setAttribute('role', 'status');
+				message.textContent = tLocale(`已休眠 ${slept} 篇，其余标签受保护或暂不可休眠`,
+					`Slept ${slept}. Remaining tabs are protected or unavailable.`, doc);
+				statusEl.appendChild(message);
+			}
 		});
 		statusEl.appendChild(warn);
 	}

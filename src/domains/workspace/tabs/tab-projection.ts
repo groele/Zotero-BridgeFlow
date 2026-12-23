@@ -1,3 +1,4 @@
+import { isLibraryRecord } from '../../../services/host/library-tabs.ts';
 import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
 import { formatBriefNoteInlineSummary } from '../../../services/brief-note-codec.ts';
 import { getHostTabs } from '../../../services/host/index.ts';
@@ -80,7 +81,7 @@ export function projectWorkspaceTabs(win: Window, store: WorkspaceStateStore, pr
 		});
 	}
 	for (const tab of native) {
-		if (tab.type === 'library') continue;
+		if (isLibraryRecord(tab)) continue;
 		const itemID = Number(tab.data?.itemID || 0);
 		const key = itemID > 0 ? `item:${itemID}` : `tab:${tab.id}`;
 		live.add(key);

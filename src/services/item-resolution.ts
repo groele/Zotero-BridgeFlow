@@ -1,3 +1,5 @@
+import { locateInContext } from './host/library-locate.ts';
+import { returnToLibrary } from './host/library-tabs.ts';
 export {
 	formatCompactPdfOptionLabel,
 	formatPdfAttachmentDisplayTitle,
@@ -155,18 +157,22 @@ export async function locateItemInZoteroLibrary(
 		const targetID = Number(primary?.id ?? (typeof itemOrID === 'number' ? itemOrID : 0));
 		if (!targetID) return false;
 
-		if (win.Zotero_Tabs && win.Zotero_Tabs.selectedID !== 'zotero-pane') {
-			win.Zotero_Tabs.select?.('zotero-pane');
+		if (primary && !options.switchCollection) {
+			const located = await locateInContext(win, primary);
+			if (located !== undefined) return located;
 		}
+		returnToLibrary(win);
+		const view = pane.libraryView;
 		if (options.switchCollection && primary) {
 			const cols: number[] = primary.getCollections?.() || [];
 			if (cols.length && pane.collectionsView?.selectCollection) {
 				await pane.collectionsView.selectCollection(cols[0]);
 			}
 		}
-		const ok = await pane.selectItem?.(targetID, true);
+		if (view && (!view.isConnected || pane.libraryView !== view)) return false;
+		const ok = await pane.selectItem?.(targetID, view ? { libraryView: view, inLibraryRoot: true } : true);
 		if (ok === false) return false;
-		const tree = win.document?.getElementById?.('zotero-items-tree');
+		const tree = view ? view.getElement?.('zotero-items-tree') : win.document?.getElementById?.('zotero-items-tree');
 		if (tree?.ensureRowIsVisible && tree?.selection) {
 			tree.ensureRowIsVisible(tree.selection.currentIndex);
 		}

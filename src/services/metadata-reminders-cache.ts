@@ -49,7 +49,28 @@ function parseIgnoredPayload(raw: string): string[] | null {
  * Never mutates Zotero item fields, tags, or Word document citations.
  */
 export class MetadataRemindersDiskCache {
+	private generation = 0;
+	get revision(): number { return this.generation; }
 	private readonly ignoredKeys = new Set<string>();
+	private readonly issues = new Map<string, Set<string>>();
+
+	private track(key: string, enabled: boolean): void {
+		if (!key.startsWith('issue:')) return;
+		const prefix = key.slice(0, key.lastIndexOf(':') + 1);
+		const set = this.issues.get(prefix) ?? new Set<string>();
+		if (enabled) set.add(key);
+		else set.delete(key);
+		if (set.size) this.issues.set(prefix, set);
+		else this.issues.delete(prefix);
+	}
+
+	retire(prefix: string, remaining: string[], protectedCodes: string[]): void {
+		const set = this.issues.get(prefix);
+		if (!set) return;
+		for (const key of set) {
+			if (!remaining.includes(key) && !protectedCodes.includes(key.slice(prefix.length))) this.setIgnored(key, false);
+		}
+	}
 	private flushTimer: ReturnType<typeof setTimeout> | null = null;
 	private file: DurableCacheFile;
 	private root: string;
@@ -78,7 +99,8 @@ export class MetadataRemindersDiskCache {
 			return parsed;
 		});
 		if (disk) {
-			for (const k of disk) this.ignoredKeys.add(k);
+			this.generation++;
+			for (const k of disk) { this.ignoredKeys.add(k); this.track(k, true); }
 			if (this.file.needsMigration) await this.flushNow();
 			return true;
 		}
@@ -108,6 +130,8 @@ export class MetadataRemindersDiskCache {
 			changed = true;
 		}
 		if (changed) {
+			this.generation++;
+			this.track(primary, ignored);
 			if (immediate) void this.flushNow();
 			else this.scheduleFlush();
 		}
@@ -117,7 +141,9 @@ export class MetadataRemindersDiskCache {
 	get lastError(): string { return this.file.lastError; }
 
 	clearAll(): Promise<boolean> {
+		this.generation++;
 		this.ignoredKeys.clear();
+		this.issues.clear();
 		return this.flushNow(true);
 	}
 

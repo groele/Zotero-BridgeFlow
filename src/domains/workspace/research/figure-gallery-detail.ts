@@ -7,7 +7,7 @@ import { createFigureCropOverlay, type CreateSubfigurePayload } from './figure-g
 import { createBackdropToneControls, createFigureDetailActions, createFigureZoomControls } from './figure-gallery-detail-actions.ts';
 import { createFigureDetailSidebar, type FigureDetailPatch } from './figure-gallery-detail-side.ts';
 import { buildFallbackImageIcon, createFigureDetailStage } from './figure-gallery-detail-stage.ts';
-import { createGalleryIcon } from './figure-gallery-icons.ts';
+import { createCropButton } from './figure-gallery-crop-bar.ts';
 import type { VisualFigureItem } from './figure-gallery-model.ts';
 import { createFigureDetailKeyHandler, createFigureDetailNavControls, createShortcutHintBar, trapModalFocus } from './figure-gallery-nav.ts';
 
@@ -133,15 +133,7 @@ export function openFigureDetailModal(opts: FigureDetailOptions): FigureDetailHa
 	});
 	const bgSwatches = createBackdropToneControls(doc, stage);
 
-	const cropBtn = el(doc, 'button', 'zbf-fl-btn');
-	cropBtn.type = 'button';
-	cropBtn.setAttribute('data-action', 'crop-subfigure');
-	cropBtn.setAttribute('aria-pressed', 'false');
-	cropBtn.title = t('框选裁剪子图 (X)', 'Crop subfigure (X)');
-	cropBtn.append(
-		createGalleryIcon(doc, 'crop', 14) as unknown as Node,
-		el(doc, 'span', '', t('裁剪子图', 'Crop')),
-	);
+	const cropBtn = createCropButton(doc);
 	cropBtn.hidden = !cropEnabled;
 	cropBtn.addEventListener('click', () => { if (cropEnabled) cropCtrl?.toggle(); });
 
@@ -239,6 +231,7 @@ export function openFigureDetailModal(opts: FigureDetailOptions): FigureDetailHa
 			onStateChange: (active) => {
 				cropBtn.setAttribute('aria-pressed', String(active));
 				modal.setAttribute('data-cropping', String(active));
+				if (active) stage.focus?.({ preventScroll: true });
 			},
 			onCreated: (created) => {
 				if (!navItems.some((it) => it.id === created.id)) navItems.splice(currentIndex + 1, 0, created);
@@ -250,6 +243,8 @@ export function openFigureDetailModal(opts: FigureDetailOptions): FigureDetailHa
 
 	navGroup.append(prevBtn, counterEl, nextBtn);
 	stageNav.append(navGroup, zoomControls.zoomGroup, bgSwatches);
+	for (const action of [actions.copyBtn, actions.downloadBtn, jumpBtn]) action.setAttribute('data-browse-only', 'true');
+	infoBtn.setAttribute('data-action', 'toggle-info');
 	stageRight.append(cropBtn, actions.copyBtn, actions.downloadBtn, jumpBtn, infoBtn, closeBtn);
 	stageBar.append(stageNav, stageRight);
 	stageBody.append(progressBar, stageView);

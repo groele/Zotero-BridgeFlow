@@ -2,21 +2,18 @@ import { tLocale } from '../../../kernel/locale.ts';
 import type { FigureCropRect } from '../../../services/figure-bookmarks-schema.ts';
 import { suggestSubfigureLabel } from '../../../services/figure-bookmarks-schema.ts';
 import type { LoadedFigureImage } from '../../../services/figure-image-cache.ts';
+import { bindCropGestures, visibleCropRect } from './figure-gallery-crop-gestures.ts';
 import { createCropOverlayDom } from './figure-gallery-crop-bar.ts';
 import {
 	aspectRatioValue,
-	buildDragDisplayRect,
-	clientPointToDisplayUV,
 	computeCropPixelRect,
 	computeRenderedImageBox,
 	displayRectToSourceRect,
 	isCropRectValid,
 	normalizeRotation,
-	resizeDisplayRect,
 	sourceRectToDisplayRect,
 	type BoxRect,
 	type CropAspectPreset,
-	type CropHandle,
 	type NormalizedRect,
 } from './figure-gallery-crop-math.ts';
 import { cropImageToPngDataUrl } from './figure-gallery-crop-render.ts';
@@ -67,16 +64,15 @@ export function createFigureCropOverlay(opts: FigureCropOverlayOptions): FigureC
 	let active = false;
 	let disposed = false;
 	let saving = false;
+	let session = 0;
 	let aspectPreset: CropAspectPreset = 'free';
 	let sourceRect: NormalizedRect | null = null;
-	let dragMode: 'draw' | 'handle' | null = null;
-	let dragHandle: CropHandle = 'move';
-	let dragBox: BoxRect | null = null;
-	let dragAnchorU = 0;
-	let dragAnchorV = 0;
-	let dragStartDisplay: NormalizedRect | null = null;
+	let detachGestures: (() => void) | null = null;
+	let observer: ResizeObserver | null = null;
+	let initialize = false;
 
 	const ui = createCropOverlayDom(doc, (preset) => {
+		initialize = false;
 		aspectPreset = preset;
 		ui.syncAspectButtons(preset);
 		applyAspectToCurrent();
@@ -116,21 +112,24 @@ export function createFigureCropOverlay(opts: FigureCropOverlayOptions): FigureC
 		const natW = Number(img?.naturalWidth || img?.width || 0);
 		const natH = Number(img?.naturalHeight || img?.height || 0);
 		const imgBox = getImageBox();
-		ui.confirmBtn.disabled = saving || !isCropRectValid(sourceRect, natW, natH, rot);
+		if (initialize && imgBox && natW && natH) {
+			sourceRect = visibleCropRect(imgBox, stageView, rot);
+		}
+		ui.confirmBtn.disabled = saving || !imgBox || !natW || !natH || !isCropRectValid(sourceRect, natW, natH, rot);
 
 		if (!sourceRect || !imgBox) {
 			ui.cropBox.hidden = true;
-			ui.dimReadout.textContent = t('拖拽框选子图区域', 'Drag to select subfigure');
+			ui.dimReadout.textContent = t('等待图片加载', 'Waiting for image');
 			return;
 		}
 		const stageBox = getContainerBox();
 		const disp = sourceRectToDisplayRect(sourceRect, rot);
 		ui.cropBox.hidden = false;
 		if (ui.cropBox.style) {
-			ui.cropBox.style.left = `${Math.round(imgBox.left - stageBox.left + disp.x * imgBox.width)}px`;
-			ui.cropBox.style.top = `${Math.round(imgBox.top - stageBox.top + disp.y * imgBox.height)}px`;
-			ui.cropBox.style.width = `${Math.max(1, Math.round(disp.w * imgBox.width))}px`;
-			ui.cropBox.style.height = `${Math.max(1, Math.round(disp.h * imgBox.height))}px`;
+			ui.cropBox.style.left = `${imgBox.left - stageBox.left + disp.x * imgBox.width}px`;
+			ui.cropBox.style.top = `${imgBox.top - stageBox.top + disp.y * imgBox.height}px`;
+			ui.cropBox.style.width = `${Math.max(1, disp.w * imgBox.width)}px`;
+			ui.cropBox.style.height = `${Math.max(1, disp.h * imgBox.height)}px`;
 		}
 		ui.cropBox.setAttribute('data-crop-x', String(sourceRect.x));
 		ui.cropBox.setAttribute('data-crop-y', String(sourceRect.y));
@@ -149,68 +148,38 @@ export function createFigureCropOverlay(opts: FigureCropOverlayOptions): FigureC
 		if (!aspectNorm) { syncLayout(); return; }
 		const rot = normalizeRotation(opts.getStage().getRotation());
 		const disp = sourceRectToDisplayRect(sourceRect, rot);
-		sourceRect = displayRectToSourceRect(resizeDisplayRect(disp, 'se', 0, 0, aspectNorm), rot);
+		const w = Math.min(disp.w, disp.h * aspectNorm);
+		const h = w / aspectNorm;
+		sourceRect = displayRectToSourceRect({
+			x: disp.x + (disp.w - w) / 2, y: disp.y + (disp.h - h) / 2, w, h,
+		}, rot);
 		syncLayout();
 	};
 
-	const stopPointerDrag = () => { dragMode = null; dragBox = null; dragStartDisplay = null; };
-
-	const onOverlayPointerDown = (ev: Event) => {
-		if (!active || saving) return;
-		const pe = ev as PointerEvent;
-		if (pe.button !== undefined && pe.button !== 0) return;
-		const imgBox = getImageBox();
-		if (!imgBox) return;
-		const handleAttr = (pe.target as HTMLElement | null)?.getAttribute?.('data-crop-handle') as CropHandle | null;
-		const uv = clientPointToDisplayUV(Number(pe.clientX || 0), Number(pe.clientY || 0), imgBox);
-		const rot = normalizeRotation(opts.getStage().getRotation());
-		dragBox = imgBox;
-		dragAnchorU = uv.u;
-		dragAnchorV = uv.v;
-		if (handleAttr && sourceRect) {
-			dragMode = 'handle';
-			dragHandle = handleAttr;
-			dragStartDisplay = sourceRectToDisplayRect(sourceRect, rot);
-		} else {
-			dragMode = 'draw';
-			dragStartDisplay = null;
-			sourceRect = displayRectToSourceRect({ x: uv.u, y: uv.v, w: 0, h: 0 }, rot);
-			syncLayout();
-		}
-		pe.preventDefault?.();
-		pe.stopPropagation?.();
-	};
-
-	const onDocPointerMove = (ev: Event) => {
-		if (!active || !dragMode || !dragBox) return;
-		const pe = ev as PointerEvent;
-		const uv = clientPointToDisplayUV(Number(pe.clientX || 0), Number(pe.clientY || 0), dragBox);
-		const rot = normalizeRotation(opts.getStage().getRotation());
-		const aspectNorm = computeAspectNorm(dragBox);
-		const nextDisp = dragMode === 'draw'
-			? buildDragDisplayRect(dragAnchorU, dragAnchorV, uv.u, uv.v, aspectNorm)
-			: resizeDisplayRect(dragStartDisplay!, dragHandle, uv.u - dragAnchorU, uv.v - dragAnchorV, aspectNorm);
-		sourceRect = displayRectToSourceRect(nextDisp, rot);
+	const reset = () => {
+		if (saving) return;
+		aspectPreset = 'free';
+		ui.syncAspectButtons(aspectPreset);
+		ui.feedback.textContent = '';
+		initialize = true;
+		sourceRect = null;
 		syncLayout();
-	};
-
-	const onDocPointerUp = () => { stopPointerDrag(); };
-	const onWinResize = () => { syncLayout(); };
-
-	const detachListeners = () => {
-		doc.removeEventListener?.('pointermove', onDocPointerMove);
-		doc.removeEventListener?.('pointerup', onDocPointerUp);
-		doc.removeEventListener?.('pointercancel', onDocPointerUp);
-		win?.removeEventListener?.('resize', onWinResize);
 	};
 
 	const cancel = () => {
 		if (!active) return;
 		active = false;
+		session++;
 		saving = false;
+		ui.cancelBtn.disabled = false;
+		ui.overlay.inert = ui.bar.inert = false;
+		ui.feedback.textContent = '';
 		sourceRect = null;
-		stopPointerDrag();
-		detachListeners();
+		detachGestures?.();
+		detachGestures = null;
+		observer?.disconnect();
+		observer = null;
+		win?.removeEventListener?.('resize', syncLayout);
 		stageView.removeAttribute('data-cropping');
 		ui.overlay.remove();
 		ui.bar.remove();
@@ -224,18 +193,21 @@ export function createFigureCropOverlay(opts: FigureCropOverlayOptions): FigureC
 		const rot = normalizeRotation(stage.getRotation());
 		const natW = Number(img?.naturalWidth || img?.width || 0);
 		const natH = Number(img?.naturalHeight || img?.height || 0);
-		if (!sourceRect || !isCropRectValid(sourceRect, natW, natH, rot)) {
-			statusEl.textContent = t('选区过小，请重新框选子图区域', 'Selection too small; drag a larger area');
+		if (!sourceRect || !natW || !natH || !isCropRectValid(sourceRect, natW, natH, rot)) {
+			ui.feedback.textContent = t('选区过小，请向外拖动边角', 'Selection too small; drag a larger area');
 			return false;
 		}
+		const ticket = session;
 		const target = opts.getCurrentItem();
 		const rectSnapshot: NormalizedRect = { ...sourceRect };
 		const label = ui.labelInput.value.trim() || suggestSubfigureLabel(target.figure, opts.getExistingLabels(target));
 
+		initialize = false;
 		saving = true;
 		ui.confirmBtn.disabled = true;
 		ui.cancelBtn.disabled = true;
-		statusEl.textContent = t('正在裁切高清子图…', 'Cropping high-res subfigure…');
+		ui.overlay.inert = ui.bar.inert = true;
+		ui.feedback.textContent = t('正在裁切高清子图…', 'Cropping high-res subfigure…');
 		try {
 			const rendered = await cropImageToPngDataUrl({
 				doc,
@@ -246,9 +218,9 @@ export function createFigureCropOverlay(opts: FigureCropOverlayOptions): FigureC
 				rotation: rot,
 				resolveHighRes: target.isSubfigure ? undefined : (signal) => opts.resolveHighRes(target, signal),
 			});
-			if (disposed || !active) return false;
+			if (disposed || !active || ticket !== session) return false;
 			if (!rendered) {
-				statusEl.textContent = t('子图裁切失败，请确保原图已加载完成', 'Crop failed; wait for image to load');
+				ui.feedback.textContent = t('子图裁切失败，请确保原图已加载完成', 'Crop failed; wait for image to load');
 				return false;
 			}
 			const cropRect: FigureCropRect = rot ? { ...rectSnapshot, rotation: rot } : { ...rectSnapshot };
@@ -256,18 +228,21 @@ export function createFigureCropOverlay(opts: FigureCropOverlayOptions): FigureC
 				parent: target, figure: label, cropRect,
 				imageDataUrl: rendered.dataUrl, width: rendered.width, height: rendered.height,
 			});
-			if (disposed || !active) return false;
+			if (disposed || !active || ticket !== session) return false;
 			if (!created) {
-				statusEl.textContent = t('子图保存失败，原图未受影响', 'Failed to save subfigure; original untouched');
+				ui.feedback.textContent = t('子图保存失败，原图未受影响', 'Failed to save subfigure; original untouched');
 				return false;
 			}
 			cancel();
 			opts.onCreated?.(created);
 			return true;
 		} finally {
-			saving = false;
-			ui.cancelBtn.disabled = false;
-			if (active) syncLayout();
+			if (ticket === session) {
+				saving = false;
+				ui.cancelBtn.disabled = false;
+				ui.overlay.inert = ui.bar.inert = false;
+				syncLayout();
+			}
 		}
 	};
 
@@ -275,33 +250,37 @@ export function createFigureCropOverlay(opts: FigureCropOverlayOptions): FigureC
 		if (disposed) return false;
 		if (active) return true;
 		const stage = opts.getStage();
-		if (!stage.getImageElement() && !stage.getCurrentImageUrl()) {
+		if (!stage.getImageElement()) {
 			statusEl.textContent = t('图片尚未加载完成，暂无法裁剪', 'Image not ready to crop yet');
 			return false;
 		}
 		const item = opts.getCurrentItem();
 		active = true;
 		saving = false;
-		sourceRect = null;
-		aspectPreset = 'free';
-		ui.syncAspectButtons('free');
 		ui.labelInput.value = suggestSubfigureLabel(item.figure, opts.getExistingLabels(item));
 		stageView.setAttribute('data-cropping', 'true');
 		stageBody.append(ui.overlay, ui.bar);
-		doc.addEventListener?.('pointermove', onDocPointerMove);
-		doc.addEventListener?.('pointerup', onDocPointerUp);
-		doc.addEventListener?.('pointercancel', onDocPointerUp);
-		win?.addEventListener?.('resize', onWinResize);
-		syncLayout();
+		detachGestures = bindCropGestures({
+			doc, win, overlay: ui.overlay, getBox: getImageBox, getRect: () => sourceRect,
+			getRotation: () => normalizeRotation(stage.getRotation()), getAspect: computeAspectNorm,
+			update: (rect) => { initialize = false; ui.feedback.textContent = ''; sourceRect = rect; syncLayout(); },
+		});
+		if (win?.ResizeObserver) {
+			observer = new win.ResizeObserver(syncLayout);
+			observer.observe(stageView);
+		}
+		win?.addEventListener?.('resize', syncLayout);
 		opts.onStateChange?.(true);
+		reset();
 		return true;
 	};
 
-	ui.overlay.addEventListener('pointerdown', onOverlayPointerDown);
+	ui.resetBtn.addEventListener('click', reset);
 	ui.confirmBtn.addEventListener('click', () => { void confirm(); });
 	ui.cancelBtn.addEventListener('click', cancel);
 	ui.labelInput.addEventListener('keydown', (ev) => {
 		const ke = ev as KeyboardEvent;
+		if (ke.isComposing) return;
 		if (ke.key === 'Enter') { ke.preventDefault?.(); ke.stopPropagation?.(); void confirm(); }
 		else if (ke.key === 'Escape') { ke.preventDefault?.(); ke.stopPropagation?.(); cancel(); }
 	});
@@ -314,9 +293,10 @@ export function createFigureCropOverlay(opts: FigureCropOverlayOptions): FigureC
 		confirm,
 		syncLayout,
 		getSourceRect: () => (sourceRect ? { ...sourceRect } : null),
-		setSourceRect: (rect) => { sourceRect = rect ? { ...rect } : null; syncLayout(); },
+		setSourceRect: (rect) => { initialize = false; sourceRect = rect ? { ...rect } : null; syncLayout(); },
 		handleKeyDown: (ke) => {
-			if (!active) return false;
+			if (!active || ke.isComposing) return false;
+			if (ke.key !== 'Escape' && (ke.target === ui.labelInput || (ke.key === 'Enter' && (ke.target as HTMLElement)?.localName === 'button'))) return false;
 			if (ke.key === 'Escape') { ke.preventDefault?.(); ke.stopPropagation?.(); cancel(); return true; }
 			if (ke.key === 'Enter' && sourceRect && !saving) { ke.preventDefault?.(); ke.stopPropagation?.(); void confirm(); return true; }
 			if (['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End'].includes(ke.key)) {
@@ -328,7 +308,6 @@ export function createFigureCropOverlay(opts: FigureCropOverlayOptions): FigureC
 			if (disposed) return;
 			disposed = true;
 			cancel();
-			ui.overlay.removeEventListener('pointerdown', onOverlayPointerDown);
 		},
 	};
 }

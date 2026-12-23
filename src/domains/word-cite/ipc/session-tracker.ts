@@ -1,3 +1,4 @@
+import { tLocale } from '../../../kernel/locale.ts';
 import type { TypedEventBus } from '../../../kernel/event-bus.ts';
 import type { CitationBadgeInfo, CitationSessionSummary, CitationSnapshotPayload } from '../../../kernel/types.ts';
 import type { Win32BridgeService } from '../../../services/win32-bridge.ts';
@@ -61,7 +62,9 @@ function extractParentQualifier(rawPath: string, depth = 1): string {
 export function disambiguateDocumentNames(sessions: readonly { sessionID: string; path: string }[]): Map<string, string> {
 	const groups = new Map<string, typeof sessions[number][]>();
 	for (const session of sessions) {
-		const base = extractDocumentBaseName(session.path);
+		const base = !session.path || session.path === session.sessionID || session.path === '__doc__'
+			? tLocale('Word 文档（名称待识别）', 'Word document (name pending)')
+			: extractDocumentBaseName(session.path);
 		const group = groups.get(base);
 		if (group) group.push(session);
 		else groups.set(base, [session]);
@@ -82,6 +85,15 @@ export function disambiguateDocumentNames(sessions: readonly { sessionID: string
 			});
 			if (!unresolved.size) break;
 		}
+	}
+	const labels = new Map<string, string[]>();
+	for (const [id, name] of result) {
+		const ids = labels.get(name) ?? [];
+		ids.push(id);
+		labels.set(name, ids);
+	}
+	for (const [name, ids] of labels) {
+		if (ids.length > 1) ids.sort().forEach((id, i) => result.set(id, `${name} · ${i + 1}`));
 	}
 	return result;
 }
@@ -146,7 +158,7 @@ export class WordSessionTracker {
 		if (preferredSessionID === '*') {
 			return this.getAllSessions().flatMap(session => {
 				const hit = session.itemCitations.get(itemID);
-				return hit ? [session.documentPath + ' ' + this.formatCitationHit(hit)] : [];
+				return hit ? [session.displayName + ' ' + this.formatCitationHit(hit)] : [];
 			}).join(' · ');
 		}
 		const session = preferredSessionID ? this.sessions.get(preferredSessionID) : this.getActiveSession();

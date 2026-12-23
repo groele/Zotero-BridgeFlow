@@ -25,6 +25,27 @@ export function createPanel(win:Window) {
 	#zbf-research-desk article{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 	#zbf-research-desk label{display:grid;gap:5px}
 	#zbf-research-desk output{display:block;margin:8px 0;white-space:pre-wrap}
+	#zbf-research-desk :is(input:not([type=checkbox]),select){border:1px solid light-dark(#0002,#fff3);background:light-dark(#ffffff,#303034);min-height:30px}
+	#zbf-research-desk :is(input,select,button):focus-visible{outline:2px solid var(--accent-blue,Highlight);outline-offset:1px}
+	#zbf-research-desk nav{padding-block:10px;border-block:1px solid light-dark(#0001,#fff2)}
+	#zbf-research-desk button[aria-pressed=true]{background:light-dark(#e9f1ff,#243952);color:light-dark(#1c559e,#b5d7ff);font-weight:600}
+	#zbf-research-desk .zbf-evidence-filter{order:1;flex-basis:100%;margin:2px 0 0}
+	#zbf-research-desk .zbf-evidence-filter input{flex:1;max-width:330px}
+	#zbf-research-desk nav:has([data-manuscripts][aria-pressed=true]) .zbf-evidence-filter{display:none}
+	#zbf-research-desk .zbf-manuscript-results button.zbf-manuscript-title{display:block;background:transparent;border:0;padding:0;font-weight:500;text-align:start;line-height:1.5;overflow-wrap:anywhere;white-space:normal}
+	#zbf-research-desk .zbf-manuscript-results button.zbf-manuscript-title:hover{color:var(--accent-blue,LinkText);text-decoration:underline}
+	#zbf-research-desk .zbf-manuscript-results td small{display:block;margin-top:3px}
+	#zbf-research-desk .zbf-manuscript-files{padding:12px;background:light-dark(#f4f5f7,#232326);border-radius:8px;align-items:end}
+	#zbf-research-desk .zbf-manuscript-files label{font-weight:600;font-size:13px}
+	#zbf-research-desk .zbf-manuscript-files select{width:100%;font-weight:400}
+	#zbf-research-desk .zbf-manuscript-results p{font-size:13px;color:var(--fill-secondary,CanvasText)}
+	#zbf-research-desk .zbf-manuscript-results :is(th,td){vertical-align:middle;padding:9px 10px;border:0;border-bottom:1px solid light-dark(#0002,#fff2)}
+	#zbf-research-desk .zbf-manuscript-results :is(th,td):not(:first-child){text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+	#zbf-research-desk .zbf-manuscript-results td:first-child{width:50%}
+	#zbf-research-desk .zbf-manuscript-results input[type=checkbox]{appearance:auto;accent-color:var(--accent-blue,#2b66bc);width:16px;height:16px;cursor:pointer}
+	#zbf-research-desk .zbf-manuscript-results tr.is-missing{background:light-dark(#fff8ed,#392f22)}
+	#zbf-research-desk .zbf-manuscript-results{overflow:auto}
+	#zbf-research-desk .zbf-manuscript-search{flex:1;max-width:330px}
 	#zbf-research-desk canvas{max-width:100%;height:auto!important}`;
 	const head=el('header',dialog);
 	el('strong',head,t('BridgeFlow · 科研工作区','BridgeFlow · Research workspace')).style.marginInlineEnd='auto';

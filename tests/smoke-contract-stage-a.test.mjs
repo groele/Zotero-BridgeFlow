@@ -126,6 +126,7 @@ function createPassingContractEntries(overrides = {}) {
 		].join('\n'),
 		'chrome/content/zotero/tabs.js': [
 			'this._tabs = [];',
+			'this.add = tab => { this._tabs.push(tab); return tab; };',
 			'this.rename = () => {};',
 			'this.select = () => { Zotero.Notifier.trigger(\'select\', \'tab\', id); };',
 			'this.close = () => { tab.onClose?.(); };',
@@ -393,4 +394,16 @@ test('parseCliArgs supports --zotero-bin override for Zotero 11/12 testing', () 
 	assert.equal(parsed.launch, false);
 	assert.equal(parsed.zoteroBin, 'D:\\Zotero11\\zotero.exe');
 	assert.equal(parsed.timeoutMs, 9000);
+});
+
+test('select notification accepts native multiline syntax but rejects unrelated tab events', () => {
+	const spec = HOST_CONTRACTS.find(contract => contract.id === 'tabs');
+	const check = notification => {
+		const source = [...spec.symbols.slice(0, -1), notification].join('\n');
+		const input = new Map([[spec.entries[0], source]]);
+		return verifyZoteroOmniContracts(input).contracts.find(row => row.id === 'tabs').ok;
+	};
+	assert.equal(check("Zotero.Notifier.trigger(\n  'select', 'tab', [id])"), true);
+	assert.equal(check("Zotero.Notifier.trigger('close', 'tab', [id])"), false);
+	assert.equal(check("Zotero.Notifier.trigger('select', 'item', [id])"), false);
 });

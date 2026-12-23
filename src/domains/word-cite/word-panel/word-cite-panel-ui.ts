@@ -1,3 +1,5 @@
+import { createCitationKeywords } from './word-cite-keywords.ts';
+import { buildCitationTiles, updateCitationTiles } from './word-cite-tiles.ts';
 import type { WorkspaceGroupSummary } from '../../../kernel/types.ts';
 import {
 	buildOrphanBannerModel,
@@ -67,6 +69,7 @@ export interface WordCiteBodyState {
 	mainView: HTMLElement;
 	docCard: HTMLElement;
 	docRow: HTMLElement;
+	overviewBtn: HTMLButtonElement;
 	wBadge: HTMLSpanElement;
 	docNameEl: HTMLElement;
 	docStemEl: HTMLSpanElement;
@@ -89,7 +92,7 @@ export interface WordCiteBodyState {
 	citeCard: HTMLElement;
 	citeKickerEl: HTMLSpanElement;
 	citeFreqEl: HTMLSpanElement;
-	ordBadgeEl: HTMLSpanElement;
+	keywords: ReturnType<typeof createCitationKeywords>;
 	citeTitleEl: HTMLSpanElement;
 	citeSubEl: HTMLElement;
 	synergyEl: HTMLElement;
@@ -147,7 +150,7 @@ export function createWordCiteBodyState(
 	const root = el('div', 'zbf-word-cite-wrap');
 	const mainView = el('div', 'zbf-wc-main-view');
 
-	// 1. Document Connection Card (Amber when disconnected, Cornflower Blue when live)
+	// 1. Document connection
 	const docCard = el('div', 'zbf-wc-card zbf-wc-doc-card');
 	const docRow = el('div', 'zbf-wc-doc-row');
 	const wBadge = el('span', 'zbf-wc-w');
@@ -173,7 +176,7 @@ export function createWordCiteBodyState(
 	docRow.append(wBadge, docMeta, docSwitchBtn);
 	docCard.appendChild(docRow);
 
-	// 2. Three Independent Stat Tiles (Coordinated 18px/650 Numbers + Slate Labels)
+	// 2. Document counts
 	const statStrip = el('div', 'zbf-wc-stat-strip');
 	const mkCell = () => {
 		const cell = el('div', 'zbf-wc-stat-cell');
@@ -187,16 +190,16 @@ export function createWordCiteBodyState(
 	const c3 = mkCell();
 	statStrip.append(c1.cell, c2.cell, c3.cell);
 
-	// 3. Selected Item Card (Coral Spine + Ordinal Badge + In-Text Frequency Pill)
+	// 3. Selected item and editable keywords
 	const citeCard = el('div', 'zbf-wc-card zbf-wc-cite-card');
 	const citeHeadEl = el('div', 'zbf-wc-cite-head');
 	const citeKickerEl = el('span', 'zbf-wc-cite-kicker');
 	const citeFreqEl = el('span', 'zbf-wc-cite-freq');
 	citeHeadEl.append(citeKickerEl, citeFreqEl);
 	const citeTitleRow = el('div', 'zbf-wc-cite-title-row');
-	const ordBadgeEl = el('span', 'zbf-wc-ord-badge');
+	const keywords = createCitationKeywords(doc, signal);
 	const citeTitleEl = el('span', 'zbf-wc-cite-title');
-	citeTitleRow.append(ordBadgeEl, citeTitleEl);
+	citeTitleRow.append(citeTitleEl);
 	const citeSubEl = el('div', 'zbf-wc-cite-sub');
 	const synergyEl = el('div', 'zbf-wc-synergy');
 	const groupBtn = el('button', 'zbf-wc-link zbf-word-group-action');
@@ -208,7 +211,9 @@ export function createWordCiteBodyState(
 	const openWorkspaceBtn = el('button', 'zbf-wc-link zbf-word-open-ws-action');
 	openWorkspaceBtn.type = 'button';
 	synergyEl.append(groupBtn, uncitedGroupBtn, groupMatrixBtn, openWorkspaceBtn);
-	citeCard.append(citeHeadEl, citeTitleRow, citeSubEl, synergyEl);
+	const citeFootEl = el('div', 'zbf-wc-cite-foot');
+	citeFootEl.append(keywords.root, synergyEl);
+	citeCard.append(citeHeadEl, citeTitleRow, citeSubEl, citeFootEl);
 
 	// 4. Standalone Action Bar
 	const actionsEl = el('div', 'zbf-wc-actions');
@@ -216,19 +221,20 @@ export function createWordCiteBodyState(
 	insertBtn.type = 'button';
 	const refreshBtn = el('button', 'zbf-word-refresh-action');
 	refreshBtn.type = 'button';
-	const refreshIcon = createWordCiteSvgIcon(doc, 'refresh');
-	refreshBtn.appendChild(refreshIcon);
+	const refreshIcon = buildCitationTiles(doc, insertBtn, refreshBtn);
 	refreshBtn.addEventListener('click', () => {
 		refreshIcon.classList?.remove?.('is-spinning');
 		void (refreshIcon as unknown as { offsetWidth?: number }).offsetWidth;
 		refreshIcon.classList?.add?.('is-spinning');
 	}, { signal });
 	actionsEl.append(insertBtn, refreshBtn);
+	const overviewBtn = el('button', 'zbf-wc-overview');
+	overviewBtn.type = 'button';
 
 	// 5. Governance Cards Below Action Bar (Orphan Recovery -> Metadata Reminders)
 	const orphanRefs = createOrphanAccordionDom(doc);
 	const reminderRefs = createReminderCardDom(doc, reminderHeadCb, signal);
-	mainView.append(docCard, statStrip, citeCard, actionsEl, orphanRefs.box, reminderRefs.root);
+	mainView.append(docCard, statStrip, citeCard, actionsEl, overviewBtn, orphanRefs.box, reminderRefs.root);
 
 	const receiptEl = el('div', 'zbf-wc-receipt');
 	receiptEl.hidden = true;
@@ -238,10 +244,10 @@ export function createWordCiteBodyState(
 	body.appendChild(root);
 
 	return {
-		root, mainView, docCard, docRow, wBadge, docNameEl, docStemEl, docExtEl, docDot, docStatusEl, colSepEl, colBtn, docSwitchBtn, docSwitchLbl,
+		root, mainView, docCard, docRow, overviewBtn, wBadge, docNameEl, docStemEl, docExtEl, docDot, docStatusEl, colSepEl, colBtn, docSwitchBtn, docSwitchLbl,
 		statStrip, citedCell: c1.cell, citedValEl: c1.val, citedLblEl: c1.lbl, inTextValEl: c2.val, inTextLblEl: c2.lbl,
 		orphanCell: c3.cell, orphanValEl: c3.val, orphanLblEl: c3.lbl,
-		citeCard, citeKickerEl, citeFreqEl, ordBadgeEl, citeTitleEl, citeSubEl, synergyEl, groupBtn, uncitedGroupBtn, groupMatrixBtn, openWorkspaceBtn,
+		citeCard, citeKickerEl, citeFreqEl, keywords, citeTitleEl, citeSubEl, synergyEl, groupBtn, uncitedGroupBtn, groupMatrixBtn, openWorkspaceBtn,
 		actionsEl, insertBtn, refreshBtn, receiptEl, orphanRefs, reminderRefs,
 		activeItem: null, lastItemIDs: [], lastGroup: null, lastUncitedGroupIDs: [],
 	};
@@ -302,17 +308,7 @@ export function renderWordCitePanel(
 	st.citeFreqEl.hidden = !vm.currentCite.freqText;
 	st.citeFreqEl.textContent = vm.currentCite.freqText;
 	st.citeFreqEl.classList.toggle('is-uncited', vm.currentCite.freqUncited);
-	st.ordBadgeEl.hidden = !vm.currentCite.badgeText;
-	st.ordBadgeEl.textContent = vm.currentCite.badgeText;
-	st.ordBadgeEl.classList.toggle('is-cited', vm.currentCite.badgeCited);
-	st.ordBadgeEl.tabIndex = vm.currentCite.badgeCited ? 0 : -1;
-	if (vm.currentCite.badgeCited) {
-		st.ordBadgeEl.setAttribute?.('role', 'button');
-		st.ordBadgeEl.title = vm.zh ? `点击复制引文标号 ${vm.currentCite.badgeText}` : `Copy citation marker ${vm.currentCite.badgeText}`;
-	} else {
-		st.ordBadgeEl.removeAttribute?.('role');
-		st.ordBadgeEl.removeAttribute?.('title');
-	}
+	st.citeKickerEl.hidden = !vm.currentCite.kicker;
 	st.citeTitleEl.textContent = vm.currentCite.title;
 	st.citeTitleEl.title = vm.currentCite.tooltip;
 	st.citeSubEl.hidden = !vm.currentCite.submeta;
@@ -330,13 +326,14 @@ export function renderWordCitePanel(
 	st.groupMatrixBtn.textContent = vm.zh ? '对比矩阵' : 'Matrix';
 	st.groupMatrixBtn.title = vm.groupMatrixTitle;
 	st.openWorkspaceBtn.hidden = !vm.showOpenWorkspaceButton;
-	st.openWorkspaceBtn.textContent = vm.zh ? '打开阅读 ↗' : 'Open in Workspace ↗';
+	st.openWorkspaceBtn.textContent = vm.zh ? '打开阅读 ↗' : 'Read ↗';
 	st.openWorkspaceBtn.title = vm.zh ? '在 Workspace 中打开或聚焦当前文献阅读标签' : 'Open or focus this item in Workspace';
 	st.synergyEl.hidden = st.groupBtn.hidden && st.uncitedGroupBtn.hidden && st.groupMatrixBtn.hidden && st.openWorkspaceBtn.hidden;
 
-	st.insertBtn.textContent = vm.insertLabel;
+	updateCitationTiles(st.insertBtn, st.refreshBtn, vm, st.lastItemIDs.length);
 	st.insertBtn.disabled = vm.insertDisabled;
 	st.refreshBtn.disabled = vm.refreshDisabled;
+	st.refreshBtn.lang = vm.zh ? 'zh-CN' : 'en';
 	st.refreshBtn.title = vm.refreshTitle;
 	st.refreshBtn.setAttribute('aria-label', vm.refreshTitle);
 

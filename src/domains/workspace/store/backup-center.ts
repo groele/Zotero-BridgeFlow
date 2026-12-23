@@ -2,44 +2,15 @@ import { tLocale } from '../../../kernel/locale.ts';
 import { getActiveRatingsCache } from '../../../services/item-ratings-cache.ts';
 import { pickWorkspaceLayoutState, readBackup, readReadingProgressBackup, readBriefNotesBackup } from './workspace-schema.ts';
 import { parseResearch, itemRef } from './research-data.ts';
+import { formatWorkspaceBackupJson } from './state-backup-ops.ts';
 import type { WorkspaceStateStore } from './state-store.ts';
 
-const MAX_BACKUP_IMPORT_BYTES = 32 * 1024 * 1024;
+import { checkBackupSize, encodeBundle, decodeBundle, type Bundle } from './workspace-backup-codec.ts';
+export { encodeBundle, decodeBundle };
 
-interface Bundle { layout: string; reading: string; notes: string; ratings: string; research: string }
 function snapshot(store: WorkspaceStateStore): Bundle {
-	return { layout: store.exportJson(), reading: store.exportReadingJson(), notes: store.exportBriefNotesJson(),
+	return { layout: formatWorkspaceBackupJson(pickWorkspaceLayoutState(store.state)), reading: store.exportReadingJson(), notes: store.exportBriefNotesJson(),
 		ratings: getActiveRatingsCache().exportJson(), research: JSON.stringify(store.research.value) };
-}
-
-async function digest(payload: string, win: Window) {
-	const bytes = await win.crypto.subtle.digest('SHA-256', new (win as Window & typeof globalThis).TextEncoder().encode(payload));
-	return Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2,'0')).join('');
-}
-
-export async function encodeBundle(bundle: Bundle, win: Window) {
-	const payload = JSON.stringify(bundle);
-	return JSON.stringify({ format: 'bridgeflow-local', version: 1, payload, sha256: await digest(payload, win) });
-}
-export async function decodeBundle(raw: string, win: Window): Promise<Bundle> {
-	if (raw.length > MAX_BACKUP_IMPORT_BYTES
-		|| new (win as Window & typeof globalThis).TextEncoder().encode(raw).byteLength > MAX_BACKUP_IMPORT_BYTES) {
-		throw new Error('Backup exceeds maximum allowed size');
-	}
-	const box = JSON.parse(raw);
-	if (box.format !== 'bridgeflow-local' || box.version !== 1 || typeof box.payload !== 'string' ||
-		await digest(box.payload, win) !== box.sha256) throw new Error('Invalid backup');
-	const data: Bundle = JSON.parse(box.payload);
-	readBackup(data.layout);
-	readReadingProgressBackup(data.reading);
-	readBriefNotesBackup(data.notes);
-	parseResearch(data.research);
-	const ratings = JSON.parse(data.ratings);
-	if (ratings.format !== 'zotero-bridgeflow-item-ratings' || ratings.version !== 1 ||
-		!ratings.ratings || Array.isArray(ratings.ratings) || typeof ratings.ratings !== 'object' ||
-		Object.entries(ratings.ratings).some(([key,n]) => !/^(?:\d+:[A-Z0-9]+|item:\d+)$/i.test(key) ||
-			typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > 5)) throw new Error('Invalid ratings');
-	return data;
 }
 
 export async function backupCenter(win: Window, store: WorkspaceStateStore, restore: boolean) {
@@ -49,12 +20,15 @@ export async function backupCenter(win: Window, store: WorkspaceStateStore, rest
 			defaultString: string; show(): Promise<number>; file: string; returnOK: number; returnReplace: number }
 	} }; Zotero: { File: { getContentsAsync(file: string): Promise<string>; putContentsAsync(file: string, content: string): Promise<void> } } };
 	const { FilePicker } = host.ChromeUtils.importESModule('chrome://zotero/content/modules/filePicker.mjs');
-	async function save(name: string) {
+	async function save(name: string, source?: string) {
 		const picker = new FilePicker();
 		picker.init(win, name, picker.modeSave);
 		picker.defaultString = name + '-' + Date.now() + '.json';
 		const result = await picker.show();
 		if (![picker.returnOK,picker.returnReplace].includes(result) || !picker.file) return false;
+		if (source && picker.file.toLowerCase() === source.toLowerCase()) {
+			throw new Error(t('请另选恢复前备份的位置，避免覆盖待导入文件。', 'Choose another location for the recovery copy.'));
+		}
 		const text = await encodeBundle(snapshot(store), win);
 		await decodeBundle(text, win);
 		await host.Zotero.File.putContentsAsync(picker.file, text);
@@ -69,6 +43,8 @@ export async function backupCenter(win: Window, store: WorkspaceStateStore, rest
 	const picker = new FilePicker();
 	picker.init(win, t('检查本机备份','Inspect local backup'), picker.modeOpen);
 	if (await picker.show() !== picker.returnOK || !picker.file) return;
+	const io = (globalThis as { IOUtils?: { stat(path: string): Promise<{ size: number }> } }).IOUtils;
+	if (io?.stat) checkBackupSize((await io.stat(picker.file)).size, win);
 	const data = await decodeBundle(await host.Zotero.File.getContentsAsync(picker.file), win);
 	const incoming = parseResearch(data.research);
 	const preview = [readBackup(data.layout).groups.length, Object.keys(readReadingProgressBackup(data.reading).readingProgress).length,
@@ -76,7 +52,7 @@ export async function backupCenter(win: Window, store: WorkspaceStateStore, rest
 	const choice = win.prompt(t('校验通过，仅适用于原文库。输入要恢复的编号，留空仅验证。简记可能覆盖当前内容。恢复前需另存备份。',
 		'Verified. Original library only. Enter module numbers or leave empty to verify only. Notes may overwrite current text. Save a recovery copy first.')
 		+ '\n' + t('1 分组 2 阅读 3 简记 4 评级 5 科研记录','1 Groups 2 Reading 3 Notes 4 Ratings 5 Research') + '\n' + preview.join(' / '), '');
-	if (!choice || !/^[1-5 ,]+$/.test(choice) || !/[1-5]/.test(choice) || !await save('BridgeFlow-before-restore')) return;
+	if (!choice || !/^[1-5 ,]+$/.test(choice) || !/[1-5]/.test(choice) || !await save('BridgeFlow-before-restore', picker.file)) return;
 	const fail = () => { throw new Error(t('恢复未完成，请使用恢复前备份核对','Incomplete restore. Check your recovery copy.')); };
 	if (store.readOnlyGuard || store.legacyMigrationPending) fail();
 	if (choice.includes('1') && (!store.importJson(JSON.stringify({ format: 'zotero-bridgeflow-workspace', version: 2, state: pickWorkspaceLayoutState(readBackup(data.layout)) })) || !await store.flushLayoutToDisk())) fail();
@@ -95,6 +71,8 @@ export async function backupCenter(win: Window, store: WorkspaceStateStore, rest
 		store.research.value = {
 			...previous,
 			rows: [...unique.values()],
+			manuscriptTargets: [...new Map([...(previous.manuscriptTargets ?? []), ...(incoming.manuscriptTargets ?? [])]
+				.map(row => [JSON.stringify([row.project, row.item]), row])).values()],
 			views: { ...incoming.views, ...previous.views },
 			revisions: nextRevisions,
 		};

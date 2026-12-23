@@ -1,3 +1,4 @@
+import { librarySelected } from '../../../services/host/library-tabs.ts';
 import { findHostTab } from '../../../services/host/index.ts';
 import { showAttachmentInReaderTab } from '../../../services/reader-tab-navigation.ts';
 import {
@@ -292,7 +293,7 @@ export async function openPdfInReader(att: any, win?: Window | null, pageNumber?
 	const owner = win ?? (globalThis as any).Zotero?.getMainWindow?.();
 	const tabs = (owner as any)?.Zotero_Tabs;
 	const tabID = fromReader ? tabs?.selectedID : undefined;
-	if (fromReader && (!tabID || tabID === 'zotero-pane')) return false;
+	if (fromReader && (!tabID || librarySelected(owner))) return false;
 	const location = typeof pageNumber === 'number' && pageNumber >= 1 ? { pageIndex: pageNumber - 1 } : undefined;
 	return showAttachmentInReaderTab(owner, att.id, tabID, location);
 }

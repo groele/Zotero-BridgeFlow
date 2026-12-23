@@ -3,6 +3,7 @@ import { createWorkspaceElement } from '../workspace-elements.ts';
 import { createWorkspaceIcon, type WorkspaceIconName } from '../workspace-icons.ts';
 
 function pickSpotlightIcon(item: SpotlightItemResult): WorkspaceIconName {
+	if (item.id.startsWith('library-page:')) return 'folder';
 	if (item.id.startsWith('session:')) return 'workspace';
 	if (item.id.startsWith('group:')) return 'folder';
 	if (item.id.startsWith('closed:')) return 'clock';
@@ -14,7 +15,7 @@ function pickSpotlightIcon(item: SpotlightItemResult): WorkspaceIconName {
 }
 
 export function extractSpotlightHighlightTokens(rawQuery: string): string[] {
-	const cleaned = String(rawQuery || '').trim().replace(/^[>@#]\s*/, '').toLowerCase();
+	const cleaned = String(rawQuery || '').trim().replace(/^[>@#\/]\s*/, '').toLowerCase();
 	if (!cleaned) return [];
 	return cleaned
 		.split(/\s+/)
@@ -60,6 +61,7 @@ export function renderSpotlightOptionRow(opts: {
 	row.id = 'zbf-spot-option-' + idx;
 	row.setAttribute('role', 'option');
 	row.className = 'zbf-spot-row';
+	row.title = [item.title, item.subtitle].filter(Boolean).join(' · ');
 	row.addEventListener('mouseenter', () => onHover(idx));
 	row.addEventListener('click', () => onSelect(item));
 

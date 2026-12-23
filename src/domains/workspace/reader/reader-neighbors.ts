@@ -1,3 +1,4 @@
+import { librarySelected } from '../../../services/host/library-tabs.ts';
 import type { TypedEventBus } from '../../../kernel/event-bus.ts';
 import type { ReaderNeighborRef, ReaderNeighborsPayload } from '../../../kernel/types.ts';
 import type { TrackedTab } from '../types.ts';
@@ -13,7 +14,7 @@ function toNeighborRef(tab: TrackedTab): ReaderNeighborRef {
 
 export function computeReaderNeighbors(win: Window, tracked: readonly TrackedTab[]): ReaderNeighborsPayload {
 	const activeTabID = String((win as any).Zotero_Tabs?.selectedID || '');
-	if (!activeTabID || activeTabID === 'zotero-pane') {
+	if (!activeTabID || librarySelected(win)) {
 		return { activeTabID };
 	}
 	const readers = tracked.filter((t) => !t.virtual && t.tabID && t.itemID > 0 && t.type.startsWith('reader'));

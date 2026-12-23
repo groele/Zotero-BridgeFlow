@@ -112,7 +112,7 @@ export function handleWordCiteReceiptAction(
 ): void {
 	const win = st.root.ownerDocument?.defaultView ?? undefined;
 	if (act.kind === 'undo-ignore-reminder' && act.reminderKey) {
-		host.services.reminders.setIgnored(act.reminderKey, false);
+		for (const key of act.reminderKey.split(',')) host.services.reminders.setIgnored(key, false);
 		host.setReceipt({ text: '', tone: 'none' });
 		host.renderAllBodies();
 		return;
@@ -189,7 +189,7 @@ export function handleWordCiteIgnoreReminder(
 	st: WordCiteBodyState,
 	zh: boolean,
 ): void {
-	const key = host.services.reminders.setIgnored(rec.item || rec.cacheKey, true);
+	const key = rec.ignoreKeys.map(k => host.services.reminders.setIgnored(k, true)).join(',');
 	host.reminderState.lastUndoKey = key;
 	host.setReceipt(formatIgnoreReminderReceipt(key, zh), st);
 	host.renderAllBodies();

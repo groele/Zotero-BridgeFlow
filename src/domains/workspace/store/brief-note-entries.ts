@@ -265,6 +265,11 @@ function resolveLocalItemForImportedEntry(entry: BriefNoteEntry, candidatePool?:
 	return null;
 }
 
+// Editing limits apply to new input. Do not shorten existing notes during import or disk hydration.
+function restoredNote(raw: string): string {
+	return raw.length > MAX_BRIEF_NOTE_LENGTH ? (raw.trim() ? raw : '') : normalizeBriefNoteText(raw);
+}
+
 export function mergePortableBriefNotes(
 	target: Pick<WorkspaceState, 'remarks' | 'remarkModes' | 'briefNoteEntries'>,
 	incoming: BriefNotesState,
@@ -277,7 +282,7 @@ export function mergePortableBriefNotes(
 		const entries = ensureEntriesMap(target);
 		const boundForeignIDs = new Set<number>();
 		for (const inc of Object.values(incoming.entries)) {
-			const normText = normalizeBriefNoteText(inc.text);
+			const normText = restoredNote(inc.text);
 			if (!normText) continue;
 			if (inc.itemID && inc.itemKey) boundForeignIDs.add(inc.itemID);
 			const localItem = resolveLocalItemForImportedEntry(inc, candidateItems);
@@ -310,7 +315,7 @@ export function mergePortableBriefNotes(
 		for (const [k, rem] of Object.entries(incoming.remarks || {})) {
 			const m = /^item:(\d+)$/.exec(k);
 			if (m && boundForeignIDs.has(Number(m[1]))) continue;
-			const norm = normalizeBriefNoteText(rem);
+			const norm = restoredNote(rem);
 			if (norm && (overwriteNewer || !target.remarks[k])) {
 				if (target.remarks[k] !== norm) {
 					target.remarks[k] = norm;
@@ -320,7 +325,7 @@ export function mergePortableBriefNotes(
 		}
 	} else {
 		for (const [k, rem] of Object.entries(incoming.remarks || {})) {
-			const norm = normalizeBriefNoteText(rem);
+			const norm = restoredNote(rem);
 			if (norm && (overwriteNewer ? target.remarks[k] !== norm : !target.remarks[k])) {
 				target.remarks[k] = norm;
 				changed = true;

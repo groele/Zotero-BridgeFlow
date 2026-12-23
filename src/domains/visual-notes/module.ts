@@ -1,3 +1,4 @@
+import { librarySelected } from '../../services/host/library-tabs.ts';
 import { openLibraryItem } from '../../services/open-library-item.ts';
 import { loadStatusOwnership } from '../../services/status-ownership.ts';
 import { closeHubPage } from './hub/hub-page.ts';
@@ -206,7 +207,7 @@ export class VisualNotesDomainModule implements DomainModule {
 		if (!this.windows.size || this.galleryBoard.hasOpenGallery()) return true;
 		for (const w of this.windows) {
 			const sel = (w as any)?.Zotero_Tabs?.selectedID;
-			if (!sel || sel === 'zotero-pane') return true;
+			if (!sel || librarySelected(w)) return true;
 		}
 		return false;
 	}

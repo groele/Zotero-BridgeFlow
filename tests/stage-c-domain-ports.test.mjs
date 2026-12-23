@@ -357,6 +357,10 @@ test('Stage C: WordCiteSectionController uses WordCitePort & WorkspacePort direc
 		const refreshBtn = findByClass(body, 'zbf-word-refresh-action');
 		const orphanActionBtn = findByClass(body, 'zbf-wc-orphan-btn');
 
+		assert.match(readText(insertBtn), /插入引文|合并插入/);
+		assert.match(readText(refreshBtn), /刷新/);
+		assert.ok(findByClass(insertBtn, 'zbf-wc-tile-icon'));
+		assert.ok(findByClass(refreshBtn, 'zbf-wc-tile-icon'));
 		// 1. Direct insert via citeItemsInWord / insertBtn
 		insertBtn.click();
 		await new Promise((r) => setTimeout(r, 0));

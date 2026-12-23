@@ -47,7 +47,7 @@ export function createResearchController(kernel: PluginKernel, store: WorkspaceS
 	const unwatch = kernel.prefs.observeKeys([
 		'workspace.research.enable', 'workspace.research.search', 'workspace.research.views', 'workspace.research.export',
 		'workspace.research.figures', 'workspace.research.resume', 'workspace.research.compare', 'workspace.research.audit',
-		'workspace.research.claims', 'workspace.research.review',
+		'workspace.research.matchUnits', 'workspace.research.manuscripts', 'workspace.research.claims', 'workspace.research.review',
 	], () => {
 		for (const panel of [...panels.values()]) panel.close();
 	});

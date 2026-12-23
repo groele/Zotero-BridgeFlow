@@ -45,21 +45,27 @@ export interface WordStatStripModel {
 	readonly tooltip: string;
 }
 
+// Each published session has an immutable badge map. Selection changes reuse its total.
+const citationTotals = new WeakMap<CitationSnapshotPayload['byItemID'], number>();
 export function buildWordStatStrip(zh: boolean, snap: CitationSnapshotPayload | null): WordStatStripModel {
 	if (!snap?.activeSessionID) {
 		return {
-			citedValue: '—', citedLabel: zh ? '已引用文献' : 'Cited Items',
+			citedValue: '—', citedLabel: zh ? '已引用文献' : 'Cited refs',
 			inTextValue: '—', inTextLabel: zh ? '文内引用' : 'In-Text',
 			orphanValue: '—', orphanLabel: zh ? '待找回' : 'Broken',
 			orphanWarn: false, tooltip: zh ? '暂未检测到活动 Word 文档会话' : 'No active Word session detected',
 		};
 	}
-	let inTextTotal = 0;
-	for (const b of snap.byItemID.values()) inTextTotal += Math.max(1, Number(b.occurrences ?? 1));
+	let inTextTotal = citationTotals.get(snap.byItemID);
+	if (inTextTotal === undefined) {
+		inTextTotal = 0;
+		for (const b of snap.byItemID.values()) inTextTotal += Math.max(1, Number(b.occurrences ?? 1));
+		citationTotals.set(snap.byItemID, inTextTotal);
+	}
 	const orphanCount = snap.orphans?.length ?? 0;
 	inTextTotal += orphanCount;
 	return {
-		citedValue: String(snap.totalCitedCount), citedLabel: zh ? '已引用文献' : 'Cited Items',
+		citedValue: String(snap.totalCitedCount), citedLabel: zh ? '已引用文献' : 'Cited refs',
 		inTextValue: String(inTextTotal), inTextLabel: zh ? '文内引用' : 'In-Text',
 		orphanValue: String(orphanCount), orphanLabel: zh ? '待找回' : 'Broken',
 		orphanWarn: orphanCount > 0,
@@ -73,8 +79,6 @@ export interface CurrentCiteCardDisplay {
 	readonly kicker: string;
 	readonly freqText: string;
 	readonly freqUncited: boolean;
-	readonly badgeText: string;
-	readonly badgeCited: boolean;
 	readonly title: string;
 	readonly submeta: string;
 	readonly tooltip: string;
@@ -88,11 +92,9 @@ export function buildCurrentCiteDisplay(
 ): CurrentCiteCardDisplay {
 	if (!items.length) {
 		return {
-			kicker: zh ? '当前选中文献' : 'Selected Item',
+			kicker: '',
 			freqText: '',
 			freqUncited: false,
-			badgeText: '',
-			badgeCited: false,
 			title: zh ? '请选择文献条目以插入 Word 引文' : 'Select an item to insert a Word citation',
 			submeta: '',
 			tooltip: '',
@@ -105,8 +107,6 @@ export function buildCurrentCiteDisplay(
 		: (zh ? `共选 ${items.length} 篇文献${subParts.length ? ` · 首篇：${subParts.join(' · ')}` : ''}` : `${items.length} selected${subParts.length ? ` · ${subParts.join(' · ')}` : ''}`);
 	const title = first.title || (zh ? '未命名文献' : 'Untitled item');
 
-	let badgeText = '';
-	let badgeCited = false;
 	let freqText = '';
 	let freqUncited = false;
 	if (snap?.activeSessionID) {
@@ -114,18 +114,14 @@ export function buildCurrentCiteDisplay(
 			const b = snap.byItemID.get(ids[0]);
 			if (b) {
 				const occ = Math.max(1, Number(b.occurrences ?? 1));
-				badgeText = `[${b.ordinal}]`;
-				badgeCited = true;
 				freqText = zh ? `文内已引 ${occ} 处` : `Cited ${occ}×`;
 			} else {
 				freqUncited = true;
 				freqText = zh ? '尚未引用' : 'Uncited';
 			}
 		} else if (ids.length > 1) {
-			const cited = ids.map((id) => snap.byItemID.get(id)).filter((b): b is NonNullable<typeof b> => Boolean(b)).sort((a, b) => a.ordinal - b.ordinal);
+			const cited = ids.filter(id => snap.byItemID.has(id));
 			if (cited.length) {
-				badgeText = `[${cited.slice(0, 3).map((b) => b.ordinal).join(', ')}${cited.length > 3 ? '…' : ''}]`;
-				badgeCited = true;
 				freqText = zh ? `已引 ${cited.length}/${ids.length} 篇` : `${cited.length}/${ids.length} cited`;
 			} else {
 				freqUncited = true;
@@ -135,11 +131,9 @@ export function buildCurrentCiteDisplay(
 	}
 
 	return {
-		kicker: items.length > 1 ? (zh ? `当前已选 ${items.length} 篇文献` : `${items.length} Items Selected`) : (zh ? '当前选中文献' : 'Selected Item'),
+		kicker: items.length > 1 ? (zh ? `当前已选 ${items.length} 篇文献` : `${items.length} Items Selected`) : (zh ? '当前选中文献' : 'Selected item'),
 		freqText,
 		freqUncited,
-		badgeText,
-		badgeCited,
 		title,
 		submeta,
 		tooltip: [title, submeta].filter(Boolean).join('\n'),
@@ -199,7 +193,9 @@ export function assembleWordCiteViewModel(params: {
 	pending: boolean;
 	orphanState: OrphanSelectionState;
 	reminderState: ReminderUiState;
+	ignoreRevision?: number;
 	isReminderIgnored: (item: any) => boolean;
+	retire?: (prefix: string, remaining: string[], protectedCodes: string[]) => void;
 	receipt: ReceiptState;
 }): { vm: WordCiteViewModel; matchedGroup: WorkspaceGroupSummary | null; summary: string } {
 	const {
@@ -238,7 +234,8 @@ export function assembleWordCiteViewModel(params: {
 		strictOnlineFirst: Boolean(getPref('inspector.wordCite.reminderStrictOnlineFirst')),
 	};
 	const preReminders = buildMetadataRemindersModel({
-		zh, snap, selectedItems: items, isIgnored: isReminderIgnored,
+		zh, snap, selectedItems: items, isIgnored: isReminderIgnored, ignoreRevision: params.ignoreRevision,
+		byIssue: getPref('inspector.wordCite.ignoreByIssue') !== false, retire: params.retire,
 		expanded: reminderState.expanded, filter: reminderState.filter, rules: reminderRules,
 	});
 	reminderState.syncAutoExpand(Boolean(getPref('inspector.wordCite.reminderAutoExpand')), preReminders.activeSig);
@@ -248,18 +245,15 @@ export function assembleWordCiteViewModel(params: {
 
 	const docName = hasSession ? (snap!.activeDocumentName || 'Word') : (zh ? '未连接 Word' : 'No Word session');
 	const { stem: docStem, ext: docExt } = hasSession ? splitWordDocName(docName) : { stem: docName, ext: '' };
-	const singleBadge = hasSession && itemIDs.length === 1 ? snap!.byItemID.get(itemIDs[0]) : undefined;
 	const insertLabel = itemIDs.length > 1
 		? (zh ? `合并插入 ${itemIDs.length} 篇引文到 Word` : `Insert ${itemIDs.length} Citations in Word`)
-		: singleBadge
-			? (zh ? `插入到 Word 光标处 · [${singleBadge.ordinal}]` : `Insert at Word Cursor · [${singleBadge.ordinal}]`)
-			: (zh ? '插入到 Word 光标处' : 'Insert at Word Cursor');
+		: (zh ? '插入到 Word 光标处' : 'Insert at Word Cursor');
 
 	const isDelayedUpdates = Boolean(hasSession && snap?.delayCitationUpdates);
 	const docStatusText = hasSession
 		? (isDelayedUpdates
 			? (sessionCount >= 2 ? (zh ? `延迟更新 · 共 ${sessionCount} 个文档` : `Delayed · ${sessionCount} docs`) : (zh ? '延迟更新模式 (需刷新同步)' : 'Delayed updates (Refresh to sync)'))
-			: (sessionCount >= 2 ? (zh ? `实时同步 · 共 ${sessionCount} 个文档` : `Live · ${sessionCount} docs`) : (zh ? '实时同步中' : 'Live sync')))
+			: (sessionCount >= 2 ? (zh ? `已连接 · 共 ${sessionCount} 个文档` : `Connected · ${sessionCount} docs`) : (zh ? '已连接 Word' : 'Word connected')))
 		: (pending
 			? (zh ? '正在同步活跃 Word 文档…' : 'Syncing active Word document…')
 			: (zh ? '等待活跃 Word 文档同步…' : 'Waiting for active Word document…'));

@@ -1,6 +1,6 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-export type WordCiteIconName = 'word' | 'refresh' | 'switch' | 'chevron';
+export type WordCiteIconName = 'word' | 'insert' | 'refresh' | 'switch' | 'chevron';
 
 interface SvgShapeSpec {
 	readonly tag: 'path' | 'rect';
@@ -18,6 +18,10 @@ const WORD_SHAPES: readonly SvgShapeSpec[] = [
 ];
 
 const STROKE_ICON_PATHS: Readonly<Record<Exclude<WordCiteIconName, 'word'>, { viewBox: string; paths: readonly string[] }>> = {
+	insert: {
+		viewBox: '0 0 16 16',
+		paths: ['M2 4h11M2 8h6M2 12h4M12 8v6m-3-3h6'],
+	},
 	refresh: {
 		viewBox: '0 0 14 14',
 		paths: [
@@ -71,5 +75,22 @@ export function createWordCiteSvgIcon(doc: Document, name: WordCiteIconName, cls
 		path.setAttribute('stroke-linejoin', 'round');
 		svg.appendChild(path);
 	}
+	return svg;
+}
+
+/** Shared 26px action badge geometry, independent of Zotero MetaFlow at runtime. */
+export function createActionBadge(doc: Document): Element {
+	const svg = createSvgNode(doc, 'svg');
+	svg.setAttribute('viewBox', '0 0 36 36');
+	svg.setAttribute('width', '26');
+	svg.setAttribute('height', '26');
+	const path = createSvgNode(doc, 'path');
+	path.setAttribute('d', 'M16.2 2.4Q18 1.35 19.8 2.4L30.2 8.4Q32 9.45 32 11.55V24.45Q32 26.55 30.2 27.6L19.8 33.6Q18 34.65 16.2 33.6L5.8 27.6Q4 26.55 4 24.45V11.55Q4 9.45 5.8 8.4Z');
+	path.setAttribute('fill', 'currentColor');
+	path.setAttribute('fill-opacity', '.11');
+	path.setAttribute('stroke', 'currentColor');
+	path.setAttribute('stroke-opacity', '.3');
+	path.setAttribute('stroke-width', '1.4');
+	svg.appendChild(path);
 	return svg;
 }

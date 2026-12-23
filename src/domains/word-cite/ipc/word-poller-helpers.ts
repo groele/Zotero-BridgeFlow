@@ -5,17 +5,17 @@ export function extractDirectDocCandidate(session: any, docObj?: any): string {
 	const doc = docObj ?? session?._doc ?? session?.doc;
 	const desc = typeof doc === 'object' && doc !== null ? doc : undefined;
 	const candidates = [
-		typeof doc === 'string' ? doc : null,
-		desc?.docId, desc?.documentPath, desc?.documentName, desc?.fullName,
-		desc?.filePath, desc?.path, desc?.url, desc?.uri, desc?.filename, desc?.title, desc?.name,
-		session?.docId, session?.documentPath, session?.documentName,
-		session?.filePath, session?.path, session?.title, session?.name,
+		desc?.documentPath, desc?.fullName, desc?.filePath, desc?.path, desc?.url, desc?.uri,
+		session?.documentPath, session?.filePath, session?.path, session?.fullName,
+		desc?.documentName, desc?.filename, session?.documentName,
+		desc?.title, desc?.name, session?.title, session?.name,
 	];
-	for (const c of candidates) {
-		if (typeof c === 'string' && c.trim() && c.trim() !== '__doc__' && !/\.app\/?$/i.test(c.trim())) {
-			return c.trim();
-		}
-	}
+	const valid = (c: unknown): c is string => typeof c === 'string' && Boolean(c.trim()) &&
+		c.trim() !== '__doc__' && c.trim() !== session?.sessionID && !/\.app\/?$/i.test(c.trim());
+	// Some Word adapters expose a document token instead of a path in docId.
+	const paths = [doc, desc?.docId, session?.docId].filter(valid)
+		.filter(c => /[\\/]|\.doc[xm]?$|\.dot[xm]?$|\.rtf$|\.odt$/i.test(c.trim()));
+	for (const c of [...candidates, ...paths]) if (valid(c)) return c.trim();
 	return '';
 }
 
@@ -31,11 +31,12 @@ export function resolveSessionDocumentPath(
 	},
 ): string {
 	const direct = extractDirectDocCandidate(session);
-	if (direct) {
+	if (direct && direct !== sessionID) {
 		state.docPathBySession.set(sessionID, direct);
 		return direct;
 	}
-	const cached = state.docPathBySession.get(sessionID);
+	const prior = state.docPathBySession.get(sessionID);
+	const cached = prior === sessionID ? undefined : prior;
 	if (cached && !cached.startsWith('window-title:')) return cached;
 	const now = Date.now();
 	if (cached && cached.startsWith('window-title:') && state.idleRounds > 0 && now - (state.lastWinProbeAt.get(sessionID) ?? 0) < 15_000) {

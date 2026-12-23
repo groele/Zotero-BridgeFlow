@@ -48,34 +48,20 @@ function clearChildren(el: HTMLElement): void {
 
 export const REMINDERS_CARD_CSS = `
 /* 5. In-place Collapsible Reminder Card (Concept A Visuals, Zero Extra Sub-page) */
-.zbf-wc-rem-card {
-	box-sizing: border-box; border-radius: 8px;
-	border: 1px solid var(--zbf-wc-line); background: var(--zbf-wc-card);
-	box-shadow: 0 1px 2px light-dark(rgba(18, 32, 54, 0.03), rgba(0, 0, 0, 0.16));
-	overflow: hidden; min-width: 0; max-width: 100%;
-	transition: border-color 120ms ease, background-color 120ms ease;
-}
-.zbf-wc-rem-card.is-warn.is-closed {
-	background: var(--zbf-wc-warn-bg); border-color: var(--zbf-wc-warn-bd);
-}
-.zbf-wc-rem-card.is-warn:not(.is-closed) {
-	border-color: var(--zbf-wc-warn-bd);
-}
+.zbf-wc-rem-card { overflow: hidden; }
 .zbf-wc-rem-entry {
 	appearance: none; box-sizing: border-box; width: 100%;
-	display: flex; align-items: center; gap: 6.5px; padding: 7px 9px;
+	display: flex; align-items: center; gap: 8px; padding: 7px 10px; margin: 0; min-height: 0; height: auto; max-height: none;
 	border: 0; background: transparent; color: var(--zbf-wc-fg);
-	text-align: left; cursor: pointer; font-family: inherit; font-size: 11px; font-weight: 550; line-height: 1.35; min-width: 0;
+	text-align: left; cursor: pointer; font-family: inherit; font-size: 12px; font-weight: 400; line-height: 1.45; min-width: 0;
 	transition: background-color 120ms ease;
 }
 .zbf-wc-rem-entry:hover { background: light-dark(rgba(0, 0, 0, 0.025), rgba(255, 255, 255, 0.04)); }
-.zbf-wc-rem-card.is-warn .zbf-wc-rem-entry {
-	background: var(--zbf-wc-warn-bg); color: var(--zbf-wc-warn-fg);
+.zbf-wc-rem-card.is-warn .zbf-wc-rem-entry-title { color:var(--zbf-wc-warn-fg); }
+.zbf-wc-rem-entry .zbf-wc-badge:is(.is-ok,.is-warn) {
+	flex: 0 0 7px; min-width: 7px; height: 7px; padding: 0; font-size: 0; background: var(--accent-green,#16a34a);
 }
-.zbf-wc-rem-card.is-warn .zbf-wc-rem-entry:hover { filter: brightness(0.98); }
-.zbf-wc-rem-card.is-warn .zbf-wc-rem-entry-title { font-weight: 500; color: var(--zbf-wc-warn-fg); }
-.zbf-wc-rem-card.is-warn .zbf-wc-rem-entry-act,
-.zbf-wc-rem-card.is-warn .zbf-wc-rem-arrow { color: var(--zbf-wc-warn-fg); }
+.zbf-wc-rem-entry .zbf-wc-badge.is-warn { background: var(--accent-orange,#d97706); }
 .zbf-wc-rem-entry-title { min-width: 0; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zbf-wc-rem-entry-act { flex: none; font-size: 10px; color: var(--zbf-wc-fg-muted); white-space: nowrap; }
 .zbf-wc-rem-arrow {
@@ -122,7 +108,7 @@ export const REMINDERS_CARD_CSS = `
 }
 .zbf-wc-rem-row.is-clickable { cursor: pointer; }
 .zbf-wc-rem-row.is-clickable:hover {
-	border-color: light-dark(rgba(37, 95, 179, 0.36), rgba(105, 170, 255, 0.44));
+	border-color: var(--zbf-wc-line-strong);
 }
 .zbf-wc-rem-top { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .zbf-wc-rem-type {
@@ -136,7 +122,7 @@ export const REMINDERS_CARD_CSS = `
 .zbf-wc-field-tags { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .zbf-wc-field-tag {
 	padding: 1px 5px; border-radius: 3.5px; font-size: 9.5px; line-height: 1.35;
-	background: var(--zbf-wc-warn-bg); border: 1px solid var(--zbf-wc-warn-bd); color: var(--zbf-wc-warn-fg);
+	background: var(--zbf-wc-warn-bg); border: 1px solid var(--zbf-wc-line); color: var(--zbf-wc-warn-fg);
 }
 .zbf-wc-field-tag.is-soft {
 	background: var(--zbf-wc-well-soft); border-color: var(--zbf-wc-line); color: var(--zbf-wc-fg-muted);
@@ -232,7 +218,7 @@ export function renderReminderCardDom(
 
 	clearChildren(refs.listEl);
 	if (model.rows.length === 0) {
-		const isCleanOk = model.filter === 'active' && model.ignoredCount === 0 && model.checkedCount > 0;
+		const isCleanOk = model.headerBadgeTone === 'ok' && model.filter === 'active' && model.ignoredCount === 0 && model.checkedCount > 0;
 		const empty = createEl(doc, 'div', `zbf-wc-rem-empty${isCleanOk ? ' is-ok' : ''}`);
 		empty.textContent = model.emptyText;
 		refs.listEl.appendChild(empty);
@@ -260,6 +246,21 @@ export function renderReminderCardDom(
 		for (const f of rec.fields) {
 			const pill = createEl(doc, 'span', `zbf-wc-field-tag${f.kind === 'suggested' ? ' is-soft' : ''}`);
 			pill.textContent = f.text;
+			if (f.issue && rec.ignoreKeys.length > 1) {
+				const key = rec.ignoreKeys.find(k => k.endsWith(':' + f.issue));
+				if (key) {
+					const single = createEl(doc, 'button', 'zbf-wc-rem-act');
+					single.type = 'button';
+					single.textContent = rec.ignored ? '↶' : '×';
+					single.title = (rec.ignored ? (zh ? '仅恢复 ' : 'Restore only ') : (zh ? '仅忽略 ' : 'Ignore only ')) + f.text;
+					single.setAttribute('aria-label', single.title);
+					single.addEventListener('click', ev => {
+						ev.stopPropagation();
+						(rec.ignored ? cb.onRestoreItem : cb.onIgnoreItem)({ ...rec, ignoreKeys: [key] });
+					});
+					pill.appendChild(single);
+				}
+			}
 			tags.appendChild(pill);
 		}
 

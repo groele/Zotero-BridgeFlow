@@ -10,7 +10,7 @@ export function splitBatchLookupLines(raw: string): string[] {
 		.split(/\r?\n+/)
 		.map((l) => l.trim())
 		.filter((l) => l.length >= 8);
-	return lines.length >= 2 ? lines.slice(0, 20) : [];
+	return lines.length >= 2 ? lines : [];
 }
 
 export function buildExternalIdentifierLink(parsed?: { readonly doi?: string; readonly arxiv?: string } | null): {
@@ -75,8 +75,14 @@ export interface BatchLookupLineResult {
 	readonly best?: LookupCandidate;
 }
 
+function isVerified(entry: BatchLookupLineResult): boolean {
+	return entry.outcome.candidates.length === 1 && Boolean(entry.best && entry.best.itemID > 0 &&
+		(entry.best.source === 'doi' || entry.best.source === 'physical-exact'));
+}
+
 export async function executeBatchLookup(opts: {
 	readonly explain?: boolean;
+	readonly skipped?: number;
 	readonly lines: readonly string[];
 	readonly doc: Document;
 	readonly statusDiv: HTMLElement;
@@ -97,14 +103,29 @@ export async function executeBatchLookup(opts: {
 		: `Looking up ${lines.length} citations…`;
 
 	const results: BatchLookupLineResult[] = [];
+	const matched = new Set<number>();
+	let verified = 0;
 	for (const line of lines) {
 		if (signal.aborted || !isActive()) return;
-		const outcome = await engine.resolveRich(line, { libraryID, signal, useHistory });
-		results.push({ raw: line, outcome, best: outcome.candidates[0] });
+		if (results.length && results.length % 20 === 0) {
+			statusDiv.textContent = zh ? `正在反查 · ${results.length} / ${lines.length}` : `Checking · ${results.length} / ${lines.length}`;
+			await new Promise<void>(done => setTimeout(done, 0));
+			if (signal.aborted || !isActive()) return;
+		}
+		// History is useful for navigation, but cannot establish library-wide uniqueness.
+		let outcome = await engine.resolveRich(line, { libraryID, signal, useHistory });
+		if (outcome.historyMatched && !signal.aborted && isActive()) {
+			const live = await engine.resolveRich(line, { libraryID, signal, useHistory: false });
+			if (live.candidates.length) outcome = live;
+		}
+		const best = outcome.candidates[0];
+		const entry = { raw: line, outcome, best };
+		results.push(entry);
+		if (isVerified(entry)) { matched.add(best.itemID); verified++; }
 	}
 	if (signal.aborted || !isActive()) return;
-
-	const matchedIDs = [...new Set(results.filter(r => r.outcome.candidates.length === 1 && (r.best?.source === "doi" || r.best?.source === "physical-exact")).map((r) => r.best?.itemID || 0).filter((id) => id > 0))];
+	const matchedIDs = [...matched];
+	const skipped = opts.skipped ?? 0;
 	clearLookupResult(statusDiv);
 
 	const card = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
@@ -112,12 +133,16 @@ export async function executeBatchLookup(opts: {
 	const head = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
 	head.className = 'viewflow-lookup-card-head';
 	head.textContent = zh
-		? `批量反查完成：命中 ${matchedIDs.length} / 共 ${results.length} 条`
-		: `Batch lookup: matched ${matchedIDs.length} / ${results.length}`;
+		? `批量反查完成：核实 ${verified} / ${results.length} 条 · 去重 ${matchedIDs.length} 篇${skipped ? ` · 略过短行 ${skipped}` : ""}`
+		: `Batch lookup: verified ${verified} / ${results.length} · ${matchedIDs.length} unique${skipped ? ` · ${skipped} short lines skipped` : ""}`;
 	card.appendChild(head);
 
 	const ul = doc.createElementNS(HTML_NS, 'ul');
-	for (const entry of results) {
+	for (const [index, entry] of results.entries()) {
+		if (index && index % 100 === 0) {
+			await new Promise<void>(done => setTimeout(done, 0));
+			if (signal.aborted || !isActive()) return;
+		}
 		const li = doc.createElementNS(HTML_NS, 'li');
 		const btn = doc.createElementNS(HTML_NS, 'button') as HTMLButtonElement;
 		btn.type = 'button';
@@ -138,7 +163,7 @@ export async function executeBatchLookup(opts: {
 			}
 		}
 		if (entry.best) {
-			const eligible = entry.outcome.candidates.length === 1 && ['doi','physical-exact'].includes(entry.best.source);
+			const eligible = isVerified(entry);
 			btn.textContent = (eligible ? '✓ ' : '△ ') + entry.best.title + (opts.explain === false ? '' : ' · ' + entry.best.source + ' · ' + entry.best.score)
 				+ (eligible ? '' : (zh ? ' · 需核实，已排除' : ' · Review, excluded'));
 			li.appendChild(btn);

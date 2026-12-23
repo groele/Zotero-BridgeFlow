@@ -8,7 +8,7 @@ function switches(...ns:string[]): ReadonlyArray<readonly [string,PrefKey]> {
 }
 export const IMAGES_GALLERY_TOOL_SWITCH_CONTROLS=switches('paletteLink','assetBackup');
 export const IMAGES_GALLERY_WORKFLOW_SWITCH_CONTROLS=switches('healthCheck','handout');
-const ctrls=[...IMAGES_GALLERY_TOOL_SWITCH_CONTROLS,...IMAGES_GALLERY_WORKFLOW_SWITCH_CONTROLS,...switches('siNavigation','projectView','largeLibrary')];
+const ctrls=[...IMAGES_GALLERY_TOOL_SWITCH_CONTROLS,...IMAGES_GALLERY_WORKFLOW_SWITCH_CONTROLS,...switches('siNavigation','siSelection','projectView','largeLibrary')];
 const syncKeys: readonly PrefKey[]=['modules.images.enable','modules.colorStudio.enable','visualNotes.figureInspector.enable','workspace.research.figures',...ctrls.map(p=>p[1])];
 
 interface ImagesAppLike {

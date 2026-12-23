@@ -11,6 +11,7 @@ const evidence = v.strictObject({
 const data = v.strictObject({
 	version: v.literal(1), revisions: v.record(text, v.array(revision)),
 	rows: v.array(evidence), views: v.record(text, text),
+	manuscriptTargets: v.optional(v.array(v.strictObject({ project: text, item: v.pipe(text, v.regex(/^\d+:[a-zA-Z0-9_]+$/)) }))),
 });
 
 export type ResearchData = v.InferOutput<typeof data>;

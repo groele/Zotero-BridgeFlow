@@ -8,7 +8,7 @@
 			<html:div class="zbf-title-left">
 				<html:img class="zbf-brand-icon" alt=""/>
 				<html:h1 id="zbf-settings-title" data-l10n-id="zbf-prefs-title"/>
-				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"4.0.7"}'>v4.0.7</html:span>
+				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"4.5.6"}'>v4.5.6</html:span>
 			</html:div>
 			<html:span id="zbf-prefs-status" class="zbf-status-pill" role="status" aria-live="polite" data-l10n-id="zbf-prefs-status-ready"/>
 		</html:div>
@@ -159,6 +159,8 @@
 							<checkbox id="zbf-option-workspace-research-resume" preference="extensions.zotero.bridgeflow.workspace.research.resume" native="true" data-l10n-id="zbf-option-workspace-research-resume"/>
 							<checkbox id="zbf-option-workspace-research-compare" preference="extensions.zotero.bridgeflow.workspace.research.compare" native="true" data-l10n-id="zbf-option-workspace-research-compare"/>
 							<checkbox id="zbf-option-workspace-research-audit" preference="extensions.zotero.bridgeflow.workspace.research.audit" native="true" data-l10n-id="zbf-option-workspace-research-audit"/>
+							<checkbox id="zbf-option-workspace-research-manuscripts" preference="extensions.zotero.bridgeflow.workspace.research.manuscripts" native="true" data-l10n-id="zbf-option-workspace-research-manuscripts"/>
+							<checkbox id="zbf-option-workspace-research-match-units" preference="extensions.zotero.bridgeflow.workspace.research.matchUnits" native="true" data-l10n-id="zbf-option-workspace-research-match-units"/>
 							<checkbox id="zbf-option-workspace-research-claims" preference="extensions.zotero.bridgeflow.workspace.research.claims" native="true" data-l10n-id="zbf-option-workspace-research-claims"/>
 							<checkbox id="zbf-option-workspace-research-review" preference="extensions.zotero.bridgeflow.workspace.research.review" native="true" data-l10n-id="zbf-option-workspace-research-review"/>
 						</html:div>
@@ -274,6 +276,7 @@
 								<checkbox preference="extensions.zotero.bridgeflow.workspace.hoverPreviewShowHeatmap" native="true" data-l10n-id="zbf-pref-ws-hover-heatmap"/>
 							</html:div>
 						</html:div>
+						<checkbox id="zbf-chk-smart-locate" preference="extensions.zotero.bridgeflow.workspace.smartLocate" native="true" data-l10n-id="zbf-pref-smart-locate"/>
 						<checkbox preference="extensions.zotero.bridgeflow.workspace.enableSpotlight" native="true" data-l10n-id="zbf-pref-ws-spotlight"/>
 						<html:div id="zbf-sub-spotlight-cfg" class="zbf-sub-stack">
 						<checkbox id="zbf-option-workspace-annotationsearch" preference="extensions.zotero.bridgeflow.workspace.annotationSearch" native="true" data-l10n-id="zbf-option-workspace-annotationsearch"/>
@@ -281,6 +284,8 @@
 								<label data-l10n-id="zbf-pref-ws-spotlight-max" control="zbf-num-spotlight-max"/>
 								<html:input id="zbf-num-spotlight-max" class="zbf-num-input" type="number" min="10" max="100" value="40" data-zbf-pref="workspace.spotlightMaxResults"/>
 							</html:div>
+							<checkbox preference="extensions.zotero.bridgeflow.workspace.libraryTabs" native="true" data-l10n-id="zbf-pref-library-tabs"/>
+							<checkbox preference="extensions.zotero.bridgeflow.workspace.comparePages" native="true" data-l10n-id="zbf-pref-compare-pages"/>
 							<checkbox preference="extensions.zotero.bridgeflow.workspace.spotlightIncludeCommands" native="true" data-l10n-id="zbf-pref-ws-spotlight-cmds"/>
 						</html:div>
 					</html:div>
@@ -570,6 +575,8 @@
 							<html:div class="zbf-check-grid-2">
 								<checkbox preference="extensions.zotero.bridgeflow.inspector.wordCite.showDocSwitcher" native="true" data-l10n-id="zbf-pref-wc-panel-doc"/>
 								<checkbox preference="extensions.zotero.bridgeflow.inspector.wordCite.showSummaryCounts" native="true" data-l10n-id="zbf-pref-wc-panel-counts"/>
+								<checkbox id="zbf-chk-wc-overview" preference="extensions.zotero.bridgeflow.inspector.wordCite.showOverview" native="true" data-l10n-id="zbf-pref-wc-panel-overview"/>
+								<checkbox id="zbf-chk-wc-keywords" preference="extensions.zotero.bridgeflow.inspector.wordCite.showKeywords" native="true" data-l10n-id="zbf-pref-wc-panel-keywords"/>
 								<checkbox preference="extensions.zotero.bridgeflow.inspector.wordCite.showGroupSynergy" native="true" data-l10n-id="zbf-pref-wc-panel-group"/>
 								<checkbox preference="extensions.zotero.bridgeflow.inspector.wordCite.showCollectionLink" native="true" data-l10n-id="zbf-pref-wc-panel-col"/>
 								<checkbox preference="extensions.zotero.bridgeflow.inspector.wordCite.showOrphanRecovery" native="true" data-l10n-id="zbf-pref-wc-orphan-card"/>
@@ -594,6 +601,7 @@
 								</menulist>
 							</html:div>
 							<checkbox preference="extensions.zotero.bridgeflow.inspector.wordCite.reminderAutoExpand" native="true" data-l10n-id="zbf-pref-wc-rem-expand"/>
+							<checkbox preference="extensions.zotero.bridgeflow.inspector.wordCite.ignoreByIssue" native="true" data-l10n-id="zbf-pref-wc-rem-by-issue"/>
 							<html:div class="zbf-check-grid-2">
 								<checkbox preference="extensions.zotero.bridgeflow.inspector.wordCite.reminderCheckCreatorsYear" native="true" data-l10n-id="zbf-pref-wc-rem-creators"/>
 								<checkbox preference="extensions.zotero.bridgeflow.inspector.wordCite.reminderCheckVenue" native="true" data-l10n-id="zbf-pref-wc-rem-venue"/>
@@ -903,6 +911,7 @@
 						<html:div id="zbf-sub-images-si-navigation" class="zbf-item-group">
 							<checkbox id="zbf-chk-images-si-navigation" preference="extensions.zotero.bridgeflow.images.gallery.siNavigation" native="true" data-l10n-id="zbf-pref-images-si-navigation"/>
 							<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-images-si-navigation"/>
+							<checkbox id="zbf-chk-images-si-selection" preference="extensions.zotero.bridgeflow.images.gallery.siSelection" native="true" data-l10n-id="zbf-pref-images-si-selection"/>
 						</html:div>
 					</html:div>
 					<html:details id="zbf-card-images-extract" class="zbf-adv-details">

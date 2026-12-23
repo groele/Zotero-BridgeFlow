@@ -1,3 +1,4 @@
+import { isLibraryRecord } from '../../../services/host/library-tabs.ts';
 import { tLocale } from '../../../kernel/locale.ts';
 import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
 import type { SpotlightItemResult } from '../../../kernel/types.ts';
@@ -29,20 +30,37 @@ function jumpToReaderAnnotation(win: Window, tabID: string, attachmentID: number
 	if (attachmentID > 0) void openAttachmentReaderTab(attachmentID, loc);
 }
 
-export function searchOpenTabAnnotations(
+interface SearchSubset {
+	query: string;
+	title: string;
+	colors: string;
+	hits: { annotationText?: string; annotationComment?: string; annotationColor?: string; annotationPageLabel?: string;
+		annotationPosition?: unknown; key?: string; deleted?: boolean }[];
+}
+
+export class AnnotationSearchCache {
+	subsets = new WeakMap<object, SearchSubset>();
+	clear(): void { this.subsets = new WeakMap(); }
+}
+
+function* scanAnnotations(
 	rawQuery: string,
 	win: Window,
 	prefs: UnifiedPrefService,
 	store: WorkspaceStateStore,
 	tabs: WorkspaceTabController,
 	limit: number,
-): SpotlightItemResult[] {
+	cache?: AnnotationSearchCache,
+): Generator<void, SpotlightItemResult[]> {
+	const subsets = cache?.subsets;
 	const query = rawQuery.trim().toLowerCase();
 	const tokens = query ? query.split(/\s+/).filter(Boolean) : [];
-	const candidateTabs = getHostTabs(win).filter((t) => t.type !== 'library' && Number(t.data?.itemID || 0) > 0);
+	const candidateTabs = getHostTabs(win).filter((t) => !isLibraryRecord(t) && Number(t.data?.itemID || 0) > 0);
 	if (!candidateTabs.length) return [];
 	const hostItems = (globalThis as unknown as { Zotero?: { Items?: { get?: (id: number) => any } } }).Zotero?.Items;
-	const semantics = parseColorSemantics(prefs.get('inspector.annotations.colorLabels'));
+	const colors = prefs.get('inspector.annotations.colorLabels');
+	const semantics = parseColorSemantics(colors);
+	let visited = 0;
 	const out: SpotlightItemResult[] = [];
 	const cap = Math.max(1, limit);
 
@@ -70,17 +88,27 @@ export function searchOpenTabAnnotations(
 		}
 
 		if (typeof att.getAnnotations !== 'function') continue;
-		for (const ann of att.getAnnotations() || []) {
+		// Only reuse a complete result for a stricter query. Never index a partial page.
+		const previous = subsets?.get(att);
+		const candidates = previous && previous.title === title && previous.colors === colors && query.startsWith(previous.query)
+			? previous.hits : att.getAnnotations() || [];
+		const hits: SearchSubset['hits'] = [];
+		for (const ann of candidates) {
+			if (++visited % 192 === 0) yield;
 			if (!ann || ann.deleted) continue;
 			const text = String(ann.annotationText || '').replace(/\s+/g, ' ').trim();
 			const comment = String(ann.annotationComment || '').replace(/\s+/g, ' ').trim();
 			if (!text && !comment) continue;
 			const color = normalizeHexColor(ann.annotationColor) || '#ffd400';
 			const colorLabel = resolveColorLabel(color, semantics);
+			const label = String(ann.annotationPageLabel || '');
+			const hay = `${title} ${colorLabel} p.${label} ${text} ${comment}`.toLowerCase();
+			const missing = tokens.filter(token => !hay.includes(token));
+			if (missing.length && (label || missing.some(token => !/^[p.\d]+$/.test(token)))) continue;
 			const pageIndex = parsePageIndex(ann);
-			const pageLabel = String(ann.annotationPageLabel || pageIndex + 1);
-			const hay = `${title} ${colorLabel} p.${pageLabel} ${text} ${comment}`.toLowerCase();
-			if (tokens.length && !tokens.every((tk) => hay.includes(tk))) continue;
+			const pageLabel = label || String(pageIndex + 1);
+			if (missing.some(token => !`p.${pageLabel}`.includes(token))) continue;
+			if (subsets) hits.push(ann);
 			const annKey = String(ann.key || '').toUpperCase();
 			const snippet = (comment || text).slice(0, 96);
 			out.push({
@@ -94,8 +122,29 @@ export function searchOpenTabAnnotations(
 			});
 			if (out.length >= cap) return out;
 		}
+		subsets?.set(att, { query, title, colors, hits });
 	}
 	return out;
+}
+
+export function searchOpenTabAnnotations(...args: Parameters<typeof scanAnnotations>): SpotlightItemResult[] {
+	const scan = scanAnnotations(...args);
+	for (;;) {
+		const result = scan.next();
+		if (result.done) return result.value;
+	}
+}
+
+export async function searchAnnotationsInBatches(
+	signal: AbortSignal, ...args: Parameters<typeof scanAnnotations>
+): Promise<SpotlightItemResult[]> {
+	const scan = scanAnnotations(...args);
+	while (!signal.aborted) {
+		const result = scan.next();
+		if (result.done) return result.value;
+		await new Promise<void>(done => setTimeout(done, 0));
+	}
+	return [];
 }
 
 export function filterOpenTabsByTagOrStatus(
@@ -111,7 +160,7 @@ export function filterOpenTabsByTagOrStatus(
 	const semantics = parseColorSemantics(prefs.get('inspector.annotations.colorLabels'));
 	const out: SpotlightItemResult[] = [];
 	for (const tab of getHostTabs(win)) {
-		if (tab.type === 'library') continue;
+		if (isLibraryRecord(tab)) continue;
 		const attID = Number(tab.data?.itemID || 0);
 		const att = attID > 0 ? hostItems?.get?.(attID) : null;
 		const parentID = Number(att?.parentItemID || attID);

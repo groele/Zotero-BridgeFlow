@@ -12,6 +12,12 @@ export function releaseWordPatches(kernel: PluginKernel, disposers: Disposable[]
 
 const inFlight = new WeakSet<object>();
 
+export function lockWordRead(integration: object): (() => void) | undefined {
+	if (inFlight.has(integration)) return;
+	inFlight.add(integration);
+	return () => { inFlight.delete(integration); };
+}
+
 /** Track the native command separately from execCommand, which handles and swallows errors. */
 export async function runWordCommand(
 	kernel: PluginKernel,

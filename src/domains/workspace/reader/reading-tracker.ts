@@ -1,3 +1,4 @@
+import { librarySelected } from '../../../services/host/library-tabs.ts';
 import { readReaderPageMetricsByTabID } from '../../../services/host/index.ts';
 import { formatReadingProgress as sharedFormatReadingProgress } from '../../../services/reading-stats.ts';
 import type { WorkspaceStateStore } from '../store/state-store.ts';
@@ -47,7 +48,7 @@ export function trackActiveReaderProgress(
 	}
 
 	const selectedID = String((win as any).Zotero_Tabs?.selectedID || '');
-	if (!selectedID || selectedID === 'zotero-pane') return false;
+	if (!selectedID || librarySelected(win)) return false;
 	const current = tracked.find((t) => !t.virtual && t.tabID === selectedID);
 	if (!current || current.key.startsWith('tab:') || !current.type.startsWith('reader')) return false;
 
