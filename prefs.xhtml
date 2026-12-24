@@ -8,7 +8,7 @@
 			<html:div class="zbf-title-left">
 				<html:img class="zbf-brand-icon" alt=""/>
 				<html:h1 id="zbf-settings-title" data-l10n-id="zbf-prefs-title"/>
-				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"4.5.8"}'>v4.5.8</html:span>
+				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"4.7.1"}'>v4.7.1</html:span>
 			</html:div>
 			<html:span id="zbf-prefs-status" class="zbf-status-pill" role="status" aria-live="polite" data-l10n-id="zbf-prefs-status-ready"/>
 		</html:div>
@@ -357,6 +357,43 @@
 					<html:div class="zbf-item-group">
 						<checkbox preference="extensions.zotero.bridgeflow.visualNotes.gallery.enable" native="true" data-l10n-id="zbf-pref-vn-gallery-enable"/>
 						<html:div id="zbf-sub-gallery-cfg" class="zbf-sub-stack">
+							<html:div class="zbf-cover-options" id="zbf-cover-options">
+								<html:div class="zbf-cover-caption" id="zbf-cover-heading" data-l10n-id="zbf-cover-source"/>
+								<html:div class="zbf-cover-modes" role="radiogroup" aria-labelledby="zbf-cover-heading">
+									<html:label>
+										<html:input type="radio" name="zbf-cover-mode" value="toc" data-zbf-pref="visualNotes.gallery.coverSource" aria-describedby="zbf-cover-desc-toc"/>
+										<html:span data-l10n-id="zbf-cover-toc"/>
+									</html:label>
+									<html:label>
+										<html:input type="radio" name="zbf-cover-mode" value="tocOnly" data-zbf-pref="visualNotes.gallery.coverSource" aria-describedby="zbf-cover-desc-tocOnly"/>
+										<html:span data-l10n-id="zbf-cover-toc-only"/>
+									</html:label>
+									<html:label>
+										<html:input type="radio" name="zbf-cover-mode" value="figure" data-zbf-pref="visualNotes.gallery.coverSource" aria-describedby="zbf-cover-desc-figure"/>
+										<html:span data-l10n-id="zbf-cover-figure"/>
+									</html:label>
+									<html:label>
+										<html:input type="radio" name="zbf-cover-mode" value="page" data-zbf-pref="visualNotes.gallery.coverSource" aria-describedby="zbf-cover-desc-page"/>
+										<html:span data-l10n-id="zbf-cover-page"/>
+									</html:label>
+								</html:div>
+								<html:div class="zbf-cover-hint" id="zbf-cover-desc-toc" data-l10n-id="zbf-cover-hint-toc"/>
+								<html:div class="zbf-cover-hint" id="zbf-cover-desc-tocOnly" data-l10n-id="zbf-cover-hint-toc-only"/>
+								<html:div class="zbf-cover-hint" id="zbf-cover-desc-figure" data-l10n-id="zbf-cover-hint-figure"/>
+								<html:div class="zbf-cover-hint" id="zbf-cover-desc-page" data-l10n-id="zbf-cover-hint-page"/>
+								<checkbox native="true" preference="extensions.zotero.bridgeflow.visualNotes.gallery.customCovers" data-l10n-id="zbf-cover-custom"/>
+								<html:div class="zbf-toc-settings">
+									<checkbox native="true" preference="extensions.zotero.bridgeflow.visualNotes.gallery.tocSnapshots" data-l10n-id="zbf-toc-snapshots"/>
+									<checkbox native="true" preference="extensions.zotero.bridgeflow.visualNotes.gallery.tocOnline" data-l10n-id="zbf-toc-online"/>
+									<html:div id="zbf-sub-toc-online">
+										<html:div class="zbf-toc-privacy" data-l10n-id="zbf-toc-privacy"/>
+										<checkbox native="true" preference="extensions.zotero.bridgeflow.visualNotes.gallery.tocAuto" data-l10n-id="zbf-toc-auto"/>
+										<checkbox native="true" preference="extensions.zotero.bridgeflow.visualNotes.gallery.tocPublisher" data-l10n-id="zbf-toc-publisher"/>
+										<checkbox native="true" preference="extensions.zotero.bridgeflow.visualNotes.gallery.tocPreferWeb" data-l10n-id="zbf-toc-preferweb"/>
+									</html:div>
+									<checkbox native="true" preference="extensions.zotero.bridgeflow.visualNotes.gallery.tocCache" data-l10n-id="zbf-toc-cache"/>
+								</html:div>
+							</html:div>
 							<html:div class="zbf-field-grid-2">
 								<html:div class="zbf-field-card">
 									<label data-l10n-id="zbf-pref-gallery-width" control="zbf-gallery-width"/>

@@ -1,3 +1,4 @@
+import { readTocOptions } from './gallery-toc.ts';
 import { captureGalleryScroll } from './gallery-scroll.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import { isChineseLocale } from '../../../kernel/locale.ts';
@@ -288,6 +289,7 @@ export class GalleryBoardController {
 				onRerenderKeepBar: () => this.renderPanel(st, true),
 			});
 			const vpRes = renderGalleryViewport({
+				toc: readTocOptions(this.kernel.prefs), coverSource: this.kernel.prefs.get('visualNotes.gallery.coverSource'), customCovers: this.kernel.prefs.get('visualNotes.gallery.customCovers'),
 				doc, zh, mode: st.mode, groupBy: st.groupBy, cardMinWidth: cardWidth, density,
 				paperTones: this.kernel.prefs.get('visualNotes.gallery.paperTones'), sorted, rawItems, getSelectedIDs: () => st.selectedIDs,
 				columnOrder: st.columnOrders.get(st.groupBy), measurements: st.measurements,

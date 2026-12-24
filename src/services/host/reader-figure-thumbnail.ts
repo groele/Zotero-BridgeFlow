@@ -143,7 +143,7 @@ export function createReaderFigureThumbnailRenderer(
 			if (signal.aborted || !(width > 0 && height > 0)) return null;
 			const scale = Math.min(maxSide / width, maxSide / height);
 			const viewport = page.getViewport(opts({ scale }));
-			const canvas = win.document.createElement('canvas');
+			const canvas = (win.document.createElementNS?.('http://www.w3.org/1999/xhtml', 'canvas') ?? win.document.createElement('canvas')) as HTMLCanvasElement;
 			canvas.width = Math.ceil(width * scale);
 			canvas.height = Math.ceil(height * scale);
 			const context = canvas.getContext('2d');

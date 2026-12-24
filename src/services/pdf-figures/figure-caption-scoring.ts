@@ -13,6 +13,16 @@ const INLINE_PREDICATE_RE = /^(?:shows?|showed|shown|illustrates?|illustrated|de
 
 const CJK_PREDICATE_RE = /^(?:显示|表明|所示|给出|展示|说明了|可见|可以|描述了|表示|对比了|比较了|列出|给出了|展示了|反映了|体现了|呈现了|汇总了|统计了|相关数据|为|是|的|及|并|中(?:[，,、。的所给显表可列描展]|能够)|[幅个张项处篇页种条](?:[，,。、\s]|$))/;
 const LEADING_SUBPANEL_RE = /^(?:\([a-z0-9,\s–—\-~]{1,9}\)|[a-z]\))\s*/i;
+// Treat "(a) and (c)" as one lead. Only consume a conjunction between actual panel labels.
+const PANEL = String.raw`\(\s*(?:[a-z]|\d{1,2}|[ivx]{2,4})\s*\)`;
+const PANEL_LIST_RE = new RegExp(
+	String.raw`^${PANEL}(?:\s*(?:,\s*(?:and)?|and|&|[–—-])\s*${PANEL}){1,12}\s*[:：.—-]?\s*`, 'i',
+);
+
+export function stripCoordinatedPanels(text: string): string {
+	return text.replace(PANEL_LIST_RE, '');
+}
+
 const SUBPANEL_RANGE_RE = /^\([a-z]\s*[–—\-~,]\s*[a-z]\)/i;
 const PREV_LINE_CONNECTOR_RE = /(?:[,;—\-]|\b(?:in|of|from|see|as|at|with|by|to|and|or|the|a|an|into|on|for|than|that|shown|plotted|listed|given|depicted|illustrated|presented|summarized|reported|using|via|through|between|after|before|during|under|supplementary|supplemental|supporting|extended|data|appendix|section|sec\.?|eq\.?|ref\.?|refs\.?|cf\.?))\s*$/i;
 const EXPLICIT_DELIM_RE = /[:：.|—\-]/;
@@ -52,7 +62,10 @@ export function scoreCaptionCandidate(params: {
 
 	// 2. Reject immediate closing punctuation or inline predicate verbs (e.g. "Fig. 1(a-c) shows...", "Table 1 lists...")
 	if (/^[),.;\]\}]/.test(trimmed)) return -1;
-	const afterSubpanel = trimmed.replace(LEADING_SUBPANEL_RE, '').trim();
+	const body = stripCoordinatedPanels(trimmed);
+	// Without a heading boundary "Figure 2(a) and (b)" is usually a prose reference.
+	if (body !== trimmed && (!body || (!hasExplicitDelim && !standaloneHeader))) return -1;
+	const afterSubpanel = body === trimmed ? trimmed.replace(LEADING_SUBPANEL_RE, '').trim() : body;
 	if (INLINE_PREDICATE_RE.test(trimmed) || (afterSubpanel && INLINE_PREDICATE_RE.test(afterSubpanel))) {
 		return -1;
 	}

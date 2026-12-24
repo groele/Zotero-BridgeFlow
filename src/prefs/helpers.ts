@@ -189,16 +189,16 @@ export function bindPreferenceActions(
 
 	onBtn('zbf-clear-covers-cache', () => {
 		if (!confirmMsg(
-			'确定要清空画廊 PDF 首页封面缩略图缓存（covers/）吗？下次打开画廊时会自动重新生成，不影响原 PDF 文件。',
-			'Clear Gallery PDF cover thumbnail cache (covers/)? Thumbnails regenerate automatically on next open without affecting PDFs.',
+			'清除 PDF、快照和在线封面缓存？保留原件和手选记录。',
+			'Clear cached covers? Source files and manual choices are preserved.',
 		)) return;
 		void (getApp()?.services?.clearPdfCoverCache?.() ?? Promise.resolve(false)).then((cleared: boolean) => {
 			if (!cleared) {
-				status('covers-clear-failed', 'PDF cover cache could not be fully cleared.');
+				status('covers-clear-failed', 'Cover cache could not be fully cleared.');
 				return;
 			}
 			getApp()?.visualNotes?.galleryBoard?.refreshWindows?.();
-			status('covers-cleared', '✓ Cleared Gallery PDF cover thumbnail cache');
+			status('covers-cleared', '✓ Cleared Gallery cover thumbnail cache');
 		});
 	});
 

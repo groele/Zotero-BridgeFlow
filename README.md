@@ -167,7 +167,13 @@ Windows 上使用拖拽插引时，先在 Word 放好光标，再把 Zotero 父�
 
 ## 开发与验证
 
-源码版本 **4.5.8** · 声明兼容 Zotero `10.0` 至 `12.*` · [变更记录](CHANGELOG.md) · [许可证](LICENSE)
+在「可视化与简记」中选择「画廊与看板缩略图」。四项可直接点选。选择「TOC 摘要图」时，缺少 TOC 会直接显示首页。默认优先识别 PDF 前两页和末两页的 TOC 图文摘要，再尝试前六页的编号插图，最后回退到首页。也可直接从首幅图或 PDF 首页开始。将鼠标移到画廊或看板封面，点击「换封面」选择图表，手选后可点卡片上的回退箭头恢复默认。选择按文库和附件保存在本机，关闭手选后仍会保留。图表提取需要本地 PDF（最大 80 MiB），手选沿用采集器前 200 页的编号图表索引。
+
+**TOC 来源**　「自动优选」和「TOC 摘要图」支持读取本地 HTML 快照中明确标注的内嵌图。联网默认关闭。启用「用 DOI 联网补全 TOC（Europe PMC）」后，默认只为可见且缺少本地 TOC 的条目查询 Europe PMC，核对 DOI 和开放全文的图文摘要标记后，从 PMC 开放数据下载图片。也可勾选「优先使用在线 TOC」或允许尝试出版社公开页面。出版社解析要求受支持的 HTTPS 地址、匹配的 DOI 与明确的图文摘要标记。访问受限、重定向或无法验证时保留本地封面。手选图始终优先。
+
+**按需使用**　关闭「自动补全屏幕内的卡片」，通过卡片的 TOC 按钮重新查询单篇，或点「补全 TOC」处理当前筛选结果，再点一次停止。联网会向对应服务发送 DOI 或论文及图片地址，不发送 PDF、笔记或登录凭据。缩略图可选保存在本机封面缓存中，清空缓存保留手选记录。
+
+源码版本 **4.7.1** · 声明兼容 Zotero `10.0` 至 `12.*` · [变更记录](CHANGELOG.md) · [许可证](LICENSE)
 
 源码按 [内核](src/kernel/)、[共享服务](src/services/)、[业务模块](src/domains/) 和 [跨模块联动](src/bridges/) 组织。八个业务模块通过端口、命令和事件交换数据。[引文复制历史](src/bridges/copy-history-bridge.ts)、[引用徽标](src/bridges/cite-badge-bridge.ts)、[快速反查](src/bridges/spotlight-lookup-bridge.ts)、[Word 快捷操作](src/bridges/spotlight-fusion-bridge.ts)、[简记与阅读进度](src/bridges/visual-notes-bridge.ts) 和 [图表取色](src/bridges/figure-palette-bridge.ts) 各有独立实现。
 
@@ -185,13 +191,13 @@ pwsh -NoProfile -File scripts/build.ps1 -VerifyOnly
 
 宿主契约检查会读取本机 Zotero 的 `omni.ja`。它能核对插件依赖的宿主接口，完整的 Word 操作和不同平台的界面仍需分别实测。
 
-### 安装包完整性校验 (`v4.5.8`)
+### 安装包完整性校验 (`v4.7.1`)
 
 以下校验值只适用于同版本构建。正式发布的版本和安装包请以 [GitHub Releases](https://github.com/groele/Zotero-BridgeFlow/releases) 为准。
 
-- 文件名：`Zotero-BridgeFlow-4.5.8.xpi`（`689,275` 字节，19 个运行时文件）
-- SHA-256：`9AAE074AFBD0859072824C8F577094323025B4659D1C91AB33D57436A960DB74`
-- SHA-512：`13517FE1E999ACF9C6E14EE51F4E81FFCAD22DE4ECC2E8415C1CD5F0E46349D826FFF7B0A618D90F580D137BC95B7F3C382C136CE48A7BAB9B64C0FC2483576B`
+- 文件名：`Zotero-BridgeFlow-4.7.1.xpi`（`704,154` 字节，19 个运行时文件）
+- SHA-256：`EDB7BA630662F2E9565D54A21DEB8CEB69E4697B9D3FA878DFFB411E1D6E1F7F`
+- SHA-512：`8D08721A9BD3A0DEAFADF1D5F695F3FAD7353C4D19DDD2B322977221918F576367A2C819277B6FDDCC23FD41C80BBB80C85F0C06AD5C87E195B3635C174D599F`
 
 </details>
 

@@ -8,6 +8,44 @@ import {
 } from '../src/services/pdf-figures/figure-index-extract.ts';
 import { summarizeCaptionLead } from '../src/domains/pdf-reader/figure-inspector-panel.ts';
 
+test('Coordinated panel labels after numbered headings are captions, including two distinct figures on one page', async () => {
+	// Layout from 10.1088/2053-1583/ae977b. Use synthetic words and positions only.
+	const line = (str, y, x = 129, width = 320, fontName = 'regular') =>
+		({ str, width, height: 8, fontName, transform: [8, 0, 0, 8, x, y] });
+	const pages = [
+		[line('Figure 1 shows a different result.', 400)],
+		[line('Figure 1.', 660, 129, 33, 'bold'), line('(a) and (c) Height maps.', 660, 164),
+		 line('Figure 2. (a) and (b) Surface potential.', 320)],
+		[line('Figure 3. (a) and', 504), line('(b) Raman measurements.', 494)],
+		[line('Figure 4. (a) and (b) Potential maps. (c) Details.', 560)],
+		[line('Figure 5. (a) Thickness profile.', 545)],
+	];
+	const pdf = {numPages:pages.length, getPage:async p=>({getTextContent:async()=>({items:pages[p-1]})})};
+	const entries = await extractPdfFiguresIndex(0, pdf);
+	assert.deepEqual(entries.map(e => [e.label, e.pageNumber]), [
+		['Fig. 1', 2], ['Fig. 2', 2], ['Fig. 3', 3], ['Fig. 4', 4], ['Fig. 5', 5],
+	]);
+	assert.deepEqual(entries.slice(0,2).map(e => e.y), [660,320]);
+	assert.equal(entries[0].caption, '(a) and (c) Height maps.');
+	assert.deepEqual(entries.map(e => summarizeCaptionLead(e.caption)),
+		['Height maps','Surface potential','Raman measurements','Potential maps','Thickness profile']);
+});
+
+test('Panel coordination is consumed as a unit without relaxing inline reference rejection', () => {
+	const read = str => extractCaptionsFromPageItems([{str, width:300, fontName:'Bold', transform:[9,0,0,9,30,300]}],1);
+	for (const panels of ['(a) and (b)', '(a), (c), and (d)', '(A) & (B)', '(a)and(b)', '(a)–(c)']) {
+		const raw = panels + ' Surface morphology.';
+		assert.equal(read('Fig. 2: '+raw)[0]?.caption,raw);
+		assert.equal(summarizeCaptionLead(raw),'Surface morphology');
+	}
+	for (const text of ['Fig. 1(a) and (b) show optical contrast.', 'Figure 2. (a) and (c) are similar.',
+		'Fig. 3. (a), (b) and (c) illustrate the trend.', 'Figure 4(a) and (b) in the inset.',
+		'Figure 5. (a) and the other panel.', 'Figure 6. (a) and (b)', 'Figure 7. (a) and (b)表明电势改变。',
+		'Figure 8(a) and (b) Surface maps.', 'Figure 9. (a) and (foo) Other text.']) {
+		assert.deepEqual(read(text),[],text);
+	}
+});
+
 test('Two-column 12pt gutter separates right-column captions while preserving 20pt quad-spaced caption titles', () => {
 	const items = [
 		// Nature Communications 12.0pt column gutter at exact same baseline y=223

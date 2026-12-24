@@ -96,6 +96,7 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 		['sub-reading-heatmap', !vnOn || !ws('readingTitleHeatmap.enable')],
 		['sub-rating-cfg', !vnOn || !vn('ratingColumn.enable')],
 		['sub-gallery-cfg', !vnOn || !vn('gallery.enable')],
+		['sub-toc-online', !vnOn || !vn('gallery.enable') || !vn('gallery.tocOnline')],
 		['card-vn-hub', !vnOn],
 		['sub-hub-cfg', !vnOn || !vn('collectionHub.enable')],
 		['sub-status-cfg', !vnOn || !vn('statusColumn.enable')],

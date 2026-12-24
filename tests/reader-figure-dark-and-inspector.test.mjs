@@ -736,3 +736,33 @@ test('Scientific paper figure/table matching handles 2-col isolation, wide subpl
 	const stackedCrop = findPdfFigureCrop([lowerFig, upperUnalignedFig], page, { kind: 'figure', pageNumber: 2, x: 48, endX: 290, y: 230 }, zonesEmpty);
 	assert.deepEqual(stackedCrop, [42, 244, 296, 386]);
 });
+
+test('Stacked framed figures keep the preceding multiline caption out of the lower crop', () => {
+	const page = [0, 0, 595, 842];
+	const row = (str, y, width, x = 129) => ({str, width, height:8, transform:[8,0,0,8,x,y]});
+	const text = [
+		row('Figure 1. (a) and (c) Height profiles from the sample.',658,396),
+		row('The two maps were obtained under the same conditions.',649,398),
+		row('The contrast does not correlate with the local height',640,412),
+		row('or the topographic features.',631,121),
+		row('Intensity (a.u.)',609,68,285),
+		row('Figure 2. (a) and (b) Surface potential.',330,400),
+	];
+	const zones = buildPageTextZones(text,page,[[119,778,551,779],[119,618,551,619],[119,602,551,603]]);
+	assert.ok(zones.barriers.some(b=>b[1]===631),'short final caption line is a boundary');
+	assert.ok(zones.labels.some(b=>b[1]===609),'nearby genuine axis label remains available');
+	const crop = findPdfFigureCrop([[129,672,543,769],[129,346,543,592],[119,602,551,603],[119,618,551,619]],
+		page,{kind:'figure',pageNumber:4,x:129,endX:540,y:330},zones);
+	assert.ok(crop && crop[3]<631 && crop[3]>=617 && crop[1]<=346);
+});
+
+test('A short paragraph ending just above an image clips padding without excluding that image', () => {
+	const page = [0,0,595,842];
+	const row = (str,y,width) => ({str,width,height:10,transform:[10,0,0,10,76,y]});
+	const text = [row('The last few lines of a paragraph describe the effect of the voltage.',560,493),
+		row('This results in the gradual displacement of the domain',547,493),row('perimeter.',534,54),
+		row('Figure 4. (a) and (b) Height and potential maps.',315,453)];
+	const zones = buildPageTextZones(text,page);
+	const crop = findPdfFigureCrop([[76,329,528,531.4]],page,{kind:'figure',pageNumber:7,x:76,endX:529,y:315},zones);
+	assert.ok(crop && crop[3]>=531.4 && crop[3]<534);
+});

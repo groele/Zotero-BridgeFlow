@@ -165,7 +165,7 @@ function findAboveCaptionCrop(
 	let ceilingY = zones ? page[3] - 18 : y + 430;
 	for (const [bl, bb, br] of zones?.barriers ?? []) {
 		if (bb > y + 18 && overlapsHorizontally(bl, br, x, hasSpan ? target.endX! : x + 180)) {
-			ceilingY = Math.min(ceilingY, bb - 3);
+			ceilingY = Math.min(ceilingY, bb - 1);
 		}
 	}
 
@@ -200,7 +200,8 @@ function findAboveCaptionCrop(
 		Math.max(page[0], merged[0] - pad),
 		Math.max(page[1], y + 9, merged[1] - pad),
 		Math.min(page[2], merged[2] + pad),
-		Math.min(page[3], merged[3] + pad),
+		// Clip the margin at the preceding text, never the graphic itself.
+		Math.min(page[3], merged[3] + pad, zones ? Math.max(merged[3], ceilingY - 2) : page[3]),
 	];
 }
 

@@ -1,3 +1,25 @@
+## 4.7.1
+
+- Keep the trailing caption of a framed figure out of the next thumbnail on the same page.
+- Recognize numbered figure captions beginning with coordinated panel labels such as “(a) and (c)”. Keep references in running text out of the index and omit panel markers from sidebar summaries.
+
+## 4.7.0
+
+- Add local snapshot and opt-in online graphical abstracts with DOI verification, offline thumbnail caching, manual refresh and cancellable gallery backfill.
+
+## 4.6.2
+
+- Show all four cover preferences at once, preview the fallback order and restore a manual cover directly on the card.
+- Prioritize TOC previews, stop scanning on a usable match, and reuse the selected preview immediately.
+
+## 4.6.1
+
+- Add a dedicated TOC graphic option that falls back directly to the PDF first page.
+
+## 4.6.0
+
+- Choose a PDF figure or table for gallery and board covers. Restore automatic TOC-first, first-figure or first-page covers (#2).
+
 ## 4.5.8
 
 - Illustrate how the integrated modules work together, add a reproducible evidence search example, and clarify CSV and Markdown export paths.

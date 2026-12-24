@@ -1,3 +1,4 @@
+import type { TocOptions } from '../../../services/toc-service.ts';
 import { galleryTones } from './gallery-tones.ts';
 import { openLibraryItem } from '../../../services/open-library-item.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
@@ -34,6 +35,7 @@ export function renderGalleryViewport(opts: {
 	zh: boolean;
 	mode: GalleryMode;
 	groupBy: GalleryGroupBy;
+	coverSource?: string; customCovers?: boolean; toc?: TocOptions;
 	paperTones?: boolean;
 	cardMinWidth: number;
 	density: 'comfortable' | 'compact';
@@ -75,7 +77,7 @@ export function renderGalleryViewport(opts: {
 		return { viewport, layout: null, activate: () => {}, dispose: () => {} };
 	}
 
-	const hydrator = createViewportCoverHydrator(viewport, doc);
+	const hydrator = createViewportCoverHydrator(viewport, doc, opts.coverSource, opts.customCovers, zh, opts.toc, sorted);
 
 	if (opts.mode === 'gallery') {
 		const tones = opts.paperTones === false ? null : galleryTones(doc, sorted);

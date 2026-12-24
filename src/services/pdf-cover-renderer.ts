@@ -219,6 +219,7 @@ export async function renderFallbackPdfJsCover(
 	zoteroHost: any,
 	knownPath?: string,
 	knownSize?: number,
+	select?: (pdf: import('./pdf-figures/figure-index-extract.ts').PdfIndexDocLike) => Promise<string | false>,
 ): Promise<string | false> {
 	if (signal.aborted || !doc || (typeof knownSize === 'number' && knownSize > 80 * 1024 * 1024)) return false;
 	let loadingTask: any = null;
@@ -256,6 +257,7 @@ export async function renderFallbackPdfJsCover(
 			standardFontDataUrl: PDFJS_FONT_URL,
 		});
 		pdfDoc = await waitWithSignal(loadingTask.promise, signal);
+		if (select) return await select(pdfDoc);
 		page = await waitWithSignal(pdfDoc.getPage(1), signal);
 		const baseVp = page.getViewport({ scale: 1 });
 		const vp = page.getViewport({ scale: width / Math.max(1, baseVp.width) });

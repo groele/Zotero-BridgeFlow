@@ -74,7 +74,6 @@ async function populateCslStyles(doc: Document, prefs: UnifiedPrefService): Prom
 		syncMenulistLabels(doc);
 	} catch { /* ignore in mock env */ }
 }
-
 const BridgeFlowPreferences = {
 	init(win?: Window): boolean {
 		const doc = resolveDoc(win);
@@ -87,6 +86,7 @@ const BridgeFlowPreferences = {
 
 		const prefPrefix = kernel.prefPrefix;
 		const prefSchema = kernel.prefSchema;
+		const keyOf = (el: Element) => extractPrefKey(el, prefPrefix, prefSchema);
 		const prefs = kernel.createScopedPrefs();
 		prefs.seedDefaults();
 
@@ -120,7 +120,7 @@ const BridgeFlowPreferences = {
 				if (!doc.defaultView || (doc.defaultView as any).closed || !pane.isConnected) { cleanup(); return; }
 				prefs.invalidate();
 				for (const cb of checkboxes) {
-					const key = extractPrefKey(cb, prefPrefix, prefSchema);
+					const key = keyOf(cb);
 					if (!key) continue;
 					const checked = Boolean(prefs.get(key));
 					try { (cb as any).checked = checked; } catch { /* ignore */ }
@@ -128,16 +128,17 @@ const BridgeFlowPreferences = {
 					else cb.removeAttribute('checked');
 				}
 				for (const ml of menulists) {
-					const key = extractPrefKey(ml, prefPrefix, prefSchema);
+					const key = keyOf(ml);
 					if (!key) continue;
 					const val = String(prefs.get(key));
 					try { (ml as any).value = val; } catch { /* ignore */ }
 					ml.setAttribute('value', val);
 				}
 				for (const input of inputs) {
-					const key = extractPrefKey(input, prefPrefix, prefSchema);
+					const key = keyOf(input);
 					if (!key) continue;
 					const val = prefs.get(key);
+					if (input.type === 'radio') { input.checked = input.value === val; continue; }
 					const strVal = val == null || val === 'undefined' ? String(prefSchema[key].defaultValue) : String(val);
 					input.value = strVal;
 					input.setAttribute('value', strVal);
@@ -160,14 +161,14 @@ const BridgeFlowPreferences = {
 				if (!doc.defaultView || (doc.defaultView as any).closed || !pane.isConnected) cleanup();
 			}
 		};
-
+		const showSaved = () => setStatusFeedback(doc, 'zbf-prefs-status-saved', SAVED_STATUS_FALLBACK);
 		const trySet = (key: PrefKey, val: unknown): { ok: true; value: unknown } | { ok: false } => {
 			try { return { ok: true, value: prefs.set(key, val as never) }; }
 			catch { setStatusFeedback(doc, 'zbf-prefs-write-failed', WRITE_FAILED_FALLBACK); return { ok: false }; }
 		};
 
 		for (const cb of checkboxes) {
-			const key = extractPrefKey(cb, prefPrefix, prefSchema);
+			const key = keyOf(cb);
 			if (!key) continue;
 			cb.addEventListener('command', () => {
 				const prev = Boolean(prefs.get(key));
@@ -179,12 +180,12 @@ const BridgeFlowPreferences = {
 					return;
 				}
 				updatePreferenceDependencies(doc, prefs);
-				setStatusFeedback(doc, 'zbf-prefs-status-saved', SAVED_STATUS_FALLBACK);
+				showSaved();
 			});
 		}
 
 		for (const ml of menulists) {
-			const key = extractPrefKey(ml, prefPrefix, prefSchema);
+			const key = keyOf(ml);
 			if (!key) continue;
 			let lastSelectAt = 0;
 			const onSelect = () => {
@@ -200,15 +201,21 @@ const BridgeFlowPreferences = {
 					return;
 				}
 				updatePreferenceDependencies(doc, prefs);
-				setStatusFeedback(doc, 'zbf-prefs-status-saved', SAVED_STATUS_FALLBACK);
+				showSaved();
 			};
 			ml.addEventListener('command', onSelect);
 			ml.addEventListener('change', onSelect);
 		}
-
 		for (const input of inputs) {
-			const key = extractPrefKey(input, prefPrefix, prefSchema);
+			const key = keyOf(input);
 			if (!key) continue;
+			if (input.type === 'radio') {
+				input.addEventListener('change', () => {
+					if (!input.checked) return;
+					if (trySet(key, input.value).ok) showSaved(); else syncAll();
+				});
+				continue;
+			}
 			const commitInput = () => {
 				if (input.type === 'number' && !input.value.trim()) { input.value = String(prefs.get(key)); return; }
 				const raw = input.type === 'number' ? Number(input.value) : input.value.trim();
@@ -216,7 +223,7 @@ const BridgeFlowPreferences = {
 				if (!res.ok) { input.value = String(prefs.get(key)); return; }
 				input.value = String(res.value);
 				updatePreferenceDependencies(doc, prefs);
-				setStatusFeedback(doc, 'zbf-prefs-status-saved', SAVED_STATUS_FALLBACK);
+				showSaved();
 			};
 			if (key === 'workspace.readingHeatmap.color') {
 				input.addEventListener('input', () => {
@@ -224,7 +231,7 @@ const BridgeFlowPreferences = {
 					if (!trySet(key, val).ok) return;
 					const hexEl = doc.getElementById('zbf-heatmap-color-hex');
 					if (hexEl) hexEl.textContent = val;
-					setStatusFeedback(doc, 'zbf-prefs-status-saved', SAVED_STATUS_FALLBACK);
+					showSaved();
 				});
 			} else if (key === 'workspace.readingHeatmap.opacity') {
 				input.addEventListener('input', () => {
@@ -236,7 +243,6 @@ const BridgeFlowPreferences = {
 			input.addEventListener('change', commitInput);
 			input.addEventListener('keydown', (ev: KeyboardEvent) => { if (!ev.isComposing && ev.key === 'Enter') commitInput(); });
 		}
-
 		const heatOpacityRange = doc.getElementById('zbf-range-heatmap-opacity') as HTMLInputElement | null;
 		const heatOpacityNum = doc.getElementById('zbf-num-heatmap-opacity') as HTMLInputElement | null;
 		if (heatOpacityRange) {
@@ -245,7 +251,7 @@ const BridgeFlowPreferences = {
 				if (!res.ok) return;
 				const next = String(res.value);
 				if (heatOpacityNum) { heatOpacityNum.value = next; heatOpacityNum.setAttribute('value', next); }
-				setStatusFeedback(doc, 'zbf-prefs-status-saved', SAVED_STATUS_FALLBACK);
+				showSaved();
 			};
 			heatOpacityRange.addEventListener('input', syncRange);
 			heatOpacityRange.addEventListener('change', syncRange);
@@ -294,7 +300,7 @@ const BridgeFlowPreferences = {
 				lastEnableAt = now;
 				if (!trySet(modKey, true).ok) return;
 				syncAll();
-				setStatusFeedback(doc, 'zbf-prefs-status-saved', SAVED_STATUS_FALLBACK);
+				showSaved();
 			};
 			btn.addEventListener('command', enableMod);
 			btn.addEventListener('click', enableMod);

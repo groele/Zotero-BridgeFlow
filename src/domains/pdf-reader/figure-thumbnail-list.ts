@@ -1,3 +1,4 @@
+import { stripCoordinatedPanels } from '../../services/pdf-figures/figure-caption-scoring.ts';
 import { tLocale } from '../../kernel/locale.ts';
 import type { FigureThumbnail, FigureThumbnailTarget } from '../../services/host/reader-figure-thumbnail.ts';
 import { makeAbortController } from '../../services/pdf-cover-queue.ts';
@@ -11,7 +12,7 @@ export type FigureThumbnailRenderer = (target: FigureThumbnailTarget, signal: Ab
 export function summarizeCaptionLead(raw: string): string {
 	let text = String(raw || '').replace(/\s+/g, ' ').trim();
 	if (!text) return '';
-	text = text.replace(/^(?:\([a-zA-Z0-9,\s–—\-]{1,11}\)(?:\s*,\s*\([a-zA-Z0-9,\s–—\-]{1,7}\))*|[a-zA-Z](?:\s*[,–—\-]\s*[a-zA-Z0-9])*\))\s*[:：.—\-]?\s*/, '');
+	text = stripCoordinatedPanels(text).replace(/^(?:\([a-zA-Z0-9,\s–—\-]{1,11}\)(?:\s*,\s*\([a-zA-Z0-9,\s–—\-]{1,7}\))*|[a-zA-Z](?:\s*[,–—\-]\s*[a-zA-Z0-9])*\))\s*[:：.—\-]?\s*/, '');
 	text = text.replace(/^[:：—\-]+\s*/, '');
 	const subIdx = text.search(/\s+\([a-zA-Z0-9]\)\s+/);
 	if (subIdx >= 8) text = text.slice(0, subIdx).replace(/[.;:,\s]+$/, '');

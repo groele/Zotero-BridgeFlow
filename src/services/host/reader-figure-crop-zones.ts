@@ -102,6 +102,10 @@ export function buildPageTextZones(
 	const labels: Rect[] = [];
 	const pageBottom = page[1];
 	const pageTop = page[3];
+	// Boxed figures can look like ruled tables. Follow the caption column through
+	// short final lines so label expansion cannot pull them into the next figure.
+	const figureLines = new Set<number>();
+	const proseLines = new Set<number>();
 
 	for (let i = 0; i < rows.length; i++) {
 		const r = rows[i];
@@ -109,6 +113,22 @@ export function buildPageTextZones(
 		const width = r.right - r.left;
 		const isHeaderFooter = r.bottom > pageTop - 36 || r.top < pageBottom + 32;
 		const isCaption = CAPTION_HEAD_RE.test(clean);
+		let captionLine = isCaption && /^(?:Fig|Scheme|Chart|Plate|图)/i.test(clean);
+		const sentenceEnd = /[.。]$/.test(clean);
+		if (!isCaption && !isHeaderFooter && (clean.length >= 16 || sentenceEnd)) {
+			for (let j = i - 1; j >= 0 && rows[j].bottom - r.bottom <= 15.5; j--) {
+				const above = rows[j];
+				if (above.bottom - r.bottom < 6 || Math.abs(above.left - r.left) > 12) continue;
+				if (!figureLines.has(j) && !(sentenceEnd && proseLines.has(j))) continue;
+				if (above.right - above.left >= 135 && above.text.trim().length >= 32
+					&& Math.abs((above.top - above.bottom) - (r.top - r.bottom)) <= 2) {
+					if (figureLines.has(j)) captionLine = true;
+					else proseLines.add(i);
+					break;
+				}
+			}
+		}
+		if (captionLine) figureLines.add(i);
 		const hasProseNeighbor = rows.some((o, j) =>
 			j !== i
 			&& Math.abs(o.left - r.left) <= 28
@@ -119,7 +139,8 @@ export function buildPageTextZones(
 		);
 		const isProse = !isCaption && width >= 135 && clean.length >= 34 && hasProseNeighbor
 			&& !isInsideTableRuleBand(r.left, r.bottom, r.right, r.top, tableRules);
-		if (isHeaderFooter || isCaption || isProse) {
+		if (isProse) proseLines.add(i);
+		if (isHeaderFooter || isCaption || captionLine || proseLines.has(i)) {
 			barriers.push([r.left, r.bottom, r.right, r.top]);
 		} else if (clean.length <= 46 && width <= 240) {
 			labels.push([r.left, r.bottom, r.right, r.top]);
@@ -235,7 +256,7 @@ export function trimCanvasWhitespace(
 		if (cropW >= w - 8 && cropH >= h - 8) {
 			return { canvas: source, blank: false };
 		}
-		const out = win.document.createElement('canvas');
+		const out = (win.document.createElementNS?.('http://www.w3.org/1999/xhtml', 'canvas') ?? win.document.createElement('canvas')) as HTMLCanvasElement;
 		out.width = cropW;
 		out.height = cropH;
 		const outCtx = out.getContext('2d');

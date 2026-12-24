@@ -1,8 +1,12 @@
+import { createTocEnhancer } from './gallery-toc.ts';
+import type { GalleryCardModel } from './gallery-board-helpers.ts';
+import type { TocOptions } from '../../../services/toc-service.ts';
+import { galleryCover, watchCovers, type CoverPreview } from '../../../services/gallery-figure-covers.ts';
+import { createCoverPicker } from './gallery-cover-picker.ts';
 import {
 	rejectGalleryPdfCover,
 	makeAbortController,
 	notifyGalleryCoverScroll,
-	requestGalleryPdfCover,
 } from '../../../services/pdf-cover-service.ts';
 import { insertInMainToolbarSlot } from '../../../services/main-toolbar-slot.ts';
 import { createToolbarArt } from './gallery-icons.ts';
@@ -51,7 +55,10 @@ function resolveCoverRenderSrc(doc: Document, key: string, dataUrl: string): str
 	}
 }
 
-export function createViewportCoverHydrator(viewport: HTMLElement, doc: Document) {
+export function createViewportCoverHydrator(viewport: HTMLElement, doc: Document, mode = 'page', manual = false, zh = false,
+	toc?: TocOptions, models: readonly GalleryCardModel[] = []) {
+	const extra = toc && createTocEnhancer(viewport, doc, toc, zh, manual, models);
+	const picker = createCoverPicker(doc, zh, mode);
 	const tasks = new Map<HTMLElement, AbortController>();
 	const tracked = new Set<HTMLElement>();
 	const priorities = new WeakMap<HTMLElement, number>();
@@ -67,7 +74,7 @@ export function createViewportCoverHydrator(viewport: HTMLElement, doc: Document
 	};
 
 	const retried = new WeakSet<HTMLElement>();
-	const startCard = (card: HTMLElement) => {
+	const startCard = (card: HTMLElement, preview?: CoverPreview) => {
 		if (disposed || !tracked.has(card) || tasks.has(card) || !card.isConnected) return;
 		const cover = card.querySelector<HTMLElement>('.zbf-gal-cover[data-pdf-att-id]');
 		const attID = Number(cover?.dataset.pdfAttId);
@@ -75,26 +82,30 @@ export function createViewportCoverHydrator(viewport: HTMLElement, doc: Document
 
 		const ctrl = makeAbortController(doc.defaultView);
 		tasks.set(card, ctrl);
-		void requestGalleryPdfCover({
+		void galleryCover({
 			attID, doc, signal: ctrl.signal,
 			priority: () => priorities.get(card) ?? 1,
-		}).then((url) => {
+		}, mode, manual, preview, mode === 'toc' && extra?.separate(card)).then(({ url, variant }) => {
 			if (tasks.get(card) === ctrl) tasks.delete(card);
-			if (!url || disposed || ctrl.signal.aborted || !cover.isConnected) return;
+			if (disposed || ctrl.signal.aborted || !cover.isConnected) return;
+			extra?.ready(card, variant);
+			if (!url) return;
 			const img = galEl(doc, 'img');
 			img.className = 'zbf-gal-cover-img';
+			if (variant) { img.style.objectFit = 'contain'; img.style.objectPosition = 'center'; }
 			img.decoding = 'async';
 			img.hidden = true;
 			img.addEventListener('load', () => {
 				if (disposed || !tracked.has(card) || !cover.isConnected) return;
-				cover.querySelector('.zbf-gal-cover-abstract, .zbf-gal-cover-fallback')?.remove();
+				const placeholder = cover.querySelector<HTMLElement>('.zbf-gal-cover-abstract, .zbf-gal-cover-fallback');
+				if (placeholder) placeholder.hidden = true;
 				img.hidden = false;
 				img.setAttribute('data-loaded', 'true');
 			}, { once: true });
 			img.addEventListener('error', () => {
 				img.remove();
 				if (disposed || !tracked.has(card)) return;
-				rejectGalleryPdfCover(attID, url);
+				rejectGalleryPdfCover(attID, url, variant);
 				if (disposed || !tracked.has(card) || retried.has(card)) return;
 				retried.add(card);
 				startCard(card);
@@ -102,6 +113,7 @@ export function createViewportCoverHydrator(viewport: HTMLElement, doc: Document
 			cover.prepend(img);
 			img.src = resolveCoverRenderSrc(doc, String(attID), url);
 		}).catch(() => {
+			if (!ctrl.signal.aborted) extra?.ready(card, '');
 			if (tasks.get(card) === ctrl) tasks.delete(card);
 		});
 	};
@@ -132,6 +144,21 @@ export function createViewportCoverHydrator(viewport: HTMLElement, doc: Document
 		return obs;
 	};
 
+	const unsubscribe = watchCovers((id, preview) => {
+		if (!manual) return;
+		for (const card of tracked) {
+			const cover = card.querySelector<HTMLElement>('.zbf-gal-cover[data-pdf-att-id]');
+			if (!cover || Number(cover.dataset.pdfAttId) !== id) continue;
+			cancelCard(card);
+			extra?.reset(card);
+			cover.querySelector('.zbf-gal-cover-img')?.remove();
+			const placeholder = cover.querySelector<HTMLElement>('.zbf-gal-cover-abstract, .zbf-gal-cover-fallback');
+			if (placeholder) placeholder.hidden = false;
+			retried.delete(card);
+			picker.attach(cover, id);
+			startCard(card, preview);
+		}
+	});
 	const onScroll = () => notifyGalleryCoverScroll();
 	viewport.addEventListener('scroll', onScroll, { passive: true });
 	viewport.addEventListener('wheel', onScroll, { passive: true });
@@ -139,14 +166,18 @@ export function createViewportCoverHydrator(viewport: HTMLElement, doc: Document
 	return {
 		observeCard(card: HTMLElement) {
 			if (disposed) return;
+			extra?.observe(card);
 			if (!card.querySelector('.zbf-gal-cover[data-pdf-att-id]')) return;
 			tracked.add(card);
+			const cover = card.querySelector<HTMLElement>('.zbf-gal-cover[data-pdf-att-id]');
+			if (manual && cover) picker.attach(cover, Number(cover.dataset.pdfAttId));
 			const obs = ensureObserver();
 			if (obs && card.isConnected) obs.observe(card);
 			if (viewport.isConnected && card.isConnected && !obs) startCard(card);
 		},
 		activate() {
 			if (disposed) return;
+			extra?.activate();
 			const obs = ensureObserver();
 			for (const c of tracked) {
 				if (!c.isConnected) continue;
@@ -154,6 +185,7 @@ export function createViewportCoverHydrator(viewport: HTMLElement, doc: Document
 			}
 		},
 		unobserveCard(card: HTMLElement) {
+			extra?.unobserve(card);
 			tracked.delete(card);
 			observer?.unobserve(card);
 			cancelCard(card);
@@ -161,6 +193,9 @@ export function createViewportCoverHydrator(viewport: HTMLElement, doc: Document
 		dispose() {
 			if (disposed) return;
 			disposed = true;
+			unsubscribe();
+			picker.dispose();
+			extra?.dispose();
 			tracked.clear();
 			viewport.removeEventListener('scroll', onScroll);
 			viewport.removeEventListener('wheel', onScroll);

@@ -69,6 +69,7 @@ export function createToolbarArt(doc: Document, kind: 'gallery' | 'notes' | 'pal
 }
 
 export type GalleryIconName =
+	| 'image' | 'restore' | 'check' | 'close'
 	| 'grid'
 	| 'board'
 	| 'hub'
@@ -84,6 +85,10 @@ export type GalleryIconName =
 	| 'note';
 
 const ICON_PATHS: Readonly<Record<GalleryIconName, readonly string[]>> = {
+	image: ['M2 4Q2 2.5 3.5 2.5H14.5Q16 2.5 16 4V14Q16 15.5 14.5 15.5H3.5Q2 15.5 2 14Z', 'M2 13l4-4 3 3 3-4 4 5', 'M6.8 6.2a1 1 0 1 1-2 0 1 1 0 1 1 2 0'],
+	restore: ['M2.5 3v4.5H7', 'M3 7a6.1 6.1 0 1 1 .7 5.5'],
+	check: ['M3 9l4 4 8-8'],
+	close: ['M4.5 4.5l9 9m0-9-9 9'],
 	grid: [
 		'M3.5 3.5h4.2v4.2H3.5z',
 		'M10.3 3.5h4.2v4.2h-4.2z',
