@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="332" viewBox="0 0 1060 332" role="img" aria-labelledby="title desc">
+  <title id="title">BridgeFlow 模块联动示意</title>
+  <desc id="desc">TabFlow、ViewFlow 与 CiteFlow 的能力汇集到 BridgeFlow。按稿件归组已开论文，从引文反查回到阅读标签，按已引文献对照批注。</desc>
+  <style>
+    text{font-family:system-ui,"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;fill:#192f4b}
+    .name{font-size:24px;font-weight:700}.small{font-size:19px;fill:#4c607b}.task{font-size:22px;font-weight:600}
+    .line{fill:none;stroke-linejoin:round;stroke-width:3;stroke-linecap:round}
+  </style>
+  <rect width="1060" height="332" rx="20" fill="#f5f8fd"/>
+  <g class="line">
+    <path stroke="#899bea" d="M264 68 C348 68 349 153 427 153"/>
+    <path stroke="#50afaa" d="M264 166 H427"/>
+    <path stroke="#e8a259" d="M264 264 C348 264 349 179 427 179"/>
+    <path stroke="#9cb3d2" d="M545 153 C602 153 610 68 681 68 M545 166 H681 M545 179 C602 179 610 264 681 264"/>
+  </g>
+  <g fill="white" stroke="#d8e2f0" stroke-width="1.5">
+    <rect x="24" y="27" width="252" height="82" rx="14"/>
+    <rect x="24" y="125" width="252" height="82" rx="14"/>
+    <rect x="24" y="223" width="252" height="82" rx="14"/>
+    <rect x="405" y="88" width="160" height="156" rx="30"/>
+  </g>
+  <g class="line" stroke="#465cc8">
+    <rect x="49" y="54" width="37" height="28" rx="4"/><path d="M49 63H86M61 63V54M69 63V82"/>
+  </g>
+  <g class="line" stroke="#0a8179">
+    <circle cx="64" cy="162" r="13"/><path d="m74 172 12 12M58 159h12M58 165h8"/>
+  </g>
+  <g class="line" stroke="#b26010">
+    <path d="M57 245h17l9 9v29H53v-34q0-4 4-4zm16 0v11h10M61 263h14M61 271h10"/>
+  </g>
+  <text x="106" y="62" class="name">TabFlow</text><text x="106" y="90" class="small">标签与分组</text>
+  <text x="106" y="160" class="name">ViewFlow</text><text x="106" y="188" class="small">引文预览与反查</text>
+  <text x="106" y="258" class="name">CiteFlow</text><text x="106" y="286" class="small">Word 引用追踪</text>
+  <g transform="translate(431 94) scale(.84)">
+  <defs>
+    <linearGradient id="bf5-left" x1="12" y1="24" x2="62" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#818CF8"/>
+      <stop offset="55%" stop-color="#4F46E5"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+    <linearGradient id="bf5-right" x1="66" y1="24" x2="116" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="50%" stop-color="#14B8A6"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="bf5-beam" x1="28" y1="48" x2="100" y2="80" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FACC15"/>
+      <stop offset="50%" stop-color="#F97316"/>
+      <stop offset="100%" stop-color="#FB7185"/>
+    </linearGradient>
+    <filter id="bf5-sh" x="-18%" y="-18%" width="136%" height="136%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#0F172A" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+  <g filter="url(#bf5-sh)">
+    <!-- Left Tilted Reading Tile -->
+    <rect x="15" y="28" width="44" height="72" rx="14" transform="rotate(-10 37 64)" fill="url(#bf5-left)"/>
+    <rect x="24" y="42" width="22" height="6.5" rx="3.25" transform="rotate(-10 35 45)" fill="#FFFFFF" fill-opacity="0.88"/>
+    <rect x="27" y="80" width="16" height="6" rx="3" transform="rotate(-10 35 83)" fill="#C7D2FE" fill-opacity="0.72"/>
+
+    <!-- Right Tilted Writing Tile -->
+    <rect x="69" y="28" width="44" height="72" rx="14" transform="rotate(10 91 64)" fill="url(#bf5-right)"/>
+    <rect x="82" y="42" width="22" height="6.5" rx="3.25" transform="rotate(10 93 45)" fill="#FFFFFF" fill-opacity="0.88"/>
+    <rect x="85" y="80" width="16" height="6" rx="3" transform="rotate(10 93 83)" fill="#CCFBF1" fill-opacity="0.72"/>
+
+    <!-- Bold Kinetic Bridge Capsule Linking Both Tiles -->
+    <rect x="34" y="53" width="60" height="22" rx="11" fill="#FFFFFF"/>
+    <rect x="39" y="58" width="50" height="12" rx="6" fill="url(#bf5-beam)"/>
+  </g>
+  </g>
+  <text x="485" y="217" class="name" text-anchor="middle">BridgeFlow</text>
+  <g fill="#4363bc" stroke="#f5f8fd" stroke-width="4">
+    <circle cx="681" cy="68" r="8"/><circle cx="681" cy="166" r="8"/><circle cx="681" cy="264" r="8"/>
+  </g>
+  <text x="706" y="61" class="task">按稿件整理阅读标签</text>
+  <text x="706" y="90" class="small">把已打开的被引论文归入一组</text>
+  <text x="706" y="159" class="task">从参考文献回到原文</text>
+  <text x="706" y="188" class="small">粘贴引文，反查并切回阅读标签</text>
+  <text x="706" y="257" class="task">用已引清单对照批注</text>
+  <text x="706" y="286" class="small">按当前 Word 稿件打开批注矩阵</text>
+</svg>

@@ -1,3 +1,11 @@
+## 4.5.8
+
+- Illustrate how the integrated modules work together, add a reproducible evidence search example, and clarify CSV and Markdown export paths.
+
+## 4.5.7
+
+- Rewrite the Chinese README with illustrated manuscript checks, citation filtering, subfigure cropping and palette workflows. Document the eight modules, their origins and cross-module behavior.
+
 ## 4.5.6
 
 - Process complete citation batches, respect reader budgets, and distinguish unresolved Word sessions.
