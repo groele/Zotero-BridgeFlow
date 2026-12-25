@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { coverCandidates, tocEntry, galleryCover, saveChoice, readChoice, watchCovers } from '../src/services/gallery-figure-covers.ts';
-import { invalidatePdfCover, disposePdfCoverService } from '../src/services/pdf-cover-service.ts';
+import { getCachedPdfCoverSync, invalidatePdfCover, disposePdfCoverService } from '../src/services/pdf-cover-service.ts';
 
 test('TOC headings are standalone labels, not prose or a text contents page', () => {
 	const item = str => [{ str, transform: [12, 0, 0, 12, 50, 680], width: 150 }];
 	for (const heading of ['Graphical Abstract', 'TOC Graphic', '图文摘要', 'For Table of Contents Only']) {
 		assert.equal(tocEntry(item(heading), 12)?.pageNumber, 12);
 	}
-	for (const text of ['Table of Contents', 'See the graphical abstract for more information.', 'Figure 1']) {
+	for (const text of ['Table of Contents', 'Table of Contents:', 'The Table of Contents：', 'Table of Contents.', 'See the graphical abstract for more information.', 'Figure 1']) {
 		assert.equal(tocEntry(item(text), 1), undefined);
 	}
 });
@@ -100,4 +100,46 @@ test('automatic strategies bound and reuse page text reads, and respect aborts',
 	const pdf = {numPages:34, async getPage(){reads++; ctrl.abort(); return {}; }};
 	for await (const _ of coverCandidates(pdf,ctrl.signal,'manual',3)) assert.fail('aborted');
 	assert.equal(reads,1);
+});
+
+test('late image events after a cover replacement leave the fallback and retry budget intact', async t => {
+	const { createViewportCoverHydrator } = await import('../src/domains/visual-notes/gallery/gallery-cover-hydrator.ts');
+	const store = new Map();
+	const url = 'data:image/jpeg;base64,' + 'A'.repeat(64);
+	globalThis.Zotero = { DataDirectory:{dir:'data'}, Items:{get:()=>({libraryID:3,key:'TEST',getFilePathAsync:async()=> 'a.pdf'})},
+		Prefs:{get:k=>store.get(k),clear:k=>store.delete(k)} };
+	globalThis.PathUtils = {join:(...parts)=>parts.join('/')};
+	let reads = 0;
+	globalThis.IOUtils = {stat:async()=>{ reads++; return {type:'regular',lastModified:1,size:2}; },
+		readUTF8:async()=>JSON.stringify({version:2,revision:'x',stamp:'[1,2]',url})};
+	const viewport = Object.assign(new EventTarget(), {isConnected:true});
+	const placeholder = {hidden:false}, tools = {querySelector:()=>({})};
+	let current;
+	const cover = {isConnected:true,dataset:{pdfAttId:'43'},
+		querySelector:q=>q === '.zbf-cover-tools' ? tools : q === '.zbf-gal-cover-img' ? current : placeholder,
+		prepend(img){ current = img; }};
+	const card = {isConnected:true,querySelector:()=>cover};
+	const doc = {defaultView:{},createElementNS:()=>Object.assign(new EventTarget(),{
+		setAttribute(){},remove(){ if (current === this) current = undefined; }})};
+	const board = createViewportCoverHydrator(viewport,doc,'page',true);
+	t.after(()=>{board.dispose(); disposePdfCoverService(); delete globalThis.Zotero; delete globalThis.PathUtils; delete globalThis.IOUtils;});
+	async function image() {
+		for (let i=0; !current && i<100; i++) await new Promise(resolve=>setTimeout(resolve,10));
+		assert.ok(current);
+		return current;
+	}
+	board.observeCard(card);
+	const old = await image();
+	saveChoice(43);
+	const replacement = await image();
+	assert.notEqual(old,replacement);
+	old.dispatchEvent(new Event('load'));
+	assert.equal(placeholder.hidden,false);
+	old.dispatchEvent(new Event('error'));
+	assert.equal(getCachedPdfCoverSync(43),url);
+	const before = reads;
+	replacement.dispatchEvent(new Event('error'));
+	for (let i=0; reads === before && i<100; i++) await new Promise(resolve=>setTimeout(resolve,10));
+	assert.ok(reads > before, 'the current image still gets a retry');
+	assert.equal(placeholder.hidden,false);
 });

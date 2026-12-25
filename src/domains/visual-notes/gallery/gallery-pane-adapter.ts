@@ -1,3 +1,9 @@
+export function galleryHostElement(win: Window, id: string): HTMLElement | null {
+	const view = (win as any).ZoteroPane?.libraryView;
+	if (view?.getElement) return view.getElement(id) ?? null;
+	return win.document?.getElementById(id) ?? null;
+}
+
 export interface GallerySourceSnapshot {
 	readonly context: string;
 	readonly ids: readonly number[];
@@ -14,9 +20,10 @@ export function sameGallerySourceSnapshot(a: GallerySourceSnapshot | undefined, 
 export function getGallerySourceSnapshot(win: Window): GallerySourceSnapshot {
 	const pane = (win as any)?.ZoteroPane;
 	const view = pane?.itemsView;
-	const colRow = pane?.getCollectionTreeRow?.();
+	const collections = pane?.getCollectionTreeRows?.() ?? [];
+	const scope = collections.map((row: { id?: string; type?: string }) => row.id ?? row.type ?? 'root').join(',');
 	const searchText = typeof pane?.getSearchFilterBoxValue === 'function' ? pane.getSearchFilterBoxValue() : '';
-	const context = `${colRow?.id ?? colRow?.type ?? 'root'}|${view?.sortColumnId ?? ''}|${view?.sortDirection ?? ''}|${searchText ?? ''}`;
+	const context = `${scope || 'root'}|${view?.sortColumnId ?? ''}|${view?.sortDirection ?? ''}|${searchText ?? ''}`;
 	const ids: number[] = [];
 	const rowCount = Number.isSafeInteger(view?.rowCount) ? view.rowCount : 0;
 	for (let i = 0; i < rowCount; i++) {
@@ -122,7 +129,7 @@ export function createZoteroPaneGalleryAdapter(win: Window): ZoteroPaneGalleryAd
 				nextItems.onSelect.addListener(onSel);
 				cleanups.push(() => nextItems.onSelect?.removeListener?.(onSel));
 			}
-			const treeDom = win.document?.getElementById('zotero-items-tree');
+			const treeDom = galleryHostElement(win, 'zotero-items-tree');
 			if (treeDom) {
 				treeDom.addEventListener('select', onSel);
 				cleanups.push(() => treeDom.removeEventListener('select', onSel));
@@ -134,7 +141,7 @@ export function createZoteroPaneGalleryAdapter(win: Window): ZoteroPaneGalleryAd
 				nextCols.onSelect.addListener(onColSel);
 				cleanups.push(() => nextCols.onSelect?.removeListener?.(onColSel));
 			}
-			const colDom = win.document?.getElementById('zotero-collections-tree');
+			const colDom = galleryHostElement(win, 'zotero-collections-tree');
 			if (colDom) {
 				colDom.addEventListener('click', onColSel);
 				colDom.addEventListener('keyup', onColSel);

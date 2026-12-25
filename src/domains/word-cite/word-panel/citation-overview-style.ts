@@ -108,6 +108,8 @@ export const OVERVIEW_CSS = `
 .zbf-citation-overview .co-results { display:flex; flex-direction:column; min-height:184px; flex:0 1 auto; overflow:hidden }
 .zbf-citation-overview .co-selection { padding:12px 18px; flex:none; border-bottom:1px solid var(--co-hair) }
 .zbf-citation-overview .co-result-count { margin-inline:4px }
+.zbf-citation-overview .co-clear { color:var(--co-blue); padding:4px 6px; font-size:12px }
+.zbf-citation-overview .co-clear:hover { text-decoration:underline }
 .zbf-citation-overview .co-tag {
 	background:var(--co-tint); color:var(--co-blue); max-width:230px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:3px 7px;
 }

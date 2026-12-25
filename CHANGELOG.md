@@ -1,3 +1,20 @@
+## 4.7.4
+
+- Mount the gallery in the active library tab and align author, year and journal details below the title.
+- Reuse virtual spacers during scrolling and retain focused cards across gaps.
+- Navigate citation charts with arrow keys and Home/End. Undo filters with Escape or clear both at once.
+
+## 4.7.3
+
+- Keep the current graphical abstract visible until its replacement loads.
+- Recognize coordinated panel labels with Chinese punctuation and conjunctions in PDF captions.
+- Separate ambiguous journal abbreviations from full titles in Word citation statistics.
+
+## 4.7.2
+
+- Ignore delayed load and error events from replaced gallery covers so the current image retains its fallback and retry.
+- Exclude punctuated Table of Contents headings from graphical abstract detection.
+
 ## 4.7.1
 
 - Keep the trailing caption of a framed figure out of the next thumbnail on the same page.

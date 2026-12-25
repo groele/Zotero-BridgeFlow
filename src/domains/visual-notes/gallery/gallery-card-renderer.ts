@@ -188,7 +188,7 @@ export function renderGalleryCardElement(opts: {
 			fb.className = 'zbf-gal-cover-fallback';
 			fb.appendChild(createGallerySvgIcon(doc, 'doc', 26));
 			const lbl = galEl(doc, 'span');
-			lbl.textContent = card.itemTypeLabel;
+			lbl.textContent = card.itemTypeLabel.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^[a-z]/, c => c.toUpperCase());
 			fb.appendChild(lbl);
 			cover.appendChild(fb);
 		}
@@ -275,6 +275,8 @@ export function renderGalleryCardElement(opts: {
 		if (!text) return;
 		const row = galEl(doc, 'div');
 		row.className = 'zbf-gal-meta-row';
+		row.dataset.field = icon;
+		row.title = text;
 		row.appendChild(createGallerySvgIcon(doc, icon, 12));
 		const span = galEl(doc, 'span');
 		span.className = 'zbf-gal-meta-txt';

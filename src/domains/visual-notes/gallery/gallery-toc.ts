@@ -26,9 +26,25 @@ interface CardState {
 	attachment: number;
 	paper?: TocPaper;
 	button?: HTMLButtonElement;
+	pending?: HTMLImageElement;
 	ctrl?: AbortController;
 	timer?: ReturnType<typeof setTimeout>;
 	visible: boolean;
+}
+
+// Keep the last usable image in the card until the replacement has loaded.
+export function stageTocImage(s: CardState, img: HTMLImageElement, retry: string, allowed: () => boolean) {
+	s.pending = img;
+	img.onerror = () => { if (s.pending === img) s.pending = undefined; };
+	img.onload = () => {
+		if (s.pending !== img) return;
+		s.pending = undefined;
+		if (!s.cover.isConnected || !allowed()) return;
+		s.cover.querySelector('.zbf-toc-image')?.remove();
+		img.hidden = false;
+		s.cover.prepend(img);
+		if (s.button) s.button.title = img.title + ' · ' + retry;
+	};
 }
 
 export function createTocEnhancer(viewport: HTMLElement, doc: Document, opts: TocOptions,
@@ -43,6 +59,7 @@ export function createTocEnhancer(viewport: HTMLElement, doc: Document, opts: To
 	let running: AbortController | undefined;
 	const cancel = (state: CardState) => {
 		clearTimeout(state.timer);
+		state.pending = undefined;
 		state.ctrl?.abort();
 		state.ctrl = undefined;
 		if (state.button) { state.button.disabled = false; state.button.textContent = 'TOC ↻'; }
@@ -64,12 +81,8 @@ export function createTocEnhancer(viewport: HTMLElement, doc: Document, opts: To
 		img.dataset.source = result.source;
 		img.draggable = false;
 		img.hidden = true;
-		img.onload = () => { img.hidden = false; };
-		img.onerror = () => img.remove();
+		stageTocImage(s, img, retry, () => allowed(s));
 		img.src = result.url;
-		s.cover.querySelector('.zbf-toc-image')?.remove();
-		s.cover.prepend(img);
-		if (s.button) s.button.title = img.title + ' · ' + retry;
 	}
 
 	async function lookup(s: CardState, refresh = false) {

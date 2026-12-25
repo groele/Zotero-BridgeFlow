@@ -33,7 +33,7 @@ test('Coordinated panel labels after numbered headings are captions, including t
 
 test('Panel coordination is consumed as a unit without relaxing inline reference rejection', () => {
 	const read = str => extractCaptionsFromPageItems([{str, width:300, fontName:'Bold', transform:[9,0,0,9,30,300]}],1);
-	for (const panels of ['(a) and (b)', '(a), (c), and (d)', '(A) & (B)', '(a)and(b)', '(a)–(c)']) {
+	for (const panels of ['(a) and (b)', '(a), (c), and (d)', '(A) & (B)', '(a)and(b)', '(a)–(c)', '(a)、(b)和(c)', '（a）与（b）', '(a)，(b)及(c)']) {
 		const raw = panels + ' Surface morphology.';
 		assert.equal(read('Fig. 2: '+raw)[0]?.caption,raw);
 		assert.equal(summarizeCaptionLead(raw),'Surface morphology');
@@ -41,7 +41,7 @@ test('Panel coordination is consumed as a unit without relaxing inline reference
 	for (const text of ['Fig. 1(a) and (b) show optical contrast.', 'Figure 2. (a) and (c) are similar.',
 		'Fig. 3. (a), (b) and (c) illustrate the trend.', 'Figure 4(a) and (b) in the inset.',
 		'Figure 5. (a) and the other panel.', 'Figure 6. (a) and (b)', 'Figure 7. (a) and (b)表明电势改变。',
-		'Figure 8(a) and (b) Surface maps.', 'Figure 9. (a) and (foo) Other text.']) {
+		'Figure 10. （a）与（b）表明电势改变。', 'Figure 11. (a)、(b) show contrast.', 'Figure 8(a) and (b) Surface maps.', 'Figure 9. (a) and (foo) Other text.']) {
 		assert.deepEqual(read(text),[],text);
 	}
 });

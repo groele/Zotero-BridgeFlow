@@ -152,6 +152,7 @@ export class VisualNotesDomainModule implements DomainModule {
 			this.kernel.notifier.subscribe(['item', 'tab'], ({ event, type, ids }) => {
 				if (!this.active) return;
 				if (type === 'tab') {
+					if (event === 'select') this.galleryBoard.syncLibraryTab();
 					if (event === 'select' && this.pendingReadingRefresh && this.hasVisibleLibraryView()) {
 						this.pendingReadingRefresh = false;
 						this.refreshLibraryViews(undefined, true);

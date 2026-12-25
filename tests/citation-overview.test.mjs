@@ -86,3 +86,14 @@ test('continuous year axis preserves gaps in a selected journal and caps histori
 	assert.equal(yearAxis([...scope,{year:'1700'}],buckets).continuous,false);
 	assert.deepEqual(yearAxis([],[]),{continuous:false,groups:[]});
 });
+
+test('an abbreviation colliding with another full title stays separate regardless of order', () => {
+	const items = [item({publicationTitle:'Journal of Materials',journalAbbreviation:'JM'}),
+		item({publicationTitle:'JM'}),item({journalAbbreviation:'jm'})];
+	for (const ids of [[1,2,3],[3,2,1]]) {
+		const snapshot = {...doc,byItemID:new Map(ids.map(id=>[id,{ordinal:id}]))};
+		const result = citationRows(snapshot,id=>items[id-1],false);
+		assert.equal(distribution(result,'journal','papers',false).length,3);
+		assert.match(result[2].name,/abbreviation/i);
+	}
+});

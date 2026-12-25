@@ -14,9 +14,9 @@ const INLINE_PREDICATE_RE = /^(?:shows?|showed|shown|illustrates?|illustrated|de
 const CJK_PREDICATE_RE = /^(?:显示|表明|所示|给出|展示|说明了|可见|可以|描述了|表示|对比了|比较了|列出|给出了|展示了|反映了|体现了|呈现了|汇总了|统计了|相关数据|为|是|的|及|并|中(?:[，,、。的所给显表可列描展]|能够)|[幅个张项处篇页种条](?:[，,。、\s]|$))/;
 const LEADING_SUBPANEL_RE = /^(?:\([a-z0-9,\s–—\-~]{1,9}\)|[a-z]\))\s*/i;
 // Treat "(a) and (c)" as one lead. Only consume a conjunction between actual panel labels.
-const PANEL = String.raw`\(\s*(?:[a-z]|\d{1,2}|[ivx]{2,4})\s*\)`;
+const PANEL = String.raw`[（(]\s*(?:[a-z]|\d{1,2}|[ivx]{2,4})\s*[）)]`;
 const PANEL_LIST_RE = new RegExp(
-	String.raw`^${PANEL}(?:\s*(?:,\s*(?:and)?|and|&|[–—-])\s*${PANEL}){1,12}\s*[:：.—-]?\s*`, 'i',
+	String.raw`^${PANEL}(?:\s*(?:[,，、]\s*(?:and|和|与|及)?|and|和|与|及|&|[–—-])\s*${PANEL}){1,12}\s*[:：.—-]?\s*`, 'i',
 );
 
 export function stripCoordinatedPanels(text: string): string {

@@ -151,3 +151,27 @@ test('separate snapshot and online cache slots respect preference changes, libra
 	assert.equal(await run(),undefined);
 	assert.equal(n,0);
 });
+
+test('TOC replacement commits only the latest decoded image and preserves the old one on error', async () => {
+	const { stageTocImage } = await import('../src/domains/visual-notes/gallery/gallery-toc.ts');
+	const old = {};
+	let visible = old;
+	const state = { cover:{isConnected:true,querySelector:()=>visible,prepend:img=>{visible=img;}},button:{title:'old'} };
+	old.remove = ()=>{ visible = undefined; };
+	const stage = title => {
+		const img = {title,hidden:true};
+		stageTocImage(state,img,'retry',()=>true);
+		return img;
+	};
+	const broken = stage('broken');
+	broken.onerror();
+	assert.equal(visible,old);
+	assert.equal(state.button.title,'old');
+	const stale = stage('stale'), next = stage('new');
+	stale.onload();
+	assert.equal(visible,old);
+	next.onload();
+	assert.equal(visible,next);
+	assert.equal(next.hidden,false);
+	assert.equal(state.button.title,'new · retry');
+});

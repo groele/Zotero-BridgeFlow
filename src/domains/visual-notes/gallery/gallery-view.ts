@@ -11,7 +11,7 @@ import {
 	type GalleryContentTab, type GalleryGroupBy, type GalleryMode, type GallerySortField,
 } from './gallery-board-helpers.ts';
 import {
-	createGalleryVisibilityGuard, createZoteroPaneGalleryAdapter,
+	galleryHostElement, createGalleryVisibilityGuard, createZoteroPaneGalleryAdapter,
 	selectZoteroGalleryItems, type ZoteroPaneGalleryAdapter,
 } from './gallery-pane-adapter.ts';
 import { ensureGalleryStyles, galEl } from './gallery-styles.ts';
@@ -85,7 +85,7 @@ export class GalleryBoardController {
 	}
 
 	private bindGallery(st: WindowGalleryState): void {
-		if (st.paneAdapter) return;
+		if (st.paneAdapter) { st.paneAdapter.rebind(); return; }
 		const adapter = createZoteroPaneGalleryAdapter(st.win);
 		st.paneAdapter = adapter;
 		adapter.onRefresh(() => { if (st.open && !st.win.closed) this.renderPanel(st, true); });
@@ -174,6 +174,14 @@ export class GalleryBoardController {
 		else this.setGalleryOpen(st, !st.open);
 	}
 
+	syncLibraryTab(): void {
+		for (const st of this.states.values()) {
+			if (!st.open || st.win.closed) continue;
+			const pane = galleryHostElement(st.win, 'zotero-items-pane');
+			if (pane && pane !== st.panel?.parentElement) this.setGalleryOpen(st, true);
+		}
+	}
+
 	private syncWindow(st: WindowGalleryState): void {
 		const doc = st.win.document;
 		if (!doc) return;
@@ -213,10 +221,10 @@ export class GalleryBoardController {
 			return;
 		}
 
-		const itemsPane = doc.getElementById('zotero-items-pane') as HTMLElement | null;
+		const itemsPane = galleryHostElement(st.win, 'zotero-items-pane');
 		if (!itemsPane) { this.setGalleryOpen(st, false); return; }
 		this.bindGallery(st);
-		if (!st.panel || !st.panel.isConnected) {
+		if (!st.panel?.isConnected || st.panel.parentElement !== itemsPane) {
 			doc.getElementById('zbf-gallery-panel')?.remove();
 			st.visibilityGuard?.destroy();
 			const panel = galEl(doc, 'div');

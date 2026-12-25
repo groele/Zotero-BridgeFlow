@@ -60,6 +60,30 @@ export function mountCitationOverview(container: HTMLElement, context: Context) 
 		if (target && !target.disabled) actions[Number(target.dataset.action)]?.();
 	}, { signal: life.signal });
 
+	page.addEventListener('keydown', event => {
+		if (event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+		const target = event.target as HTMLElement;
+		if (target.closest('input,textarea,[contenteditable=true]')) return;
+		if (event.key === 'Escape') {
+			const last = (Object.keys(selected) as Dimension[]).at(-1);
+			if (!last) return;
+			event.preventDefault();
+			event.stopPropagation();
+			if (!event.repeat) toggle(last, selected[last]!);
+			return;
+		}
+		const group = target.closest('.co-bars,.co-years');
+		if (!group || !target.matches('.co-bar,.co-year')) return;
+		const [prev, next] = group.matches('.co-bars') ? ['ArrowUp','ArrowDown'] : ['ArrowLeft','ArrowRight'];
+		if (![prev, next, 'Home', 'End'].includes(event.key)) return;
+		const buttons = Array.from(group.querySelectorAll<HTMLButtonElement>('button:enabled'));
+		const index = buttons.findIndex(btn => btn === target);
+		const to = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : index + (event.key === prev ? -1 : 1);
+		event.preventDefault();
+		event.stopPropagation();
+		buttons[to]?.focus();
+	}, { signal: life.signal });
+
 	function header() {
 		actions = [];
 		host.replaceChildren();
@@ -77,10 +101,15 @@ export function mountCitationOverview(container: HTMLElement, context: Context) 
 	}
 
 	function toggle(dim: Dimension, key: string) {
-		if (selected[dim] === key) delete selected[dim];
-		else selected[dim] = key;
+		const remove = selected[dim] === key;
+		delete selected[dim];
+		if (!remove) selected[dim] = key;
 		visible = 60;
 		render();
+		if (remove) {
+			const selector = dim === 'year' ? '.co-year' : '.co-bar';
+			Array.from(host.querySelectorAll<HTMLButtonElement>(selector)).find(b => b.dataset.key === key)?.focus({ preventScroll:true });
+		}
 	}
 
 	function chart(parent: Element, dim: Dimension) {
@@ -105,6 +134,7 @@ export function mountCitationOverview(container: HTMLElement, context: Context) 
 			const pct = (g.count / total * 100).toFixed(1).replace(/\.0$/, '') + '%';
 			const btn = action(container, byYear ? 'co-year' : 'co-bar', '', () => toggle(dim, g.key), selected[dim] === g.key);
 			if (byYear ? !g.key : !g.key.startsWith('journal:')) btn.classList.add('co-other');
+			btn.dataset.key = g.key;
 			btn.title = g.label + ' · ' + g.count + ' / ' + total + ' (' + pct + ')';
 			btn.setAttribute('aria-label', btn.title);
 			if (byYear) {
@@ -138,6 +168,14 @@ export function mountCitationOverview(container: HTMLElement, context: Context) 
 			const btn = action(left, 'co-tag', name + ' ×', () => toggle(dim, key));
 			btn.dataset.filter = dim;
 			btn.title = t('取消筛选 · ', 'Remove filter · ') + name;
+		}
+		if (selected.journal !== undefined && selected.year !== undefined) {
+			action(left, 'co-clear', t('清空筛选','Clear filters'), () => {
+				selected = {};
+				visible = 60;
+				render();
+				host.querySelector<HTMLButtonElement>('.co-bar')?.focus({ preventScroll:true });
+			});
 		}
 		const tools = element(line, 'div', 'co-tools');
 		const result = element(tools, 'output');
@@ -183,7 +221,7 @@ export function mountCitationOverview(container: HTMLElement, context: Context) 
 
 	function footer() {
 		const foot = element(host, 'footer');
-		element(foot, 'span', '', t('点击期刊和年份交叉筛选，点击题名定位文献。每个 Zotero 条目计一篇。', 'Filter by journal and year. Click a title to locate it. Each Zotero item counts once.'));
+		element(foot, 'span', '', t('点击期刊和年份交叉筛选，点击题名定位文献。每个 Zotero 条目计一篇。方向键浏览图表，Esc 撤销筛选。', 'Filter by journal and year. Click a title to locate it. Each Zotero item counts once. Arrow keys navigate charts. Esc undoes a filter.'));
 		const snap = context.snapshot;
 		if (context.readAt) element(foot, 'span', '', t(
 			`${context.readAt} 读取 Word · 仅更新此页，按引文域出现顺序排列。`,
@@ -201,6 +239,7 @@ export function mountCitationOverview(container: HTMLElement, context: Context) 
 		const lastJ = host.querySelector('.co-bars')?.scrollTop;
 		const focus = doc.activeElement;
 		const focusClass = focus && host.contains(focus) && focus.matches('.co-year,.co-bar,.co-switch button') ? focus.className : '';
+		const focusKey = focus?.getAttribute('data-key');
 		const title = focus?.getAttribute('title')?.split(' · ')[0] || focus?.textContent;
 		const head = header();
 		if (!rows.length) {
@@ -242,7 +281,7 @@ export function mountCitationOverview(container: HTMLElement, context: Context) 
 		footer();
 		if (preserve) { table.scrollTop = y; table.scrollLeft = x; page.scrollTop = pageTop; }
 		if (focusClass) {
-			const next = Array.from(host.querySelectorAll('button')).find(b => b.className === focusClass && (b.title.split(' · ')[0] || b.textContent) === title);
+			const next = Array.from(host.querySelectorAll('button')).find(b => b.className === focusClass && (focusKey != null ? b.dataset.key === focusKey : b.textContent === title));
 			next?.focus({ preventScroll: true });
 		}
 	}

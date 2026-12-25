@@ -35,6 +35,7 @@ export function citationRows(snapshot: CitationSnapshotPayload, lookup: (id: num
 	if (!snapshot.activeSessionID) return [];
 	const rows: CitationRow[] = [];
 	const aliases = new Map<string, Map<string, string>>();
+	const fullTitles = new Set<string>();
 	const abbreviated: CitationRow[] = [];
 	for (const [id, badge] of snapshot.byItemID) {
 		let item: unknown;
@@ -54,6 +55,7 @@ export function citationRows(snapshot: CitationSnapshotPayload, lookup: (id: num
 			available: Boolean(item),
 		};
 		rows.push(row);
+		if (isJournal && full) fullTitles.add(journal);
 		if (!isJournal || !short) continue;
 		if (!full) { abbreviated.push(row); continue; }
 		const key = journalID(short);
@@ -63,7 +65,13 @@ export function citationRows(snapshot: CitationSnapshotPayload, lookup: (id: num
 	// Resolve a short-only entry only when this manuscript supplies an unambiguous mapping.
 	for (const row of abbreviated) {
 		const matches = aliases.get(row.journal);
-		if (matches?.size === 1) [row.journal, row.name] = Array.from(matches)[0];
+		if (!matches) continue;
+		if (matches.size === 1 && (!fullTitles.has(row.journal) || matches.has(row.journal))) {
+			[row.journal, row.name] = Array.from(matches)[0];
+		} else {
+			row.journal = 'abbreviation:' + row.journal;
+			row.name += zh ? '（缩写待确认）' : ' (ambiguous abbreviation)';
+		}
 	}
 	return rows.sort((a, b) => a.ordinal - b.ordinal || a.id - b.id);
 }

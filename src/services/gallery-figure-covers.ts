@@ -55,7 +55,7 @@ export function saveChoice(id: number, choice?: Omit<Choice, 'token'>, previewUR
 export function tocEntry(items: readonly PdfTextItemLike[], pageNumber: number): PdfFigureEntry | undefined {
 	const line = groupPageLines(items).lines.find(l =>
 		/^(?:(?:for\s+)?(?:the\s+)?(?:table\s+of\s+contents|toc)(?:\s+(?:artwork|graphic|image|entry|figure|use|art))?(?:\s+only)?|graphical\s+abstract|图文摘要|图形摘要|目录图)\s*[:：.]?$/i.test(l.text.trim())
-		&& !/^table\s+of\s+contents$/i.test(l.text.trim()));
+		&& !/^(?:the\s+)?table\s+of\s+contents\s*[:：.]?$/i.test(l.text.trim()));
 	if (line) return { kind: 'figure', id: 'toc-' + pageNumber, label: 'TOC', caption: line.text,
 		pageNumber, x: line.x, endX: line.endX, y: line.y };
 }

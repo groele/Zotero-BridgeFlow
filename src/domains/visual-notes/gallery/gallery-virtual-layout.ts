@@ -60,12 +60,6 @@ export function createGalleryVirtualLayout<T>(options: {
 		return s;
 	};
 
-	const clearSpacers = (parent: HTMLElement) => {
-		for (const ch of Array.from(parent.children)) {
-			if (ch.classList.contains('zbf-gal-virtual-spacer')) ch.remove();
-		}
-	};
-
 	const rebuildOrder = () => {
 		const res = computeVirtualOrder(columns, board);
 		order = res.order;
@@ -139,8 +133,9 @@ export function createGalleryVirtualLayout<T>(options: {
 		}
 
 		const wanted = new Set<string>();
+		const focus = doc.activeElement;
 		for (const [tok, card] of mounted.entries()) {
-			if (card.contains(doc.activeElement) || (dragging && card.getAttribute('data-dragging') === 'true')) wanted.add(tok);
+			if (card.contains(focus) || (dragging && card.getAttribute('data-dragging') === 'true')) wanted.add(tok);
 		}
 		if (forcedToken && entries.has(forcedToken)) wanted.add(forcedToken);
 
@@ -174,10 +169,32 @@ export function createGalleryVirtualLayout<T>(options: {
 			const rows = vis.map((entry) => entry.row).join(',');
 			if (col.visibleRows === rows) continue;
 			col.visibleRows = rows;
-			clearSpacers(list);
+			// Keep leading and trailing spacers in place as the viewport advances.
+			// A focused or dragged card can also require an interior spacer.
 			let nextNode = list.firstElementChild;
+			const spacer = () => nextNode?.classList.contains('zbf-gal-virtual-spacer');
+			const fill = (from: number, to: number) => {
+				if (from >= to) return;
+				const px = col.heights.offset(to) - col.heights.offset(from) - gap;
+				if (px <= 0.5) return;
+				if (nextNode && spacer()) {
+					const el = nextNode as HTMLElement;
+					const height = Math.round(px) + 'px';
+					if (el.style.height !== height) el.style.height = height;
+					nextNode = el.nextElementSibling;
+				} else list.insertBefore(makeSpacer(px), nextNode);
+			};
+			let cursor = 0;
 			for (const entry of vis) {
+				fill(cursor, entry.row);
+				cursor = entry.row + 1;
 				let card = mounted.get(entry.token);
+				// Preserve focus by removing obsolete gaps instead of moving an existing card.
+				while (card && nextNode && spacer()) {
+					const old = nextNode;
+					nextNode = old.nextElementSibling;
+					old.remove();
+				}
 				const isNew = !card;
 				if (!card) {
 					card = options.createCard({ id: entry.id, key: entry.key, data: entry.data, columnValue: col.value });
@@ -192,19 +209,11 @@ export function createGalleryVirtualLayout<T>(options: {
 					options.onCardMounted?.(card, { id: entry.id, data: entry.data });
 				}
 			}
-			let cursor = 0;
-			for (const child of Array.from(list.children)) {
-				const entry = entries.get((child as HTMLElement).dataset?.virtualKey || '');
-				if (!entry || entry.row < cursor) continue;
-				if (entry.row > cursor) {
-					const spH = col.heights.offset(entry.row) - col.heights.offset(cursor) - gap;
-					if (spH > 0.5) list.insertBefore(makeSpacer(spH), child);
-				}
-				cursor = entry.row + 1;
-			}
-			if (cursor < col.items.length) {
-				const tailH = col.heights.offset(col.items.length) - col.heights.offset(cursor) - gap;
-				if (tailH > 0.5) list.appendChild(makeSpacer(tailH));
+			fill(cursor, col.items.length);
+			while (nextNode && spacer()) {
+				const old = nextNode;
+				nextNode = old.nextElementSibling;
+				old.remove();
 			}
 		}
 		options.onVisibleChanged?.([...mounted.values()]);

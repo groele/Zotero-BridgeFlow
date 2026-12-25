@@ -95,14 +95,17 @@ export function createViewportCoverHydrator(viewport: HTMLElement, doc: Document
 			if (variant) { img.style.objectFit = 'contain'; img.style.objectPosition = 'center'; }
 			img.decoding = 'async';
 			img.hidden = true;
+			const isCurrent = () => !disposed && tracked.has(card) && cover.isConnected
+				&& cover.querySelector('.zbf-gal-cover-img') === img;
 			img.addEventListener('load', () => {
-				if (disposed || !tracked.has(card) || !cover.isConnected) return;
+				if (!isCurrent()) return;
 				const placeholder = cover.querySelector<HTMLElement>('.zbf-gal-cover-abstract, .zbf-gal-cover-fallback');
 				if (placeholder) placeholder.hidden = true;
 				img.hidden = false;
 				img.setAttribute('data-loaded', 'true');
 			}, { once: true });
 			img.addEventListener('error', () => {
+				if (!isCurrent()) return;
 				img.remove();
 				if (disposed || !tracked.has(card)) return;
 				rejectGalleryPdfCover(attID, url, variant);
