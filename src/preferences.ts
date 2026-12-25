@@ -1,3 +1,4 @@
+import { bindPreferenceTabs } from './prefs/navigation.ts';
 import type { PREF_SCHEMA, PrefKey } from './kernel/pref-schema.ts';
 import type { UnifiedPrefService } from './kernel/pref-service.ts';
 import {
@@ -103,11 +104,13 @@ const BridgeFlowPreferences = {
 		const menulists = Array.from(pane.querySelectorAll('menulist[preference]')) as Element[];
 		const inputs = Array.from(pane.querySelectorAll('input[data-zbf-pref]')) as HTMLInputElement[];
 
+		let unbindTabs: (() => void) | undefined;
 		let disposed = false;
 		const localObservers: Array<symbol | string | number> = [];
 		const cleanup = (): void => {
 			if (disposed) return;
 			disposed = true;
+			unbindTabs?.();
 			for (const id of localObservers.splice(0)) {
 				try { (globalThis as any).Zotero?.Prefs?.unregisterObserver?.(id); } catch { /* ignore */ }
 			}
@@ -212,7 +215,7 @@ const BridgeFlowPreferences = {
 			if (input.type === 'radio') {
 				input.addEventListener('change', () => {
 					if (!input.checked) return;
-					if (trySet(key, input.value).ok) showSaved(); else syncAll();
+					if (trySet(key, input.value).ok) { updatePreferenceDependencies(doc, prefs); showSaved(); } else syncAll();
 				});
 				continue;
 			}
@@ -265,31 +268,7 @@ const BridgeFlowPreferences = {
 			stylesRequested = true;
 			void populateCslStyles(doc, prefs);
 		};
-		const tabs = Array.from(pane.querySelectorAll('[role="tab"]')) as HTMLButtonElement[];
-		const panels = Array.from(pane.querySelectorAll('[role="tabpanel"]')) as HTMLElement[];
-		const selectTab = (tabId: string, focusTab = false) => {
-			for (const tab of tabs) {
-				const active = tab.getAttribute('data-zbf-tab') === tabId;
-				tab.setAttribute('aria-selected', String(active));
-				tab.tabIndex = active ? 0 : -1;
-				tab.classList.toggle('is-active', active);
-				if (active && focusTab) tab.focus();
-			}
-			for (const panel of panels) panel.hidden = panel.getAttribute('data-zbf-panel') !== tabId;
-			if (tabId === 'inspector') ensureStyles();
-		};
-		tabs.forEach((tab, idx) => {
-			tab.addEventListener('click', () => selectTab(tab.getAttribute('data-zbf-tab') || 'overview'));
-			tab.addEventListener('keydown', (ev: KeyboardEvent) => {
-				if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(ev.key)) return;
-				ev.preventDefault();
-				const next = ev.key === 'Home' ? 0
-					: ev.key === 'End' ? tabs.length - 1
-					: (idx + (ev.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
-				selectTab(tabs[next]?.getAttribute('data-zbf-tab') || 'overview', true);
-			});
-		});
-		pane.querySelectorAll('[data-zbf-jump]').forEach((btn) => btn.addEventListener('click', () => { const target = btn.getAttribute('data-zbf-jump'); if (target) selectTab(target); }));
+		unbindTabs = bindPreferenceTabs(pane, ensureStyles);
 		pane.querySelectorAll('[data-zbf-enable-mod]').forEach((btn) => {
 			const modKey = btn.getAttribute('data-zbf-enable-mod') as PrefKey | null;
 			if (!modKey || !(modKey in prefSchema)) return;

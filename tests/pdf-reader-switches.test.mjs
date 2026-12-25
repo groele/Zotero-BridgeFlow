@@ -135,7 +135,7 @@ test('updatePreferenceDependencies cascades cross-module switches for PDF Reader
 	assert.equal(elements['zbf-chk-reader-att-switcher'].disabled, false);
 	assert.equal(elements['zbf-chk-fusion-sidebar-badge'].disabled, true);
 	assert.equal(elements['zbf-chk-fusion-spotlight'].disabled, true);
-	assert.equal(elements['zbf-chk-fusion-lookup-jump'].disabled, true);
+	assert.equal(elements['zbf-chk-fusion-lookup-jump'].disabled, false, 'lookup can still focus a native Zotero reader tab');
 	assert.equal(elements['zbf-chk-fusion-copy-history'].disabled, false);
 
 	// Re-enable Workspace, disable PDF Reader -> disables PDF Reader controls & research compare

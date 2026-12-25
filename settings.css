@@ -11,6 +11,7 @@
   box-sizing: border-box;
   display: block;
   width: min(100%, 780px);
+  container-type:inline-size;
   min-width: 0;
   margin-inline: auto;
   padding: 10px 14px 22px;
@@ -57,7 +58,7 @@
 
 /* Clean v0.2 Underline Horizontal Tab Bar */
 #zotero-prefpane-zotero-bridgeflow .zbf-tabs {
-  display: flex; flex-wrap: wrap; gap: 2px 4px;
+  display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px 4px;
   border-bottom: 1px solid var(--zbf-p-divider);
   margin: 0 0 12px; padding-bottom: 0;
 }
@@ -65,7 +66,7 @@
   flex: 0 0 auto; min-width: 0; white-space: nowrap; text-align: center;
   appearance: none; border: 0; border-bottom: 2px solid transparent;
   background: transparent; color: var(--zbf-p-muted);
-  padding: 7px 10px; margin-bottom: -1px; font-size: 13px; font-weight: 500;
+  padding: 7px 3px; margin-bottom: -1px; font-size: 14px; font-weight: 500;
   border-radius: 6px 6px 0 0; cursor: pointer;
   transition: color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
 }
@@ -87,26 +88,52 @@
 #zotero-prefpane-zotero-bridgeflow .zbf-panel-stack { display: flex; flex-direction: column; gap: 10px; }
 
 /* Compact Info Banner (Overview Only) */
-#zotero-prefpane-zotero-bridgeflow .zbf-banner {
-  padding: 12px 16px; border-radius: 9px;
-  border: 1px solid var(--zbf-p-banner-border);
-  background: var(--zbf-p-banner-bg);
+#zotero-prefpane-zotero-bridgeflow .zbf-module-row {
+  display:grid; grid-template-columns:155px minmax(0,1fr) auto; align-items:center;
+  gap:4px 12px; min-height:42px; padding-block:2px;
 }
-#zotero-prefpane-zotero-bridgeflow .zbf-banner-title { font-size: 14px; font-weight: 600; margin-bottom: 3px; }
-#zotero-prefpane-zotero-bridgeflow .zbf-banner-desc { font-size: 13px; color: var(--zbf-p-muted); line-height: 1.55; }
-#zotero-prefpane-zotero-bridgeflow .zbf-steps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#zotero-prefpane-zotero-bridgeflow .zbf-module-row + .zbf-module-row {
+  border-top:1px solid var(--zbf-p-divider);
+}
+#zotero-prefpane-zotero-bridgeflow .zbf-purpose,
+#zotero-prefpane-zotero-bridgeflow .zbf-need {
+  color:var(--zbf-p-muted); font-size:13px; line-height:1.55; overflow-wrap:anywhere;
+}
 #zotero-prefpane-zotero-bridgeflow .zbf-step {
-  padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 500;
-  border: 1px solid transparent;
-  background: color-mix(in srgb, var(--zbf-p-accent) 13%, transparent);
-  color: var(--zbf-p-accent); cursor: pointer;
-  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+  padding:4px 10px; border:1px solid transparent; border-radius:6px;
+  appearance:none; background:transparent; color:var(--zbf-p-accent); cursor:pointer;
 }
 #zotero-prefpane-zotero-bridgeflow .zbf-step:hover {
-  background: color-mix(in srgb, var(--zbf-p-accent) 20%, transparent);
-  border-color: color-mix(in srgb, var(--zbf-p-accent) 36%, transparent);
+  background:var(--zbf-p-banner-bg); border-color:var(--zbf-p-banner-border);
 }
-#zotero-prefpane-zotero-bridgeflow .zbf-step:active { transform: scale(0.97); }
+#zotero-prefpane-zotero-bridgeflow .zbf-module-row checkbox { font-weight:500; }
+#zotero-prefpane-zotero-bridgeflow .zbf-need:not([hidden]) { display:block; margin:0 0 6px 24px; }
+#zotero-prefpane-zotero-bridgeflow .zbf-need[hidden] { display:none !important; }
+#zotero-prefpane-zotero-bridgeflow .zbf-connection checkbox { margin-block:3px; }
+#zotero-prefpane-zotero-bridgeflow .zbf-fold.zbf-card { display:block; padding-block:0; }
+#zotero-prefpane-zotero-bridgeflow .zbf-fold > summary.zbf-card-title {
+  display:flex; align-items:center; gap:10px; cursor:pointer; list-style:none;
+  margin-inline:-16px; padding:12px 16px; border-bottom:0; border-radius:8px;
+}
+#zotero-prefpane-zotero-bridgeflow .zbf-fold > summary::after {
+  content:""; width:7px; height:7px; margin-inline-start:auto; flex:none;
+  border-inline-end:1.5px solid; border-bottom:1.5px solid; transform:rotate(45deg); opacity:.75;
+}
+#zotero-prefpane-zotero-bridgeflow .zbf-fold[open] > summary::after { transform:rotate(225deg); }
+#zotero-prefpane-zotero-bridgeflow .zbf-fold > summary:hover { background:var(--zbf-p-banner-bg); }
+#zotero-prefpane-zotero-bridgeflow .zbf-fold > summary:focus-visible,
+#zotero-prefpane-zotero-bridgeflow .zbf-step:focus-visible { outline:2px solid var(--zbf-p-accent); outline-offset:-2px; }
+#zotero-prefpane-zotero-bridgeflow .zbf-fold > .zbf-panel-stack { border-top:1px solid var(--zbf-p-divider); padding-block:12px 14px; }
+@container (max-width:630px) {
+  #zotero-prefpane-zotero-bridgeflow .zbf-tab-btn { white-space:normal; overflow-wrap:anywhere; font-size:13px; }
+  #zotero-prefpane-zotero-bridgeflow .zbf-module-row { grid-template-columns:minmax(0,1fr) auto; padding-block:5px; }
+  #zotero-prefpane-zotero-bridgeflow .zbf-purpose { grid-area:2 / 1; margin-inline-start:24px; }
+  #zotero-prefpane-zotero-bridgeflow .zbf-step { grid-area:1 / 2 / 3; }
+  #zotero-prefpane-zotero-bridgeflow :is(.zbf-check-grid-2,.zbf-check-grid-3,.zbf-field-grid-2) { grid-template-columns:minmax(0,1fr); }
+}
+@container (max-width:450px) {
+  #zotero-prefpane-zotero-bridgeflow .zbf-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
 
 /* 40px Golden Baseline Cards (16px horizontal padding + 24px subordinate indent = 40px) */
 #zotero-prefpane-zotero-bridgeflow .zbf-card {
@@ -187,7 +214,8 @@
 #zotero-prefpane-zotero-bridgeflow .zbf-path-block { display: flex; flex-direction: column; gap: 6px; }
 #zotero-prefpane-zotero-bridgeflow .zbf-path-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
-#zotero-prefpane-zotero-bridgeflow [data-disabled="true"] { opacity: 0.52; pointer-events: none; }
+#zotero-prefpane-zotero-bridgeflow [data-disabled="true"] { opacity: 0.64; }
+#zotero-prefpane-zotero-bridgeflow [data-disabled="true"] [data-disabled="true"] { opacity:1; }
 #zotero-prefpane-zotero-bridgeflow .zbf-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
 #zotero-prefpane-zotero-bridgeflow .zbf-maint-list {
   display: flex; flex-direction: column;

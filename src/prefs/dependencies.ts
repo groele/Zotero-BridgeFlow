@@ -70,9 +70,10 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 	];
 	for (const [slug, enabled] of mods) {
 		const banner = byId(`zbf-off-${slug}`) as HTMLElement | null;
-		if (banner) banner.hidden = enabled;
+		if (banner) banner.hidden = enabled || (slug === 'wordcite' && !wordSup);
 		setSubtreeDisabled(byId('zbf-group-' + slug), !enabled);
 	}
+	setControlDisabled(byId('zbf-chk-mod-wordcite'), !wordSup);
 	const wordBanner = byId('zbf-word-unsupported-banner') as HTMLElement | null;
 	if (wordBanner) wordBanner.hidden = wordSup;
 
@@ -95,6 +96,7 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 	const subtrees: Array<[string, boolean]> = [
 		['sub-reading-heatmap', !vnOn || !ws('readingTitleHeatmap.enable')],
 		['sub-rating-cfg', !vnOn || !vn('ratingColumn.enable')],
+		['card-covers', !vnOn || !vn('gallery.enable')],
 		['sub-gallery-cfg', !vnOn || !vn('gallery.enable')],
 		['sub-toc-online', !vnOn || !vn('gallery.enable') || !vn('gallery.tocOnline')],
 		['card-vn-hub', !vnOn],
@@ -154,11 +156,24 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 		subtrees.push(['sub-images-'+name,!figLibOn]);
 	for (const [id, off] of subtrees) setSubtreeDisabled(byId(`zbf-${id}`), off);
 
+	const hint = (name: string, show: boolean) => {
+		const el = byId('zbf-need-' + name);
+		if (el) el.hidden = !show;
+	};
+	hint('covers', vnOn && !vn('gallery.enable'));
+	hint('reminders', wcOn && !wordPanelOn);
+	const links: Array<[string, string, boolean]> = [
+		['copy-history', 'history', insOn && ins('lookup.historyEnable')],
+		['sidebar-badge', 'badge', wsOn && wcOn],
+		['spotlight', 'search', spotOn && (wcOn || lookupOn)],
+		['lookup-jump', 'jump', lookupOn],
+	];
+	for (const [key, name, available] of links) {
+		setControlDisabled(byId('zbf-chk-fusion-' + key), !available);
+		hint(name, !available);
+	}
+
 	const controls: Array<[string, boolean]> = [
-		['chk-fusion-copy-history', !insOn],
-		['chk-fusion-sidebar-badge', !wsOn || !wcOn],
-		['chk-fusion-spotlight', !spotOn],
-		['chk-fusion-lookup-jump', !wsOn || !insOn],
 		['chk-pdf-neighbor', !pdfPreviewOn || !wsOn],
 		['chk-reader-att-switcher', !prOn],
 		['btn-open-palette-studio', !csOn],

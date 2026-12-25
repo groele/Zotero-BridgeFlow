@@ -46,7 +46,7 @@ export function bindPreferenceActions(
 	const getApp = () => (globalThis as any).Zotero?.zoterobridgeflow;
 	const getMainWin = () => (globalThis as any).Zotero?.getMainWindow?.() || targetWin;
 	const onBtn = (id: string, fn: () => unknown) => bindActionBtn(doc.getElementById(id), fn);
-	const status = (suffix: string, text: string) => setStatusFeedback(doc, `zbf-prefs-status-${suffix}`, text);
+	const status = (suffix: string, text = '✓') => setStatusFeedback(doc, `zbf-prefs-status-${suffix}`, text);
 	const confirmMsg = (zh: string, en: string) => !targetWin?.confirm || targetWin.confirm(tLocale(zh, en, doc));
 	const today = () => new Date().toISOString().slice(0, 10);
 	const withMainApp = (fn: (mw: Window, app: any) => void) => {
@@ -67,7 +67,7 @@ export function bindPreferenceActions(
 		const result = await services?.confirmClearCitationHistory(targetWin);
 		if (result === 'cancelled') return;
 		if (result !== 'cleared') { showWriteError(services?.history?.lastError); return; }
-		setStatusFeedback(doc, 'zbf-prefs-status-cache-cleared', 'Cleared citation history and lookup caches');
+		status('cache-cleared');
 	});
 
 	const clearIgnoredReminders = async () => {
@@ -106,7 +106,7 @@ export function bindPreferenceActions(
 			}
 		}
 		app?.workspace?.refreshAllWindows?.();
-		setStatusFeedback(doc, 'zbf-prefs-status-ws-cleared', '✓ Cleared workspace groups & sessions');
+		status('ws-cleared');
 		if (store) syncWorkspacePersistStatus(doc, store);
 	});
 
@@ -153,7 +153,7 @@ export function bindPreferenceActions(
 		app?.workspace?.store?.clearReadingProgress?.();
 		app?.workspace?.refreshAllWindows?.();
 		app?.visualNotes?.refreshLibraryViews?.();
-		status('reading-cleared', '✓ Cleared reading progress & heatmap cache');
+		status('reading-cleared');
 	});
 
 	bindBriefNoteMaintenanceTools({ doc, targetWin, bindActionBtn, getApp, syncAll });
@@ -172,7 +172,7 @@ export function bindPreferenceActions(
 		}
 		app?.workspace?.refreshAllWindows?.();
 		app?.visualNotes?.refreshLibraryViews?.();
-		status('notes-cleared', '✓ Cleared local brief notes cache file');
+		status('notes-cleared');
 	});
 
 	onBtn('zbf-clear-ratings-cache', async () => {
@@ -184,7 +184,7 @@ export function bindPreferenceActions(
 		const cache = app?.services?.ratings;
 		if (!await cache?.clearAll()) { showWriteError(cache?.lastError); return; }
 		app?.visualNotes?.refreshLibraryViews?.();
-		status('ratings-cleared', '✓ Cleared local item ratings cache file');
+		status('ratings-cleared');
 	});
 
 	onBtn('zbf-clear-covers-cache', () => {
@@ -198,7 +198,7 @@ export function bindPreferenceActions(
 				return;
 			}
 			getApp()?.visualNotes?.galleryBoard?.refreshWindows?.();
-			status('covers-cleared', '✓ Cleared Gallery cover thumbnail cache');
+			status('covers-cleared');
 		});
 	});
 
@@ -206,7 +206,7 @@ export function bindPreferenceActions(
 		prefs.resetAllDefaults();
 		syncAll();
 		targetWin?.setTimeout?.(() => syncMenulistLabels(doc), 0);
-		status('reset', '✓ Restored all default settings');
+		status('reset');
 	});
 
 	onBtn('zbf-btn-ws-save-session', () => {
@@ -214,7 +214,7 @@ export function bindPreferenceActions(
 		const openKeys = app?.workspace?.tabs?.openKeys?.(getMainWin()) || [];
 		app?.workspace?.store?.saveSession?.(`Snapshot ${new Date().toLocaleTimeString()}`, { openKeys });
 		app?.workspace?.refreshAllWindows?.();
-		status('ws-snapshot', '✓ Saved current workspace snapshot');
+		status('ws-snapshot');
 	});
 
 	onBtn('zbf-btn-ws-reset-width', () => {
@@ -222,22 +222,22 @@ export function bindPreferenceActions(
 		prefs.set('workspace.verticalSidebarCollapsed', false);
 		syncAll();
 		getApp()?.workspace?.refreshAllWindows?.();
-		status('saved', '✓ Settings saved and applied');
+		status('saved');
 	});
 
 	onBtn('zbf-btn-csl-refresh', () => {
 		void getApp()?.inspector?.refreshAllPreviews?.();
-		status('csl-refreshed', '✓ Refreshed sidebar CSL preview & panels');
+		status('csl-refreshed');
 	});
 
-	initAnnotationColorEditor(doc, prefs, () => status('saved', '✓ Settings saved and applied'));
+	initAnnotationColorEditor(doc, prefs, () => status('saved'));
 
 	onBtn('zbf-btn-reset-ann-colors', () => {
 		prefs.set('inspector.annotations.colorLabels', '');
 		prefs.set('inspector.annotations.enabledColors', '');
 		syncAnnotationColorInputs(doc, '', '');
 		syncAll();
-		status('saved', '✓ Settings saved and applied');
+		status('saved');
 	});
 
 	onBtn('zbf-btn-open-matrix', () => withMainApp((mw, app) => {
@@ -251,13 +251,13 @@ export function bindPreferenceActions(
 		prefs.set('inspector.pdfPreview.defaultZoom', 100);
 		prefs.set('inspector.pdfPreview.mode', 'section');
 		syncAll();
-		status('pdf-reset', '✓ Restored PDF default zoom and height');
+		status('pdf-reset');
 	});
 
 	onBtn('zbf-btn-default-cachedir', () => {
 		prefs.set('inspector.lookup.cacheDirectory', '');
 		syncAll();
-		status('saved', '✓ Settings saved and applied');
+		status('saved');
 	});
 
 	onBtn('zbf-btn-browse-cachedir', async () => {
@@ -268,26 +268,26 @@ export function bindPreferenceActions(
 			if (await picker.show() === picker.returnOK && picker.file) {
 				prefs.set('inspector.lookup.cacheDirectory', String(picker.file));
 				syncAll();
-				status('saved', '✓ Settings saved and applied');
+				status('saved');
 			}
 		} catch { /* ignore */ }
 	});
 
 	onBtn('zbf-btn-word-resync', () => {
 		void getApp()?.wordCite?.resyncNow?.();
-		status('word-resynced', '✓ Triggered Word citation status sync');
+		status('word-resynced');
 	});
 	onBtn('zbf-btn-word-refresh', () => {
 		getApp()?.kernel?.bus?.emit('word:refresh-request', { win: getMainWin() || undefined });
-		status('word-refreshed', '✓ Sent refresh command to active Word document');
+		status('word-refreshed');
 	});
 	onBtn('zbf-btn-word-purge-cols', () => {
 		void getApp()?.wordCite?.collections?.purgeStaleCollections?.();
-		status('word-purged', '✓ Purged stale Word temporary collections');
+		status('word-purged');
 	});
 	onBtn('zbf-btn-word-clear-tags', () => {
 		void getApp()?.wordCite?.tagGovernance?.syncCitedItems?.(new Set());
-		status('word-tags-cleared', '✓ Cleared all managed citation tags');
+		status('word-tags-cleared');
 	});
 
 	for (const days of [7, 30, 90] as const) {

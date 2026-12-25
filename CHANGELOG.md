@@ -1,3 +1,8 @@
+## 4.7.5
+
+- Pair module switches with descriptions and direct settings links. Group related preferences into expandable sections and explain unavailable connections.
+- Preserve existing preference keys and defaults. Keep keyboard navigation and module recovery available.
+
 ## 4.7.4
 
 - Mount the gallery in the active library tab and align author, year and journal details below the title.
