@@ -1,5 +1,5 @@
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
-import { isChineseLocale } from '../../../kernel/locale.ts';
+import { createFilePane } from './pdf-folder-view.ts';
 import type { Disposable } from '../../../kernel/types.ts';
 import { resolveBestFileAttachment, revealItemAttachmentInFilesystem } from '../../../services/item-resolution.ts';
 import { normalizePanePosition } from '../../../services/pane-positioner.ts';
@@ -12,7 +12,8 @@ export function displayAttachmentName(raw: string): string {
 	});
 }
 
-interface FolderPaneState {
+interface FolderPaneState extends ReturnType<typeof createFilePane> {
+	selection: number;
 	body: HTMLElement;
 	controller: AbortController;
 	refreshRevision: number;
@@ -23,9 +24,6 @@ interface FolderPaneState {
 	item: any | null;
 	selectedAttachment: any | null;
 	entries: PdfAttachmentEntry[];
-	selectEl: HTMLSelectElement;
-	btn: HTMLButtonElement;
-	meta: HTMLDivElement;
 	setSectionSummary?: (summary: string) => void;
 }
 
@@ -115,37 +113,21 @@ export class PdfFolderSectionController {
 		}
 
 		body.textContent = '';
-		const wrap = doc.createElementNS('http://www.w3.org/1999/xhtml', 'div') as HTMLDivElement;
-		wrap.style.cssText = 'display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-inline-size:0;contain:inline-size;padding:4px 0;font:12px/1.4 system-ui,sans-serif;';
-
-		const selectEl = doc.createElementNS('http://www.w3.org/1999/xhtml', 'select') as HTMLSelectElement;
-		selectEl.className = 'ztf-pdf-folder-select';
-		selectEl.style.cssText = 'display:none;min-inline-size:0;inline-size:100%;block-size:22px;padding:0 6px;border-radius:4px;border:1px solid color-mix(in srgb,currentColor 22%,transparent);background:transparent;color:inherit;font:500 11px/1.2 system-ui,sans-serif;cursor:pointer;';
-
-		const meta = doc.createElementNS('http://www.w3.org/1999/xhtml', 'div') as HTMLDivElement;
-		meta.style.cssText = 'display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;';
-
-		const btn = doc.createElementNS('http://www.w3.org/1999/xhtml', 'button') as HTMLButtonElement;
-		btn.type = 'button';
-		btn.className = 'ztf-pdf-folder-action';
-		btn.setAttribute('data-l10n-id', 'zbf-pdf-folder-open');
-		btn.textContent = '打开文件夹并选中 PDF';
-		btn.style.cssText = 'justify-self:start;min-inline-size:0;max-inline-size:100%;box-sizing:border-box;padding:5px 10px;border-radius:5px;border:1px solid color-mix(in srgb,currentColor 20%,transparent);background:transparent;color:inherit;font:inherit;white-space:normal;overflow-wrap:anywhere;text-align:start;cursor:pointer;';
-		btn.disabled = true;
-
+		const view = createFilePane(doc);
+		const { wrap, selectEl, btn, copy } = view;
 		this.states.get(body)?.controller.abort();
 		const panelController = new win.AbortController();
-		const st: FolderPaneState = { body, controller: panelController, refreshRevision: 0, item: null, selectedAttachment: null, entries: [], selectEl, btn, meta, setSectionSummary };
+		const st: FolderPaneState = { body, controller: panelController, refreshRevision: 0, item: null, selectedAttachment: null, entries: [], ...view, selection: 0, setSectionSummary };
+		copy.addEventListener('click', () => {
+			if (!copy.disabled) void this.copySelected(st);
+		}, { signal: panelController.signal });
 		btn.addEventListener('click', () => {
 			if (!btn.disabled) this.openFolder(st.selectedAttachment, win);
 		}, { signal: panelController.signal });
 		selectEl.addEventListener('change', () => {
 			const hit = st.entries.find((e) => String(e.id) === selectEl.value);
 			if (hit) {
-				st.selectedAttachment = hit.attachment;
-				st.meta.textContent = displayAttachmentName(String(hit.attachment?.attachmentFilename || hit.title || '附件文件'));
-				st.meta.title = st.meta.textContent;
-				st.setSectionSummary?.(st.entries.length > 1 ? `${st.entries.length} · ${st.meta.textContent}` : st.meta.textContent);
+				this.selectFile(st, hit.attachment, hit.title);
 				try {
 					const CustomEv = (win as any)?.CustomEvent || CustomEvent;
 					doc.dispatchEvent?.(new CustomEv('zbf:pdf-folder-attachment-selected', {
@@ -161,14 +143,10 @@ export class PdfFolderSectionController {
 			if (!attID || !st.entries.length) return;
 			const hit = st.entries.find((e) => e.id === attID);
 			if (hit && st.selectedAttachment !== hit.attachment) {
-				st.selectedAttachment = hit.attachment;
-				st.selectEl.value = String(hit.id);
-				st.meta.textContent = displayAttachmentName(String(hit.attachment?.attachmentFilename || hit.title || '附件文件'));
-				st.meta.title = st.meta.textContent;
+				this.selectFile(st, hit.attachment, hit.title);
 			}
 		}) as EventListener, { signal: panelController.signal });
 
-		wrap.append(selectEl, meta, btn);
 		body.append(wrap);
 		this.states.set(body, st);
 		this.updateState(body, item, setEnabled, setSectionSummary);
@@ -208,11 +186,9 @@ export class PdfFolderSectionController {
 		void this.revealAttachmentFolder(item, win)
 			.then((ok) => {
 				if (ok) return;
-				const zh = isChineseLocale(win.document);
 				for (const st of this.states.values()) {
-					if (st.body.ownerDocument === win.document && (st.selectedAttachment === item || st.item === item)) {
-						st.meta.textContent = zh ? '未找到本地附件文件（可能尚未下载或已被移动）' : 'Local attachment file not found (may not be synced locally)';
-						st.meta.title = st.meta.textContent;
+					if (st.body.ownerDocument === win.document && st.selectedAttachment === item) {
+						this.feedback(st, 'missing');
 					}
 				}
 			})
@@ -244,7 +220,6 @@ export class PdfFolderSectionController {
 			st.lastAttKey === attKey &&
 			(st.refreshPending || !targetItem || (st.lastRefreshedAt && now - st.lastRefreshedAt < 1500))
 		) {
-			st.btn.disabled = !st.selectedAttachment;
 			return;
 		}
 		const previousID = st.item === item ? st.selectedAttachment?.id : null;
@@ -253,7 +228,11 @@ export class PdfFolderSectionController {
 		st.item = targetItem;
 		st.refreshPending = true;
 		const revision = ++st.refreshRevision;
-		st.btn.disabled = true;
+		st.btn.disabled = st.copy.disabled = st.selectEl.disabled = true;
+		st.selectedAttachment = null;
+		st.selection++;
+		this.feedback(st);
+		st.setSectionSummary?.('');
 		void Promise.resolve().then(() => {
 			if (this.states.get(body) === st && revision === st.refreshRevision) {
 				st.refreshPending = false;
@@ -265,14 +244,13 @@ export class PdfFolderSectionController {
 
 	private async refreshMeta(st: FolderPaneState, revision: number, previousID: unknown): Promise<void> {
 		const item = st.item;
-		st.btn.disabled = true;
-		st.btn.style.opacity = '0.5';
-		st.selectEl.style.display = 'none';
+		st.actions.hidden = st.picker.hidden = st.selectEl.hidden = true;
 		st.selectEl.textContent = '';
 		st.entries = [];
 		st.selectedAttachment = null;
 		st.meta.textContent = '';
 		st.meta.removeAttribute('title');
+		st.selectEl.removeAttribute('title');
 		st.meta.removeAttribute('data-l10n-id');
 		if (!item) return;
 		const entries = await resolveAllPdfAttachments(item).catch(() => []);
@@ -280,7 +258,6 @@ export class PdfFolderSectionController {
 		if (this.states.get(st.body) !== st || st.refreshRevision !== revision) return;
 		if (!att) {
 			st.meta.setAttribute('data-l10n-id', 'zbf-pdf-folder-unavailable');
-			st.meta.textContent = '当前条目没有文件附件';
 			return;
 		}
 		st.entries = entries;
@@ -296,20 +273,56 @@ export class PdfFolderSectionController {
 			});
 			const directID = Number(item?.id) || 0;
 			const initial = entries.find((e) => e.id === previousID) || entries.find((e) => e.id === directID) || entries[0];
-			const initIdx = Math.max(0, entries.findIndex((e) => e.id === initial.id));
-			st.selectedAttachment = initial.attachment;
-			st.selectEl.value = String(initial.id);
-			st.selectEl.title = `${initIdx + 1}. ${displayAttachmentName(initial.fullTitle || initial.title)}`;
-			st.selectEl.style.display = 'block';
+			this.selectFile(st, initial.attachment, initial.title);
 		} else {
-			st.selectedAttachment = att;
+			this.selectFile(st, att);
 		}
-		const activeAtt = st.selectedAttachment || att;
-		st.meta.textContent = displayAttachmentName(String(activeAtt.attachmentFilename || activeAtt.getField?.('title') || '附件文件'));
-		st.meta.title = st.meta.textContent;
-		st.setSectionSummary?.(st.entries.length > 1 ? `${st.entries.length} · ${st.meta.textContent}` : st.meta.textContent);
-		st.btn.disabled = false;
-		st.btn.style.opacity = '1';
+	}
+
+	private feedback(st: FolderPaneState, key?: string): void {
+		st.status.textContent = '';
+		if (key) st.status.setAttribute('data-l10n-id', 'zbf-pdf-folder-' + key);
+		else st.status.removeAttribute('data-l10n-id');
+	}
+
+	private selectFile(st: FolderPaneState, att: any, fallback = ''): void {
+		st.selectedAttachment = att;
+		st.selection++;
+		this.feedback(st);
+		const name = displayAttachmentName(String(att.attachmentFilename || fallback || att.getField?.('title') || 'PDF'));
+		st.meta.title = st.meta.textContent = st.selectEl.title = name;
+		const multiple = st.entries.length > 1;
+		st.picker.hidden = st.selectEl.hidden = st.selectEl.disabled = !multiple;
+		if (multiple) {
+			st.selectEl.value = String(att.id);
+			st.count.textContent = (st.selectEl.selectedIndex + 1) + ' / ' + st.entries.length;
+		}
+		st.setSectionSummary?.(multiple ? st.entries.length + ' · ' + name : name);
+		st.actions.hidden = st.btn.disabled = st.copy.disabled = false;
+	}
+
+	private async copySelected(st: FolderPaneState): Promise<void> {
+		const att = st.selectedAttachment;
+		if (!att || st.copy.disabled || !this.kernel.prefs.get('inspector.pdfFolder.enable')) return;
+		const token = st.selection;
+		const current = () => token === st.selection && !st.controller.signal.aborted && this.kernel.prefs.get('inspector.pdfFolder.enable');
+		st.copy.disabled = true;
+		this.feedback(st);
+		try {
+			const path = await (att.getFilePathAsync?.() ?? att.getFilePath?.());
+			if (!current()) return;
+			if (!path || att.deleted || (typeof att.fileExists === 'function' && !await att.fileExists())) {
+				if (current()) this.feedback(st, 'missing');
+				return;
+			}
+			if (!current()) return;
+			const ok = this.services.clipboard.copyFileToClipboard(path);
+			this.feedback(st, ok ? 'copied' : 'failed');
+		} catch {
+			if (current()) this.feedback(st, 'failed');
+		} finally {
+			if (current()) st.copy.disabled = false;
+		}
 	}
 
 	private async resolveFileAttachment(item: any): Promise<any | null> {
