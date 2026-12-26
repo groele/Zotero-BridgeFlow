@@ -76,7 +76,7 @@ test('corrupt or substituted snapshots never overwrite current data',async t=>{
 	const {files,service}=fixture(t);
 	const dir=await service.save(), id=path.basename(dir);
 	await service.request(id,()=>true);
-	files.set(dir+'/data/'+rating,ratingValue(4));
+	files.set(dir+'/'+rating.replaceAll('/','+'),ratingValue(4));
 	await assert.rejects(service.checked(id));
 	assert.equal(await service.resumeRestore(),false);
 	assert.equal(files.get('/work/'+rating),ratingValue(1));

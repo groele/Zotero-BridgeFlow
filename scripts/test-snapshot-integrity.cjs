@@ -33,13 +33,15 @@ test('unexpected files block recovery, do not suppress a new copy and survive re
   const files = { 'backup.json': '{"a":1}' }
   const original = await api.save(root, files, 'auto', 2)
   const id = path.basename(original)
-  for (const name of ['extra.json', 'data/extra.json', 'data/other']) {
+  assert.match(id, /^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_自动备份$/)
+  assert.ok(disk.has(path.join(original, Object.keys(files)[0])))
+  for (const name of ['extra.json', 'data', 'other']) {
     const file = path.join(original, name)
     disk.set(file, name.endsWith('other') ? null : '{}')
     await assert.rejects(api.read(root, id))
     disk.delete(file)
   }
-  const stray = path.join(original, 'data', 'unknown.json')
+  const stray = path.join(original, 'unknown.json')
   disk.set(stray, '{}')
   const fresh = await api.save(root, files, 'auto', 2)
   assert.notEqual(fresh, original)
