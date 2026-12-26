@@ -77,7 +77,7 @@ export function backupPaths(options: BackupOptions) {
     ensure(z.isWin ? winPath.test(dir) : /^\/[^/]/.test(dir), 'Absolute local folder required')
     const parts = dir.slice(z.isWin ? 3 : 1).replace(/[\\/]+$/, '').split(/[\\/]/)
     parts.forEach(checkPart)
-    ensure(!parts.some(p => /^(?:windows|program files(?: \(x86\))?|storage|snapshots|p-[a-f0-9]{8,32}|(?:meta|bridge|ref|task|atlas|mind)flow)$/i.test(p)))
+    ensure(!parts.some(p => /^(?:windows|program files(?: \(x86\))?|storage|snapshots|p-[a-f0-9]{8,32}|(?:meta|bridge|ref|task|atlas|mind|journal|paper)flow)$/i.test(p)))
     const canonical = path.normalize(dir)
     for (const test of [dir, canonical]) {
       const dst = compare(test) + '/'

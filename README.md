@@ -176,7 +176,7 @@ Windows 上使用拖拽插引时，先在 Word 放好光标，再把 Zotero 父�
 
 **按需使用**　关闭「自动补全屏幕内的卡片」，通过卡片的 TOC 按钮重新查询单篇，或点「补全 TOC」处理当前筛选结果，再点一次停止。联网会向对应服务发送 DOI 或论文及图片地址，不发送 PDF、笔记或登录凭据。缩略图可选保存在本机封面缓存中，清空缓存保留手选记录。
 
-源码版本 **4.8.1** · 声明兼容 Zotero `10.0` 至 `12.*` · [变更记录](CHANGELOG.md) · [许可证](LICENSE)
+源码版本 **4.8.3** · 声明兼容 Zotero `10.0` 至 `12.*` · [变更记录](CHANGELOG.md) · [许可证](LICENSE)
 
 源码按 [内核](src/kernel/)、[共享服务](src/services/)、[业务模块](src/domains/) 和 [跨模块联动](src/bridges/) 组织。八个业务模块通过端口、命令和事件交换数据。[引文复制历史](src/bridges/copy-history-bridge.ts)、[引用徽标](src/bridges/cite-badge-bridge.ts)、[快速反查](src/bridges/spotlight-lookup-bridge.ts)、[Word 快捷操作](src/bridges/spotlight-fusion-bridge.ts)、[简记与阅读进度](src/bridges/visual-notes-bridge.ts) 和 [图表取色](src/bridges/figure-palette-bridge.ts) 各有独立实现。
 
@@ -194,13 +194,13 @@ pwsh -NoProfile -File scripts/build.ps1 -VerifyOnly
 
 宿主契约检查会读取本机 Zotero 的 `omni.ja`。它能核对插件依赖的宿主接口，完整的 Word 操作和不同平台的界面仍需分别实测。
 
-### 安装包完整性校验 (`v4.8.1`)
+### 安装包完整性校验 (`v4.8.3`)
 
 以下校验值只适用于同版本构建。正式发布的版本和安装包请以 [GitHub Releases](https://github.com/groele/Zotero-BridgeFlow/releases) 为准。
 
-- 文件名：`Zotero-BridgeFlow-4.8.1.xpi`（`717,437` 字节，19 个运行时文件）
-- SHA-256：`27A1A717B2C289FA018CE754AC13E7B34195798D17C03AD1538C3ECBE3A58C70`
-- SHA-512：`70B025278336CA78784D27AA378D60C36BD700B943144685C3D93385108CCEC915780114EEAEBDEF555EB9D8EC777D689F26FD264F3CFC4AF751F8D0110DFD82`
+- 文件名：`Zotero-BridgeFlow-4.8.3.xpi`（`717,789` 字节，19 个运行时文件）
+- SHA-256：`75E860F805F519B988054250892E1711980BFC6997AD72A8572E9031B6BEC40A`
+- SHA-512：`0A642BD34BF42EAF6395856A1EE24803824BD11293429A934E250F291E74A161EABC6BDB6E7D3248BCAB78D9C9409D32F300DD3E5A98CF360BA6EB27DB1A7B31`
 
 </details>
 

@@ -1,6 +1,6 @@
 {
   "name": "zotero-bridgeflow",
-  "version": "4.8.1",
+  "version": "4.8.3",
   "description": "Zotero BridgeFlow (桥引) — Unified reading workspace, citation preview & reverse lookup, and Microsoft Word citation tracking for Zotero 10-12.",
   "private": true,
   "type": "module",
@@ -20,7 +20,7 @@
     "build:xpi": "pwsh -NoProfile -File scripts/build.ps1",
     "build": "npm run build:bundle && npm run guard && npm run build:xpi",
     "test:syntax": "node --check bootstrap.js && node --check zoterobridgeflow.js && node --check zoterobridgeflow_prefs.js",
-    "test:unit": "node --test-concurrency=1 --experimental-strip-types --test tests/*.test.*",
+    "test:unit": "node --test-concurrency=1 --experimental-strip-types --test tests/*.test.* && node scripts/test-snapshot-integrity.cjs",
     "smoke:host": "node scripts/smoke-zotero.mjs --check-only",
     "test": "npm run build:bundle && npm run guard && npm run test:syntax && npm run test:unit && npm run smoke:host"
   },
