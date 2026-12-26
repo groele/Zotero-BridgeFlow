@@ -1,0 +1,173 @@
+import { backupPaths, checkPart, ensure } from './location.ts'
+import type { BackupOptions } from './location.ts'
+
+type Kind = 'manual' | 'auto' | 'pre-restore'
+interface Entry { path: string; bytes: number; sha256: string }
+interface Manifest {
+  format: string; schema: number; plugin: string; addonId: string
+  pluginVersion: string; profile: string; snapshot: string; createdAt: string
+  kind: Kind; files: Entry[]
+}
+const validId = /^\d{8}T\d{6}Z-[a-f0-9]{16}$/
+const format = 'zotero-flow-snapshot'
+const limit = 128 * 1024 * 1024
+const own = (value: object, keys: string[]) =>
+  Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key))
+function relatives(names: string[]) {
+  ensure(names.length && names.length <= 1024)
+  const seen = new Set<string>()
+  for (const name of names) {
+    ensure(/^(?:[a-z0-9_-]+\/){0,3}[a-z0-9_-]+\.json$/i.test(name))
+    name.split('/').forEach(checkPart)
+    ensure(!seen.has(name.toLowerCase()))
+    seen.add(name.toLowerCase())
+  }
+}
+
+export function createBackup(options: BackupOptions) {
+  const { host: { IOUtils: io, PathUtils: path }, addonId, plugin, version } = options
+  const locations = backupPaths(options)
+  const { directory, validateRoot, direct, inspectTree, digest } = locations
+  const join = (...names: string[]): string => path.join(...names)
+  const child = (dir: string, name: string) => join(dir, 'data', ...name.split('/'))
+  const folders = async (root: string) => {
+    const profile = await locations.profile()
+    const snapshots = join(directory(await locations.resolve(root)), 'backups', profile, 'snapshots')
+    await inspectTree(snapshots)
+    return { snapshots, profile }
+  }
+  async function ids(snapshots: string): Promise<string[]> {
+    if (!await io.exists(snapshots)) return []
+    const children: string[] = await io.getChildren(snapshots)
+    return children.map(file => path.filename(file)).filter(id => validId.test(id)).sort().reverse()
+  }
+  async function list(root: string) {
+    return ids((await folders(root)).snapshots)
+  }
+
+  async function inspect(dir: string, profile: string, id: string) {
+    ensure(validId.test(id))
+    await inspectTree(dir)
+    const meta = join(dir, 'manifest.json')
+    ensure((await direct(meta, 'regular')).size <= 512 * 1024)
+    const m: Manifest = JSON.parse(await io.readUTF8(meta))
+    ensure(own(m, ['format','schema','plugin','addonId','pluginVersion','profile','snapshot','createdAt','kind','files']))
+    ensure(m.format === format && m.schema === 1 && m.plugin === plugin && m.addonId === addonId &&
+      m.profile === profile && m.snapshot === id && Array.isArray(m.files) &&
+      ['auto','manual','pre-restore'].includes(m.kind) && typeof m.pluginVersion === 'string' &&
+      typeof m.createdAt === 'string' && new Date(m.createdAt).toISOString() === m.createdAt)
+    relatives(m.files.map(f => f.path))
+    const data: Record<string, string> = {}
+    let total = 0
+    for (const f of m.files) {
+      ensure(own(f, ['path','bytes','sha256']) && Number.isSafeInteger(f.bytes) && f.bytes > 0)
+      total += f.bytes
+      ensure(total <= limit, 'Backup too large')
+      const file = child(dir, f.path)
+      await inspectTree(path.parent(file))
+      ensure((await direct(file, 'regular')).size === f.bytes)
+      const text = await io.readUTF8(file)
+      const info = await digest(text)
+      ensure(info.bytes === f.bytes && info.sha256 === f.sha256, 'Backup checksum mismatch')
+      JSON.parse(text)
+      data[f.path] = text
+    }
+    return { data, m }
+  }
+  async function read(root: string, id: string) {
+    ensure(validId.test(id))
+    const { snapshots, profile } = await folders(root)
+    return (await inspect(join(snapshots, id), profile, id)).data
+  }
+
+  // Never recursively delete an arbitrary folder. Unknown entries prevent pruning.
+  async function prune(dir: string, m: Manifest) {
+    const dirs = new Set([dir])
+    const files = [join(dir, 'manifest.json')]
+    for (const f of m.files) {
+      const name = child(dir, f.path)
+      files.push(name)
+      let d = path.parent(name)
+      while (d !== dir) {
+        ensure(d && dirs.size < 4096 && d.length > dir.length)
+        dirs.add(d)
+        d = path.parent(d)
+      }
+    }
+    const expected = new Set([...files, ...dirs])
+    for (const d of dirs) {
+      await direct(d, 'directory')
+      for (const item of await io.getChildren(d)) ensure(expected.has(item))
+    }
+    const retiring = join(path.parent(dir), '.retired-' + m.snapshot)
+    await io.move(dir, retiring, { noOverwrite: true })
+    const relocated = (p: string) => retiring + p.slice(dir.length)
+    for (const file of files) await io.remove(relocated(file))
+    for (const folder of [...dirs].sort((a,b) => b.length - a.length)) await io.remove(relocated(folder))
+  }
+  async function rotate(snapshots: string, profile: string, keep: number) {
+    const valid: { dir: string; m: Manifest }[] = []
+    for (const id of await ids(snapshots)) {
+      const dir = join(snapshots, id)
+      let parsed
+      try { parsed = await inspect(dir, profile, id) } catch { continue }
+      if (parsed.m.kind === 'auto') valid.push({ dir, m: parsed.m })
+    }
+    valid.sort((a,b) => b.m.createdAt.localeCompare(a.m.createdAt))
+    for (const item of valid.slice(keep)) await prune(item.dir, item.m)
+  }
+  async function write(root: string, files: Record<string, string>, kind: Kind, keep: number) {
+    ensure(Number.isInteger(keep) && keep >= 1 && keep <= 1000)
+    const names = Object.keys(files).sort()
+    relatives(names)
+    const signatures: Entry[] = []
+    let total = 0
+    for (const name of names) {
+      ensure(typeof files[name] === 'string')
+      JSON.parse(files[name])
+      const info = await digest(files[name])
+      total += info.bytes
+      ensure(total <= limit)
+      signatures.push({ path: name, ...info })
+    }
+    const effective = await validateRoot(root)
+    const { snapshots, profile } = await folders(effective)
+    await io.makeDirectory(snapshots, { createAncestors: true, ignoreExisting: true, permissions: 0o700 })
+    await inspectTree(snapshots)
+    if (kind === 'auto') {
+      const [recent] = await ids(snapshots)
+      if (recent) {
+        const latest = await inspect(join(snapshots, recent), profile, recent).catch(() => undefined)
+        if (latest && JSON.stringify(latest.m.files) === JSON.stringify(signatures)) return join(snapshots, recent)
+      }
+    }
+    const createdAt = new Date().toISOString()
+    const id = createdAt.slice(0, 19).replace(/[-:]/g, '') + 'Z-' + locations.nonce()
+    const dir = join(snapshots, '.pending-' + id)
+    const dest = join(snapshots, id)
+    const manifest: Manifest = {
+      format, schema: 1, plugin, addonId, pluginVersion: version, profile,
+      snapshot: id, createdAt, kind, files: signatures
+    }
+    await io.makeDirectory(dir, { ignoreExisting: false, permissions: 0o700 })
+    for (const name of names) {
+      const file = child(dir, name)
+      await io.makeDirectory(path.parent(file), { createAncestors: true, ignoreExisting: true, permissions: 0o700 })
+      await io.writeUTF8(file, files[name], { mode: 'create', flush: true })
+    }
+    await io.writeUTF8(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', { mode: 'create', flush: true })
+    await inspect(dir, profile, id)
+    await io.move(dir, dest, { noOverwrite: true })
+    await inspect(dest, profile, id)
+    if (kind === 'auto') await rotate(snapshots, profile, Math.max(2, keep))
+    return dest
+  }
+  let pending = Promise.resolve()
+  function save(root: string, files: Record<string, string>, kind: Kind, keep: number) {
+    const captured = { ...files }
+    const result = pending.then(() => write(root, captured, kind, keep))
+    pending = result.then(() => {}, () => {})
+    return result
+  }
+  return { directory, validateRoot, list, read, save }
+}

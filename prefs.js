@@ -9,6 +9,15 @@ pref("extensions.zotero.bridgeflow.fusion.spotlightCrossDomain", true);
 pref("extensions.zotero.bridgeflow.fusion.lookupJumpExistingTab", true);
 pref("extensions.zotero.bridgeflow.debug", false);
 
+pref("extensions.zotero.bridgeflow.backup.root", "");
+pref("extensions.zotero.bridgeflow.backup.auto", true);
+pref("extensions.zotero.bridgeflow.backup.hours", 24);
+pref("extensions.zotero.bridgeflow.backup.keep", 11);
+pref("extensions.zotero.bridgeflow.backup.citations", false);
+pref("extensions.zotero.bridgeflow.backup.pending", "");
+pref("extensions.zotero.bridgeflow.backup.checkedAt", "");
+pref("extensions.zotero.bridgeflow.backup.status", "");
+
 // Domain A: Workspace (Tabs, Groups, Sessions, Sleep, Spotlight)
 pref("extensions.zotero.bridgeflow.workspace.enableHorizontalGroups", false);
 pref("extensions.zotero.bridgeflow.workspace.horizontalTabCompactMode", "auto");

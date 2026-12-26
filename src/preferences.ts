@@ -105,12 +105,14 @@ const BridgeFlowPreferences = {
 		const inputs = Array.from(pane.querySelectorAll('input[data-zbf-pref]')) as HTMLInputElement[];
 
 		let unbindTabs: (() => void) | undefined;
+		let unbindBackup: (() => void) | undefined;
 		let disposed = false;
 		const localObservers: Array<symbol | string | number> = [];
 		const cleanup = (): void => {
 			if (disposed) return;
 			disposed = true;
 			unbindTabs?.();
+			unbindBackup?.();
 			for (const id of localObservers.splice(0)) {
 				try { (globalThis as any).Zotero?.Prefs?.unregisterObserver?.(id); } catch { /* ignore */ }
 			}
@@ -260,7 +262,7 @@ const BridgeFlowPreferences = {
 			heatOpacityRange.addEventListener('change', syncRange);
 		}
 
-		bindPreferenceActions(doc, targetWin, prefs, syncAll);
+		unbindBackup = bindPreferenceActions(doc, targetWin, prefs, syncAll);
 		syncAnnotationColorInputs(doc, String(prefs.get('inspector.annotations.colorLabels') || ''), String(prefs.get('inspector.annotations.enabledColors') || ''));
 		let stylesRequested = false;
 		const ensureStyles = () => {

@@ -42,7 +42,7 @@ export function bindPreferenceActions(
 	targetWin: Window | null,
 	prefs: UnifiedPrefService,
 	syncAll: () => void,
-): void {
+): (()=>void) | undefined {
 	const getApp = () => (globalThis as any).Zotero?.zoterobridgeflow;
 	const getMainWin = () => (globalThis as any).Zotero?.getMainWindow?.() || targetWin;
 	const onBtn = (id: string, fn: () => unknown) => bindActionBtn(doc.getElementById(id), fn);
@@ -116,7 +116,7 @@ export function bindPreferenceActions(
 		return new (cu.importESModule('chrome://zotero/content/modules/filePicker.mjs').FilePicker)();
 	};
 
-	const exportJsonBackup = async (title: string, defaultName: string, json: string | undefined, statusId: string, okText: string) => {
+	const exportJsonBackup = async (title: string, defaultName: string, json: string | undefined, statusId: string) => {
 		if (!json) return;
 		try {
 			const picker = openPicker();
@@ -127,20 +127,20 @@ export function bindPreferenceActions(
 			const rv = await picker.show();
 			if ((rv === picker.returnOK || rv === picker.returnReplace) && picker.file) {
 				await (globalThis as any).Zotero?.File?.putContentsAsync?.(picker.file, json);
-				setStatusFeedback(doc, statusId, okText);
+				setStatusFeedback(doc, statusId, tLocale('已导出 JSON 备份','JSON backup exported',doc));
 			}
 		} catch { /* ignore */ }
 	};
 
-	const jsonExports: ReadonlyArray<[string, string, string, string, () => string | undefined, string, string]> = [
-		['zbf-btn-export-workspace', '导出工作区布局备份 (JSON)', 'Export Workspace Layout Backup (JSON)', 'Workspace', () => getApp()?.workspace?.store?.exportJson?.(), 'ws-exported', '✓ Exported workspace layout JSON backup'],
-		['zbf-btn-export-reading', '导出阅读时长与热力图备份 (JSON)', 'Export Reading Progress & Heatmap Backup (JSON)', 'ReadingProgress', () => getApp()?.workspace?.store?.exportReadingJson?.(), 'reading-exported', '✓ Exported reading progress & heatmap JSON backup'],
-		['zbf-btn-export-brief-notes', '导出条目简记 (Note) 备份 (JSON)', 'Export Brief Notes Backup (JSON)', 'BriefNotes', () => getApp()?.workspace?.store?.exportBriefNotesJson?.(), 'notes-exported', '✓ Exported brief notes JSON backup'],
-		['zbf-btn-export-ratings', '导出文献星级评价备份 (JSON)', 'Export Star Ratings Backup (JSON)', 'ItemRatings', () => getApp()?.services?.ratings?.exportJson?.(), 'ratings-exported', '✓ Exported item ratings JSON backup'],
+	const jsonExports: ReadonlyArray<[string, string, string, string, () => string | undefined, string]> = [
+		['zbf-btn-export-workspace', '导出工作区布局备份 (JSON)', 'Export Workspace Layout Backup (JSON)', 'Workspace', () => getApp()?.workspace?.store?.exportJson?.(), 'ws-exported'],
+		['zbf-btn-export-reading', '导出阅读时长与热力图备份 (JSON)', 'Export Reading Progress & Heatmap Backup (JSON)', 'ReadingProgress', () => getApp()?.workspace?.store?.exportReadingJson?.(), 'reading-exported'],
+		['zbf-btn-export-brief-notes', '导出条目简记 (Note) 备份 (JSON)', 'Export Brief Notes Backup (JSON)', 'BriefNotes', () => getApp()?.workspace?.store?.exportBriefNotesJson?.(), 'notes-exported'],
+		['zbf-btn-export-ratings', '导出文献星级评价备份 (JSON)', 'Export Star Ratings Backup (JSON)', 'ItemRatings', () => getApp()?.services?.ratings?.exportJson?.(), 'ratings-exported'],
 	];
-	for (const [id, zh, en, prefix, readJson, st, okText] of jsonExports) {
+	for (const [id, zh, en, prefix, readJson, st] of jsonExports) {
 		onBtn(id, () => {
-			void exportJsonBackup(tLocale(zh, en, doc), `BridgeFlow-${prefix}-${today()}.json`, readJson(), `zbf-prefs-status-${st}`, okText);
+			void exportJsonBackup(tLocale(zh, en, doc), `BridgeFlow-${prefix}-${today()}.json`, readJson(), `zbf-prefs-status-${st}`);
 		});
 	}
 
@@ -301,4 +301,5 @@ export function bindPreferenceActions(
 			setRawStatusFeedback(doc, res?.failed?.length ? tLocale('归档失败 ID：', 'Failed IDs: ', doc) + res.failed.join(', ') : msg);
 		});
 	}
+	return getApp()?.bindBackupSettings?.(doc);
 }

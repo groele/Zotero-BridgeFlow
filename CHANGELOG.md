@@ -1,3 +1,8 @@
+## 4.8.0
+
+- 新增独立的本机备份目录、定时检查、按变化创建快照与手动备份。自动快照按保留份数整理，手动及恢复前副本单独保留。
+- 可在存储维护中校验并安排恢复，启动时先备份当前数据，按文件验证并在异常时回滚。图像文件继续使用素材库的独立备份。
+
 ## 4.7.5
 
 - Pair module switches with descriptions and direct settings links. Group related preferences into expandable sections and explain unavailable connections.

@@ -51,7 +51,7 @@ function parsePalette(raw: unknown): SavedColorPalette {
 	};
 }
 
-function parseLibrary(raw: string, allowShared = false): SavedColorPalette[] {
+export function parseLibrary(raw: string, allowShared = false): SavedColorPalette[] {
 	const data = JSON.parse(raw);
 	if (allowShared && data?.format === 'bridgeflow-hex' && Array.isArray(data.colors)) {
 		if (data.colors.length > MAX_SAVED) throw new Error('Too many palettes');

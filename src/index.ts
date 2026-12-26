@@ -16,6 +16,9 @@ import { createFigureLibraryViewAdapter } from './domains/workspace/research/fig
 import { PluginKernel } from './kernel/plugin-kernel.ts';
 import type { HostPrefsAdapter } from './kernel/pref-service.ts';
 import type { PluginInfo } from './kernel/types.ts';
+import { LocalBackup } from './services/local-backup.ts';
+import { validateWorkspaceBackup } from './domains/workspace/store/validate-backup.ts';
+import { bindBackupSettings } from './prefs/backup-settings.ts';
 import { sweepBridgeFlowCacheDirectory } from './services/cache-hygiene.ts';
 import { probeHostCapabilities, type HostCapabilitiesSnapshot } from './services/host/host-capabilities.ts';
 import { ServiceContainer } from './services/service-container.ts';
@@ -23,6 +26,11 @@ import { ServiceContainer } from './services/service-container.ts';
 export class BridgeFlowApp {
 	public readonly kernel: PluginKernel;
 	public readonly services: ServiceContainer;
+	public readonly backup: LocalBackup;
+
+	bindBackupSettings(doc: Document): () => void {
+		return bindBackupSettings(doc, this.backup, this.kernel.prefs);
+	}
 	public readonly workspace: WorkspaceDomainModule;
 	public readonly inspector: InspectorDomainModule;
 	public readonly wordCite: WordCiteDomainModule;
@@ -36,6 +44,7 @@ export class BridgeFlowApp {
 	constructor(options: { prefAdapter?: HostPrefsAdapter } = {}) {
 		this.kernel = new PluginKernel(options);
 		this.services = new ServiceContainer(this.kernel);
+		this.backup = new LocalBackup(this.kernel, validateWorkspaceBackup);
 
 		this.workspace = new WorkspaceDomainModule(this.kernel, this.services);
 		this.inspector = new InspectorDomainModule(this.kernel, this.services);
@@ -69,10 +78,13 @@ export class BridgeFlowApp {
 
 	async start(): Promise<void> {
 		if (this.kernel.isDisposed) return;
+		if (await this.backup.resumeRestore()) this.workspace.store.load();
+		if (this.kernel.isDisposed) return;
 		await Promise.all([this.services.init(), this.workspace.initPersistence()]);
 		if (this.kernel.isDisposed) return;
 		void sweepBridgeFlowCacheDirectory(this.kernel.prefs.get('inspector.lookup.cacheDirectory'));
 		await this.kernel.start();
+		if (!this.kernel.isDisposed) this.backup.start();
 	}
 
 	onMainWindowLoad(win: Window): void {
@@ -88,10 +100,11 @@ export class BridgeFlowApp {
 	}
 
 	shutdown(): Promise<void> {
+		const finishing = this.backup.stop();
 		this.kernel.shutdown();
 		this.workspace.flushPendingNotes();
 		this.services.dispose();
-		return this.wordCite.finishPendingWrites();
+		return Promise.all([finishing, this.wordCite.finishPendingWrites()]).then(() => {});
 	}
 }
 

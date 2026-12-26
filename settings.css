@@ -419,3 +419,9 @@
 #zotero-prefpane-zotero-bridgeflow .zbf-cover-modes:has(:is([value="figure"],[value="page"]):checked) ~ .zbf-toc-settings,
 #zotero-prefpane-zotero-bridgeflow #zbf-sub-toc-online[data-disabled="true"] { display:none; }
 /* End gallery thumbnails */
+#zotero-prefpane-zotero-bridgeflow #zbf-backup-plan { margin-inline-start: 24px; }
+#zotero-prefpane-zotero-bridgeflow :is(#zbf-backup-root, #zbf-backup-list) { max-width: 100%; font: inherit; }
+#zotero-prefpane-zotero-bridgeflow #zbf-backup-status { padding: 9px 12px; border-radius: 7px; background: color-mix(in srgb, var(--zbf-p-accent) 7%, transparent); }
+#zotero-prefpane-zotero-bridgeflow #zbf-backup-list { appearance: auto; }
+#zotero-prefpane-zotero-bridgeflow #zbf-backup-status:is([data-l10n-id="zbf-backup-unavailable"],[data-l10n-id$="failed"]) { background: color-mix(in srgb, #cc5936 12%, transparent); }
+#zotero-prefpane-zotero-bridgeflow #zbf-backup-status:is([data-l10n-id="zbf-backup-valid"],[data-l10n-id="zbf-backup-restored"]) { background: color-mix(in srgb, #18a069 12%, transparent); }

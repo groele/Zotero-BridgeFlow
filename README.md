@@ -159,6 +159,9 @@ Windows 上使用拖拽插引时，先在 Word 放好光标，再把 Zotero 父�
 
 插件默认在 Zotero 数据目录的 `bridgeflow-cache/` 下分别保存简记、阅读进度、工作区快照、引文历史、科研记录和色卡。手动添加关键词会写入 Zotero 条目。启用简记同步后，简记也会写入 `Extra` 字段。
 
+- **数据存储与备份** 在「存储维护」中单独选择备份根目录。Windows 默认保存到 `D:\Zotero Flow\BridgeFlow\backups\<配置标识>\snapshots`，首次找不到 D 盘时使用当前用户的本地目录。原工作目录不变。副本为本地明文，请限制目录访问权限。
+- **备份范围** 包含已保存的工作区、简记、阅读进度、评级、科研记录、图表书签、标注链接、忽略提醒和色卡，可额外包含引用历史。默认每 24 小时检查一次，内容有变化时写入，默认保留最近 11 份自动快照。手动和恢复前副本不自动清理。PDF、图表原图、封面及其他插件的数据不在范围内。
+- **校验与恢复** 选择当前目录和当前配置中的一份快照，验证 SHA-256 与业务格式后确认。下次启动会保护已有数据，再恢复清单内文件。失败时尝试回滚。更改目录不会搬迁或删除旧快照，可切回原路径访问。
 - **工作区备份** 支持导入旧版文件。大于 32 MiB 的备份使用分段校验，单文件上限 128 MiB，需用 4.5.6 或更新版本恢复。
 - **图表素材库** 有独立备份入口。迁移时请一并备份原图、子图和专辑。仅导出专辑清单无法恢复图片。
 - **恢复前** 请保留一份独立副本。多个模块逐个恢复，某一步失败时，已完成的模块不会整体回滚。
@@ -173,7 +176,7 @@ Windows 上使用拖拽插引时，先在 Word 放好光标，再把 Zotero 父�
 
 **按需使用**　关闭「自动补全屏幕内的卡片」，通过卡片的 TOC 按钮重新查询单篇，或点「补全 TOC」处理当前筛选结果，再点一次停止。联网会向对应服务发送 DOI 或论文及图片地址，不发送 PDF、笔记或登录凭据。缩略图可选保存在本机封面缓存中，清空缓存保留手选记录。
 
-源码版本 **4.7.5** · 声明兼容 Zotero `10.0` 至 `12.*` · [变更记录](CHANGELOG.md) · [许可证](LICENSE)
+源码版本 **4.8.0** · 声明兼容 Zotero `10.0` 至 `12.*` · [变更记录](CHANGELOG.md) · [许可证](LICENSE)
 
 源码按 [内核](src/kernel/)、[共享服务](src/services/)、[业务模块](src/domains/) 和 [跨模块联动](src/bridges/) 组织。八个业务模块通过端口、命令和事件交换数据。[引文复制历史](src/bridges/copy-history-bridge.ts)、[引用徽标](src/bridges/cite-badge-bridge.ts)、[快速反查](src/bridges/spotlight-lookup-bridge.ts)、[Word 快捷操作](src/bridges/spotlight-fusion-bridge.ts)、[简记与阅读进度](src/bridges/visual-notes-bridge.ts) 和 [图表取色](src/bridges/figure-palette-bridge.ts) 各有独立实现。
 
@@ -191,13 +194,13 @@ pwsh -NoProfile -File scripts/build.ps1 -VerifyOnly
 
 宿主契约检查会读取本机 Zotero 的 `omni.ja`。它能核对插件依赖的宿主接口，完整的 Word 操作和不同平台的界面仍需分别实测。
 
-### 安装包完整性校验 (`v4.7.5`)
+### 安装包完整性校验 (`v4.8.0`)
 
 以下校验值只适用于同版本构建。正式发布的版本和安装包请以 [GitHub Releases](https://github.com/groele/Zotero-BridgeFlow/releases) 为准。
 
-- 文件名：`Zotero-BridgeFlow-4.7.5.xpi`（`706,493` 字节，19 个运行时文件）
-- SHA-256：`9AC16005562C7533106CBD029E1CEB81AA730377FE01D3515A7EF8BA774101B4`
-- SHA-512：`909518F29985E32B7793066F21A8B90B299B7CF8B375AF6AC0DB45A48AEEDB5B4BA293E1218E49FD980BA6B15B8B43CAEDA918C74A01B27BCAA5CD054178EDA8`
+- 文件名：`Zotero-BridgeFlow-4.8.0.xpi`（`715,873` 字节，19 个运行时文件）
+- SHA-256：`6A8CE72CE4573917E1AD7B8743A87AB174653F572CDA72EF8C1A27AD4B45B433`
+- SHA-512：`76CD5C7A30B7774C14D2E7B20F7468AE49A3B2C7097712DE70EBBCAF40E3A6E9F5F575298FE28A74B54DA0DEB68BA9916E2A342E62225128F8B327036358F0B9`
 
 </details>
 

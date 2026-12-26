@@ -10,6 +10,14 @@ export interface PrefDescriptor<T extends boolean | number | string = boolean | 
 }
 
 export const PREF_SCHEMA = {
+	'backup.root': { defaultValue: '' },
+	'backup.auto': { defaultValue: true },
+	'backup.hours': { defaultValue: 24, min: 1, max: 168 },
+	'backup.keep': { defaultValue: 11, min: 2, max: 100 },
+	'backup.citations': { defaultValue: false },
+	'backup.pending': { defaultValue: '', resettable: false },
+	'backup.checkedAt': { defaultValue: '', resettable: false },
+	'backup.status': { defaultValue: '', resettable: false },
 	// === Core Module & Fusion Master Switches ===
 	'modules.workspace.enable': { defaultValue: true },
 	'modules.inspector.enable': { defaultValue: true },
