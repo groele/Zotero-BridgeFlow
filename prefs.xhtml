@@ -8,7 +8,7 @@
 			<html:div class="zbf-title-left">
 				<html:img class="zbf-brand-icon" alt=""/>
 				<html:h1 id="zbf-settings-title" data-l10n-id="zbf-prefs-title"/>
-				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"4.10.0"}'>v4.10.0</html:span>
+				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"5.0.0"}'>v5.0.0</html:span>
 			</html:div>
 			<html:span id="zbf-prefs-status" class="zbf-status-pill" role="status" aria-live="polite" data-l10n-id="zbf-prefs-status-ready"/>
 		</html:div>
@@ -876,6 +876,7 @@
 						<html:div class="zbf-item-group">
 							<checkbox preference="extensions.zotero.bridgeflow.inspector.pdfFolder.enable" native="true" data-l10n-id="zbf-pref-ins-pdf-folder"/>
 							<html:div id="zbf-sub-pdf-folder" class="zbf-sub-stack">
+								<checkbox preference="extensions.zotero.bridgeflow.inspector.pdfFolder.extraActions" native="true" data-l10n-id="zbf-pref-ins-pdf-extra-actions"/>
 								<html:div class="zbf-inline-field">
 									<label data-l10n-id="zbf-pref-ins-folder-position" control="zbf-sel-folder-pos"/>
 									<menulist id="zbf-sel-folder-pos" native="true" preference="extensions.zotero.bridgeflow.inspector.pdfFolder.position">

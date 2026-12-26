@@ -1,3 +1,4 @@
+import { bindFileActions, copyAttachment, feedback, setExpanded, type CopyKind } from './pdf-file-actions.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import { createFilePane } from './pdf-folder-view.ts';
 import type { Disposable } from '../../../kernel/types.ts';
@@ -14,6 +15,7 @@ export function displayAttachmentName(raw: string): string {
 
 interface FolderPaneState extends ReturnType<typeof createFilePane> {
 	selection: number;
+	pendingID?: number;
 	body: HTMLElement;
 	controller: AbortController;
 	refreshRevision: number;
@@ -114,13 +116,12 @@ export class PdfFolderSectionController {
 
 		body.textContent = '';
 		const view = createFilePane(doc);
-		const { wrap, selectEl, btn, copy } = view;
+		const { wrap, selectEl, btn } = view;
 		this.states.get(body)?.controller.abort();
 		const panelController = new win.AbortController();
 		const st: FolderPaneState = { body, controller: panelController, refreshRevision: 0, item: null, selectedAttachment: null, entries: [], ...view, selection: 0, setSectionSummary };
-		copy.addEventListener('click', () => {
-			if (!copy.disabled) void this.copySelected(st);
-		}, { signal: panelController.signal });
+		bindFileActions(st, win, (kind) => void this.copySelected(st, kind));
+		st.more.hidden = !this.kernel.prefs.get('inspector.pdfFolder.extraActions');
 		btn.addEventListener('click', () => {
 			if (!btn.disabled) this.openFolder(st.selectedAttachment, win);
 		}, { signal: panelController.signal });
@@ -140,7 +141,11 @@ export class PdfFolderSectionController {
 			const owner = body.closest?.('item-details') || null;
 			if (ev?.detail?.owner && owner && ev.detail.owner !== owner) return;
 			const attID = Number(ev?.detail?.attachmentID || 0);
-			if (!attID || !st.entries.length) return;
+			if (!attID) return;
+			if (st.refreshPending) {
+				st.pendingID = attID;
+				return;
+			}
 			const hit = st.entries.find((e) => e.id === attID);
 			if (hit && st.selectedAttachment !== hit.attachment) {
 				this.selectFile(st, hit.attachment, hit.title);
@@ -188,7 +193,7 @@ export class PdfFolderSectionController {
 				if (ok) return;
 				for (const st of this.states.values()) {
 					if (st.body.ownerDocument === win.document && st.selectedAttachment === item) {
-						this.feedback(st, 'missing');
+						feedback(st, 'missing');
 					}
 				}
 			})
@@ -227,16 +232,16 @@ export class PdfFolderSectionController {
 		st.lastAttKey = attKey;
 		st.item = targetItem;
 		st.refreshPending = true;
+		st.pendingID = undefined;
+		setExpanded(st, false);
 		const revision = ++st.refreshRevision;
 		st.btn.disabled = st.copy.disabled = st.selectEl.disabled = true;
 		st.selectedAttachment = null;
 		st.selection++;
-		this.feedback(st);
+		feedback(st);
 		st.setSectionSummary?.('');
 		void Promise.resolve().then(() => {
 			if (this.states.get(body) === st && revision === st.refreshRevision) {
-				st.refreshPending = false;
-				st.lastRefreshedAt = Date.now();
 				void this.refreshMeta(st, revision, previousID);
 			}
 		});
@@ -252,10 +257,13 @@ export class PdfFolderSectionController {
 		st.meta.removeAttribute('title');
 		st.selectEl.removeAttribute('title');
 		st.meta.removeAttribute('data-l10n-id');
-		if (!item) return;
+		if (!item) { st.refreshPending = false; return; }
 		const entries = await resolveAllPdfAttachments(item).catch(() => []);
-		const att = entries[0]?.attachment || await this.resolveFileAttachment(item).catch(() => null);
 		if (this.states.get(st.body) !== st || st.refreshRevision !== revision) return;
+		const att = entries[0]?.attachment || await resolveBestFileAttachment(item).catch(() => null);
+		if (this.states.get(st.body) !== st || st.refreshRevision !== revision) return;
+		st.refreshPending = false;
+		st.lastRefreshedAt = Date.now();
 		if (!att) {
 			st.meta.setAttribute('data-l10n-id', 'zbf-pdf-folder-unavailable');
 			return;
@@ -272,23 +280,28 @@ export class PdfFolderSectionController {
 				st.selectEl.append(opt);
 			});
 			const directID = Number(item?.id) || 0;
-			const initial = entries.find((e) => e.id === previousID) || entries.find((e) => e.id === directID) || entries[0];
+			const initial = entries.find((e) => e.id === st.pendingID) || entries.find((e) => e.id === previousID) || entries.find((e) => e.id === directID) || entries[0];
 			this.selectFile(st, initial.attachment, initial.title);
 		} else {
 			this.selectFile(st, att);
 		}
 	}
 
-	private feedback(st: FolderPaneState, key?: string): void {
-		st.status.textContent = '';
-		if (key) st.status.setAttribute('data-l10n-id', 'zbf-pdf-folder-' + key);
-		else st.status.removeAttribute('data-l10n-id');
+	syncFileActions(): void {
+		const enabled = this.kernel.prefs.get('inspector.pdfFolder.extraActions');
+		for (const st of this.states.values()) {
+			st.more.hidden = !enabled;
+			if (!enabled) setExpanded(st, false);
+		}
 	}
 
 	private selectFile(st: FolderPaneState, att: any, fallback = ''): void {
 		st.selectedAttachment = att;
+		setExpanded(st, false);
+		st.name.disabled = st.path.disabled = st.read.disabled = false;
+		st.read.hidden = !att.isPDFAttachment?.() && !/\.pdf$/i.test(att.attachmentFilename || '');
 		st.selection++;
-		this.feedback(st);
+		feedback(st);
 		const name = displayAttachmentName(String(att.attachmentFilename || fallback || att.getField?.('title') || 'PDF'));
 		st.meta.title = st.meta.textContent = st.selectEl.title = name;
 		const multiple = st.entries.length > 1;
@@ -301,31 +314,8 @@ export class PdfFolderSectionController {
 		st.actions.hidden = st.btn.disabled = st.copy.disabled = false;
 	}
 
-	private async copySelected(st: FolderPaneState): Promise<void> {
-		const att = st.selectedAttachment;
-		if (!att || st.copy.disabled || !this.kernel.prefs.get('inspector.pdfFolder.enable')) return;
-		const token = st.selection;
-		const current = () => token === st.selection && !st.controller.signal.aborted && this.kernel.prefs.get('inspector.pdfFolder.enable');
-		st.copy.disabled = true;
-		this.feedback(st);
-		try {
-			const path = await (att.getFilePathAsync?.() ?? att.getFilePath?.());
-			if (!current()) return;
-			if (!path || att.deleted || (typeof att.fileExists === 'function' && !await att.fileExists())) {
-				if (current()) this.feedback(st, 'missing');
-				return;
-			}
-			if (!current()) return;
-			const ok = this.services.clipboard.copyFileToClipboard(path);
-			this.feedback(st, ok ? 'copied' : 'failed');
-		} catch {
-			if (current()) this.feedback(st, 'failed');
-		} finally {
-			if (current()) st.copy.disabled = false;
-		}
-	}
-
-	private async resolveFileAttachment(item: any): Promise<any | null> {
-		return resolveBestFileAttachment(item);
+	private copySelected(st: FolderPaneState, kind: CopyKind = 'file'): Promise<void> {
+		return copyAttachment(st, this.services.clipboard, () => this.kernel.prefs.get('inspector.pdfFolder.enable')
+			&& (kind === 'file' || this.kernel.prefs.get('inspector.pdfFolder.extraActions')), kind);
 	}
 }

@@ -71,7 +71,20 @@ function isPdfAttachment(att: any): boolean {
 
 const resolveOwnerRegularItem = async (it: any) => (await normalizeToRegularItemAsync(it)) || it;
 
+// Share only overlapping reads of the same host object. A later refresh must see attachment edits.
+const pendingLists = new WeakMap<object, Promise<PdfAttachmentEntry[]>>();
+
 export async function resolveAllPdfAttachments(item: any): Promise<PdfAttachmentEntry[]> {
+	if (!item || typeof item !== 'object' || item.deleted || item.isTrashed?.()) return [];
+	let pending = pendingLists.get(item);
+	if (!pending) {
+		pending = collectPdfAttachments(item).finally(() => pendingLists.delete(item));
+		pendingLists.set(item, pending);
+	}
+	return (await pending).map(entry => ({ ...entry }));
+}
+
+async function collectPdfAttachments(item: any): Promise<PdfAttachmentEntry[]> {
 	if (!item || item.deleted || item.isTrashed?.()) return [];
 	const target = await resolveOwnerRegularItem(item);
 	if (!target || target.deleted || target.isTrashed?.()) return [];

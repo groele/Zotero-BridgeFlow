@@ -141,6 +141,7 @@ pref("extensions.zotero.bridgeflow.inspector.annotations.popupLabelsEnable", fal
 pref("extensions.zotero.bridgeflow.inspector.annotations.colorLabels", "");
 pref("extensions.zotero.bridgeflow.inspector.annotations.enabledColors", "");
 pref("extensions.zotero.bridgeflow.inspector.pdfFolder.enable", true);
+pref("extensions.zotero.bridgeflow.inspector.pdfFolder.extraActions", true);
 pref("extensions.zotero.bridgeflow.inspector.pdfFolder.position", "zotero-editpane-related");
 pref("extensions.zotero.bridgeflow.inspector.pdfFolder.openMode", "reveal");
 pref("extensions.zotero.bridgeflow.inspector.wordCite.enable", true);

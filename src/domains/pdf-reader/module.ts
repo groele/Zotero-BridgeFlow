@@ -94,6 +94,9 @@ export class PdfReaderDomainModule implements DomainModule {
 			['inspector.pdfPreview.enable', 'inspector.pdfFolder.enable'], () => this.syncPdfSections(),
 		));
 		this.disposables.add(this.kernel.prefs.observeKeys(
+			['inspector.pdfFolder.extraActions'], () => this.folder.syncFileActions(),
+		));
+		this.disposables.add(this.kernel.prefs.observeKeys(
 			['inspector.pdfPreview.position', 'inspector.pdfFolder.position'], () => this.services.panePositions.queueAll(),
 		));
 		// Evidence comparison and visual figure library use workspace switches, independent of the item pane.

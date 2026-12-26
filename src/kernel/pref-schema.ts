@@ -269,6 +269,7 @@ export const PREF_SCHEMA = {
 	'inspector.annotations.colorLabels': { defaultValue: '' },
 	'inspector.annotations.enabledColors': { defaultValue: '' },
 	'inspector.pdfFolder.enable': { defaultValue: true },
+	'inspector.pdfFolder.extraActions': { defaultValue: true },
 	'inspector.pdfFolder.position': {
 		defaultValue: 'zotero-editpane-related',
 		enumValues: ['zotero-item-pane-header', 'zotero-editpane-item-box', 'zotero-editpane-related'],
