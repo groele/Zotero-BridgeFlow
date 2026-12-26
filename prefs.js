@@ -185,6 +185,7 @@ pref("extensions.zotero.bridgeflow.visualNotes.marginNotes.rightPercent", 38);
 pref("extensions.zotero.bridgeflow.visualNotes.marginNotes.copyAnnotations", true);
 pref("extensions.zotero.bridgeflow.visualNotes.marginNotes.avoidWidenedRight", true);
 pref("extensions.zotero.bridgeflow.visualNotes.marginNotes.rememberLastPdf", true);
+pref("extensions.zotero.bridgeflow.visualNotes.marginComments.reserveRight", false);
 pref("extensions.zotero.bridgeflow.visualNotes.marginComments.cleanDisplayText", true);
 pref("extensions.zotero.bridgeflow.visualNotes.minimap.enable", false);
 pref("extensions.zotero.bridgeflow.visualNotes.figurePin.enable", true);

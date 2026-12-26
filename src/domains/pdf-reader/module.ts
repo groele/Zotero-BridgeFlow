@@ -27,6 +27,7 @@ const PDF_READER_WATCHED_PREFS: readonly PrefKey[] = [
 	'visualNotes.citationPreview.enable',
 	'visualNotes.figureInspector.enable',
 	'visualNotes.marginComments.enable',
+	'visualNotes.marginComments.reserveRight',
 	'visualNotes.marginComments.cleanDisplayText',
 	'visualNotes.annotationLinks.enable',
 	'visualNotes.minimap.enable',

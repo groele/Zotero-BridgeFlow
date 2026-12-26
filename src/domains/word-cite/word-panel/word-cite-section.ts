@@ -1,3 +1,4 @@
+import { setPanelText, setPanelProperty } from './panel-text.ts';
 import { DisposableStack } from '../../../kernel/disposable.ts';
 import { isChineseLocale } from '../../../kernel/locale.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
@@ -332,9 +333,9 @@ export class WordCiteSectionController {
 		const single = items.length === 1 && st.lastItemIDs.length === 1 && Number(items[0].id) === st.lastItemIDs[0];
 		st.keywords.render(single && this.isSectionEnabled() && this.kernel.prefs.get('inspector.wordCite.showKeywords') ? items[0] : undefined,
 			String(this.kernel.prefs.get('wordCite.citationTags.text') || '/Citations'), zh);
-		st.overviewBtn.hidden = !(this.isSectionEnabled() && this.snapshot?.activeSessionID && this.kernel.prefs.get('inspector.wordCite.showOverview'));
-		st.overviewBtn.textContent = zh ? '引文概览' : 'Overview';
-		st.overviewBtn.title = zh ? '在新标签页中查看引文的期刊与年份分布' : 'Explore cited journals and years in a new tab';
+		setPanelProperty(st.overviewBtn, 'hidden', !(this.isSectionEnabled() && this.snapshot?.activeSessionID && this.kernel.prefs.get('inspector.wordCite.showOverview')));
+		setPanelText(st.overviewBtn, zh ? '引文概览' : 'Overview');
+		setPanelProperty(st.overviewBtn, 'title', zh ? '在新标签页中查看引文的期刊与年份分布' : 'Explore cited journals and years in a new tab');
 		st.lastGroup = matchedGroup;
 		st.lastUncitedGroupIDs = vm.uncitedGroupItemIDs;
 		st.setSectionSummary?.(summary);

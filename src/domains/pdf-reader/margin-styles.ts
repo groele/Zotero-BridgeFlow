@@ -1,6 +1,9 @@
 export const MARGIN_STYLE_ID = 'zbf-reader-margin-comments-style';
 
 export const MARGIN_COMMENTS_CSS = `
+.pdfViewer[data-zbf-right]:not(.scrollHorizontal):not(.scrollWrapped) > .page {
+  margin-left: 8px !important; margin-right: 264px !important;
+}
 .page[data-zbf-margins="active"] { overflow: visible !important; }
 .zbf-margin-layer {
   position: absolute; inset: 0; pointer-events: none; z-index: 6; overflow: visible;

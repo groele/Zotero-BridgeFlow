@@ -166,6 +166,7 @@ export const PREF_SCHEMA = {
 	'visualNotes.collectionHub.ignoreFigureTable': { defaultValue: false },
 	'visualNotes.collectionHub.preferCommentOverQuote': { defaultValue: false },
 	'visualNotes.marginComments.enable': { defaultValue: false },
+	'visualNotes.marginComments.reserveRight': { defaultValue: false },
 	'visualNotes.marginComments.cleanDisplayText': { defaultValue: true },
 	'visualNotes.annotationLinks.enable': { defaultValue: true },
 	'visualNotes.citationPreview.enable': { defaultValue: true },

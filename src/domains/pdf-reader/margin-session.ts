@@ -82,7 +82,6 @@ export class ReaderMarginSession {
 		if (this.renderTimer !== null) return;
 		this.renderTimer = setTimeout(() => { this.renderTimer = null; this.renderNow(); }, 40);
 	}
-
 	private scheduleRelayoutWithSettle(): void {
 		this.scheduleRender(false);
 		if (this.settleTimer !== null) return;
@@ -91,10 +90,11 @@ export class ReaderMarginSession {
 			if (!this.disposed && this.visible) this.renderNow();
 		}, 180);
 	}
-
 	private attachSurface(surface: ReaderPdfSurface): void {
 		if (this.mountedDoc === surface.primaryDoc && this.scrollTarget === surface.viewerContainer) return;
 		this.detachObservers();
+		this.clearLayers();
+		if (this.mountedDoc) removeMarginStyles(this.mountedDoc);
 		this.mountedDoc = surface.primaryDoc;
 		ensureMarginStyles(surface.primaryDoc);
 
@@ -123,7 +123,6 @@ export class ReaderMarginSession {
 			}
 		}
 	}
-
 	private renderNow(): void {
 		if (this.disposed || !this.visible) return;
 		const surface = getReaderPdfSurface(this.reader);
@@ -151,6 +150,9 @@ export class ReaderMarginSession {
 		const viewRect = surface.viewerContainer?.getBoundingClientRect();
 		const avoidRight = surface.isWidenedMarginPdf && Boolean(this.kernel.prefs.get('visualNotes.marginNotes.avoidWidenedRight'));
 
+		const viewer = surface.primaryDoc.querySelector('.pdfViewer');
+		const reserve = !viewer?.matches('.scrollHorizontal,.scrollWrapped') && !avoidRight && allItems.length > 0 && Boolean(this.kernel.prefs.get('visualNotes.marginComments.reserveRight'));
+		viewer?.toggleAttribute('data-zbf-right', reserve);
 		pages.forEach((pageNode) => {
 			const pageEl = pageNode as HTMLElement;
 			const pageNum = Number(pageEl.getAttribute('data-page-number') || 0);
@@ -167,7 +169,6 @@ export class ReaderMarginSession {
 		});
 		this.hooks.onRendered?.(allItems, pages.length);
 	}
-
 	private collectMarginItems(
 		surface: ReaderPdfSurface,
 		semantics: Readonly<Record<string, string>>,
@@ -223,7 +224,6 @@ export class ReaderMarginSession {
 		}
 		return out;
 	}
-
 	private computePageSignature(
 		pageW: number,
 		pageH: number,
@@ -241,7 +241,6 @@ export class ReaderMarginSession {
 		}).join('|');
 		return `${pageW}x${pageH}@${Math.round(scale * 100)}:${routing}:${leftW}x${rightW}:${flags}:${this.editingKey || ''}:${itemPart}`;
 	}
-
 	private renderPageLayer(
 		surface: ReaderPdfSurface, pageEl: HTMLElement, pageItems: readonly MarginAnnotationItem[],
 		allItems: readonly MarginAnnotationItem[], getLinkCandidates: () => readonly MarginLinkCandidate[],
@@ -251,6 +250,7 @@ export class ReaderMarginSession {
 		const pageW = pageEl.clientWidth;
 		const pageH = pageEl.clientHeight;
 		const { routing, leftRailW, rightRailW, layout } = computeResponsivePageLayout({
+			forceRight: Boolean(pageEl.closest('.pdfViewer[data-zbf-right]') && pageEl.parentElement?.classList.contains('pdfViewer')),
 			pageItems, pageHeight: pageH, scale: surface.scale, avoidRight, pageRect, viewRect,
 		});
 
@@ -321,19 +321,17 @@ export class ReaderMarginSession {
 			layer.appendChild(rail);
 		}
 	}
-
 	private removePageLayer(pageEl: HTMLElement): void {
 		pageEl.removeAttribute('data-zbf-margins');
 		pageEl.querySelector(':scope > .zbf-margin-layer')?.remove();
 	}
-
 	private clearLayers(): void {
 		if (!this.mountedDoc) return;
+		this.mountedDoc.querySelector('.pdfViewer[data-zbf-right]')?.removeAttribute('data-zbf-right');
 		hideLinkPeekPopover(this.mountedDoc);
 		this.mountedDoc.getElementById(SLASH_PICKER_ID)?.remove();
 		this.mountedDoc.querySelectorAll('.page[data-zbf-margins]').forEach((p) => this.removePageLayer(p as HTMLElement));
 	}
-
 	private detachObservers(): void {
 		if (this.scrollTarget && this.scrollListener) {
 			this.scrollTarget.removeEventListener('scroll', this.scrollListener);

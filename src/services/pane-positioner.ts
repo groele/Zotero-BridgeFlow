@@ -44,6 +44,7 @@ export class ItemPanePositionCoordinator {
 	private readonly targets = new Map<string, TargetSpec>();
 	private readonly observers = new Map<PositionOwner, MutationObserver>();
 	private readonly timers = new Map<PositionOwner, ReturnType<typeof setTimeout>>();
+	private readonly pending = new Set<PositionOwner>();
 	private readonly running = new Set<PositionOwner>();
 	private readonly dirty = new Set<PositionOwner>();
 	private readonly lastAppliedSig = new WeakMap<PositionOwner, string>();
@@ -89,7 +90,11 @@ export class ItemPanePositionCoordinator {
 				this.observers.set(owner, obs);
 			}
 		}
-		this.queue(owner);
+		if (this.pending.has(owner)) return;
+		this.pending.add(owner);
+		void Promise.resolve().then(() => {
+			if (this.pending.delete(owner) && owner.isConnected !== false) this.queue(owner);
+		});
 	}
 
 	private computeOwnerSig(owner: PositionOwner): string {
@@ -133,6 +138,7 @@ export class ItemPanePositionCoordinator {
 
 	dispose(): void {
 		for (const t of this.timers.values()) clearTimeout(t);
+		this.pending.clear();
 		this.timers.clear();
 		for (const obs of this.observers.values()) obs.disconnect();
 		this.observers.clear();

@@ -11,7 +11,8 @@ import {
 import { getReaderPdfSurface, type ReaderPdfSurface } from '../../services/host/reader-margin-adapter.ts';
 import { openLibraryItem } from '../../services/open-library-item.ts';
 import { makeAbortController } from '../../services/pdf-cover-queue.ts';
-import { CitationPreviewCard } from './citation-preview-card.ts';
+import { bindNativeCitations } from './native-citations.ts';
+import { CitationPreviewCard, type CitationPreviewCardHandlers } from './citation-preview-card.ts';
 import {
 	extractReferenceEntryAtDestination,
 	extractReferenceQueryFromLink,
@@ -117,7 +118,7 @@ export class ReaderCitationPreviewController {
 
 	private bindSurface(surface: ReaderPdfSurface, chromeDoc: Document | null): () => void {
 		const doc = surface.primaryDoc;
-		const card = new CitationPreviewCard(doc, {
+		const handlers: CitationPreviewCardHandlers = {
 			onOpenPdf: (itemID) => {
 				const wsPort = this.kernel.ports.get('workspace');
 				if (wsPort) {
@@ -140,7 +141,8 @@ export class ReaderCitationPreviewController {
 			onOpenLookup: (query) => {
 				this.kernel.ports.get('inspector')?.openLookup?.(query, this.getMainWin() ?? surface.primaryWin);
 			},
-		});
+		};
+		const card = new CitationPreviewCard(doc, handlers);
 
 		let hoverTimer: ReturnType<typeof setTimeout> | null = null;
 		let hideTimer: ReturnType<typeof setTimeout> | null = null;
@@ -196,7 +198,7 @@ export class ReaderCitationPreviewController {
 		const onMouseOver = (ev: Event) => {
 			const target = ev.target as Element | null;
 			const link = target?.closest?.(LINK_SELECTOR) ?? null;
-			if (!link || link === activeLink) return;
+			if (!link || link === activeLink || chromeDoc?.querySelector?.('.citation-popup')) return;
 			const href = link.getAttribute('href') || '';
 			const linkText = link.textContent || '';
 			if (!isLikelyCitationLink(href, linkText)) return;
@@ -246,6 +248,14 @@ export class ReaderCitationPreviewController {
 			card.hide();
 		};
 
+		const onScroll = () => { clearTimers(); activeLink = null; lookupAbort?.abort(); card.hide(); };
+		surface.viewerContainer?.addEventListener?.('scroll', onScroll, { passive: true });
+		const unbindNative = chromeDoc && chromeDoc !== doc ? bindNativeCitations(chromeDoc, handlers,
+			async (query, signal) => (await this.kernel.ports.get('inspector')?.lookupCitation?.(query, {
+				libraryID: surface.libraryID, signal,
+			}))?.candidates ?? [],
+			() => { clearTimers(); lookupAbort?.abort(); card.hide(); },
+		) : undefined;
 		doc.addEventListener('mouseover', onMouseOver, true);
 		doc.addEventListener('mouseout', onMouseOut, true);
 		doc.addEventListener('keydown', onKeyDown, true);
@@ -256,6 +266,8 @@ export class ReaderCitationPreviewController {
 		}
 
 		return () => {
+			unbindNative?.();
+			surface.viewerContainer?.removeEventListener?.('scroll', onScroll);
 			clearTimers();
 			lookupAbort?.abort();
 			doc.removeEventListener('mouseover', onMouseOver, true);

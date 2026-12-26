@@ -1,3 +1,4 @@
+import { setPanelText, setPanelProperty, setPanelAttribute } from './panel-text.ts';
 import { createActionBadge, createWordCiteSvgIcon } from './word-cite-icons.ts';
 
 const captions = new WeakMap<HTMLButtonElement, { label: HTMLElement; hint?: HTMLElement }>();
@@ -35,11 +36,11 @@ export function updateCitationTiles(insert: HTMLButtonElement, refresh: HTMLButt
 	const first = captions.get(insert), second = captions.get(refresh);
 	if (!first || !second) return;
 	const { zh } = vm;
-	first.label.textContent = count > 1 ? (zh ? '合并插入' : 'Insert together') : (zh ? '插入引文' : 'Insert citation');
-	if (first.hint) first.hint.textContent = count > 1
+	setPanelText(first.label, count > 1 ? (zh ? '合并插入' : 'Insert together') : (zh ? '插入引文' : 'Insert citation'));
+	if (first.hint) setPanelText(first.hint, count > 1
 		? (zh ? count + ' 篇 · Word 光标处' : count + ' items at cursor')
-		: (zh ? 'Word 光标处' : 'At Word cursor');
-	insert.title = vm.insertLabel;
-	insert.setAttribute('aria-label', vm.insertLabel);
-	second.label.textContent = zh ? '刷新' : 'Refresh';
+		: (zh ? 'Word 光标处' : 'At Word cursor'));
+	setPanelProperty(insert, 'title', vm.insertLabel);
+	setPanelAttribute(insert, 'aria-label', vm.insertLabel);
+	setPanelText(second.label, zh ? '刷新' : 'Refresh');
 }
