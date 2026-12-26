@@ -102,7 +102,7 @@ const BridgeFlowPreferences = {
 
 		const checkboxes = Array.from(pane.querySelectorAll('checkbox[preference]')) as Element[];
 		const menulists = Array.from(pane.querySelectorAll('menulist[preference]')) as Element[];
-		const inputs = Array.from(pane.querySelectorAll('input[data-zbf-pref]')) as HTMLInputElement[];
+		const inputs = Array.from(pane.querySelectorAll<HTMLInputElement>('input[data-zbf-pref]')).filter(input => input.id !== 'zbf-backup-root');
 
 		let unbindTabs: (() => void) | undefined;
 		let unbindBackup: (() => void) | undefined;

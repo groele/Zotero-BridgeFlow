@@ -8,7 +8,7 @@
 			<html:div class="zbf-title-left">
 				<html:img class="zbf-brand-icon" alt=""/>
 				<html:h1 id="zbf-settings-title" data-l10n-id="zbf-prefs-title"/>
-				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"4.8.0"}'>v4.8.0</html:span>
+				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"4.8.1"}'>v4.8.1</html:span>
 			</html:div>
 			<html:span id="zbf-prefs-status" class="zbf-status-pill" role="status" aria-live="polite" data-l10n-id="zbf-prefs-status-ready"/>
 		</html:div>
@@ -1177,44 +1177,54 @@
 			<html:div class="zbf-panel-stack">
 				<html:details class="zbf-card zbf-fold" open="open">
 					<html:summary class="zbf-card-title" data-l10n-id="zbf-backup-heading"/>
-					<html:div class="zbf-panel-stack">
-						<html:p class="zbf-maint-desc" data-l10n-id="zbf-backup-note"/>
-						<html:div class="zbf-path-block">
-							<label data-l10n-id="zbf-backup-location" control="zbf-backup-root"/>
-							<html:div class="zbf-path-row">
-								<html:input id="zbf-backup-root" class="zbf-text-input" data-zbf-pref="backup.root" readonly="readonly" type="text"/>
-								<button id="zbf-backup-choose" native="true" data-l10n-id="zbf-btn-browse-dir"/>
-								<button id="zbf-backup-default" native="true" data-l10n-id="zbf-btn-default-dir"/>
-							</html:div>
-						</html:div>
-						<checkbox id="zbf-backup-auto" preference="extensions.zotero.bridgeflow.backup.auto" native="true" data-l10n-id="zbf-backup-auto"/>
-						<html:div id="zbf-backup-plan" class="zbf-field-grid-2">
-							<html:div class="zbf-field-card">
-								<label data-l10n-id="zbf-backup-hours" control="zbf-backup-hours"/>
-								<html:input id="zbf-backup-hours" class="zbf-num-input" type="number" min="1" max="168" data-zbf-pref="backup.hours"/>
-							</html:div>
-							<html:div class="zbf-field-card">
-								<label data-l10n-id="zbf-backup-keep" control="zbf-backup-keep"/>
-								<html:input id="zbf-backup-keep" class="zbf-num-input" type="number" min="2" max="100" data-zbf-pref="backup.keep"/>
-							</html:div>
-						</html:div>
-						<checkbox id="zbf-backup-citations" preference="extensions.zotero.bridgeflow.backup.citations" native="true" data-l10n-id="zbf-backup-citations"/>
-						<html:div class="zbf-actions">
-							<button id="zbf-backup-save" native="true" data-l10n-id="zbf-backup-save"/>
-							<button id="zbf-backup-open" native="true" data-l10n-id="zbf-backup-open"/>
-						</html:div>
-						<html:div class="zbf-path-block">
-							<label data-l10n-id="zbf-backup-history" control="zbf-backup-list"/>
-							<html:div class="zbf-path-row">
-								<html:select id="zbf-backup-list" class="zbf-text-input"/>
-								<button id="zbf-backup-verify" native="true" disabled="true" data-l10n-id="zbf-backup-verify"/>
-								<button id="zbf-backup-restore" native="true" disabled="true" data-l10n-id="zbf-backup-restore"/>
-								<button id="zbf-backup-cancel" native="true" hidden="hidden" data-l10n-id="zbf-backup-cancel"/>
-							</html:div>
-						</html:div>
-						<html:div class="zbf-maint-desc" id="zbf-backup-status" role="status" aria-live="polite" data-l10n-id="zbf-backup-ready"/>
-					</html:div>
-				</html:details>
+					<html:div class="flow-storage" data-flow-storage="BridgeFlow">
+        <html:p class="flow-desc" data-l10n-id="zbf-backup-note"></html:p>
+        <html:div class="flow-block flow-location">
+          <html:label id="zbf-backup-root-label" for="zbf-backup-root" data-l10n-id="zbf-backup-location"></html:label>
+          <html:input id="zbf-backup-root" data-zbf-pref="backup.root" aria-labelledby="zbf-backup-root-label" class="zbf-text-input" readonly="readonly" type="text"/>
+          <html:div class="flow-row">
+            <button id="zbf-backup-choose" native="true" data-l10n-id="zbf-backup-choose"/>
+            <button id="zbf-backup-default" native="true" data-l10n-id="zbf-backup-default"/>
+            <button id="zbf-backup-open" native="true" data-l10n-id="zbf-backup-open"/>
+          </html:div>
+          <html:p class="flow-desc" data-l10n-id="zbf-backup-flow-safety"></html:p>
+        </html:div>
+        <html:div class="flow-block flow-schedule">
+          <checkbox id="zbf-backup-auto" preference="extensions.zotero.bridgeflow.backup.auto" native="true" data-l10n-id="zbf-backup-auto"/>
+          <html:div class="flow-limits" id="zbf-backup-plan">
+            <html:div class="flow-field">
+              <html:label id="zbf-backup-hours-label" for="zbf-backup-hours" data-l10n-id="zbf-backup-hours"></html:label>
+              <html:input id="zbf-backup-hours" aria-labelledby="zbf-backup-hours-label" class="zbf-num-input" type="number" min="1" max="168" data-zbf-pref="backup.hours"/>
+            </html:div>
+            <html:div class="flow-field">
+              <html:label id="zbf-backup-keep-label" for="zbf-backup-keep" data-l10n-id="zbf-backup-keep"></html:label>
+              <html:input id="zbf-backup-keep" aria-labelledby="zbf-backup-keep-label" class="zbf-num-input" type="number" min="2" max="100" data-zbf-pref="backup.keep"/>
+            </html:div>
+          </html:div>
+          <html:p class="flow-desc" data-l10n-id="zbf-backup-flow-policy"></html:p>
+          <checkbox id="zbf-backup-citations" preference="extensions.zotero.bridgeflow.backup.citations" native="true" data-l10n-id="zbf-backup-citations"/>
+        </html:div>
+        <html:div class="flow-block flow-history">
+          <html:div class="flow-heading">
+            <html:label id="zbf-backup-list-label" for="zbf-backup-list" data-l10n-id="zbf-backup-history"></html:label>
+            <button id="zbf-backup-save" data-flow-primary="true" native="true" data-l10n-id="zbf-backup-save"/>
+          </html:div>
+          <html:div class="flow-list">
+            <html:select id="zbf-backup-list" aria-labelledby="zbf-backup-list-label" class="zbf-text-input"/>
+            <button native="true" id="zbf-backup-refresh" data-l10n-id="zbf-backup-refresh"/>
+          </html:div>
+          <html:div class="flow-row">
+            <button id="zbf-backup-verify" native="true" disabled="true" data-l10n-id="zbf-backup-verify"/>
+            <button id="zbf-backup-restore" native="true" disabled="true" data-l10n-id="zbf-backup-restore"/>
+            <button id="zbf-backup-cancel" native="true" hidden="hidden" data-l10n-id="zbf-backup-cancel"/>
+          </html:div>
+          <html:p class="flow-desc" data-l10n-id="zbf-backup-flow-recovery"></html:p>
+
+          <html:div class="zbf-maint-desc" id="zbf-backup-status" data-flow-status="true" role="status" aria-live="polite" data-l10n-id="zbf-backup-ready"/>
+        </html:div>
+
+      </html:div>
+    </html:details>
 				<html:details class="zbf-card zbf-fold">
 					<html:summary class="zbf-card-title" data-l10n-id="zbf-sec-storage"/>
 					<html:div class="zbf-panel-stack">

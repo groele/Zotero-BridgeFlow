@@ -45,7 +45,7 @@ export function createBackup(options: BackupOptions) {
     return ids((await folders(root)).snapshots)
   }
 
-  async function inspect(dir: string, profile: string, id: string) {
+  async function metadata(dir: string, profile: string, id: string) {
     ensure(validId.test(id))
     await inspectTree(dir)
     const meta = join(dir, 'manifest.json')
@@ -56,6 +56,11 @@ export function createBackup(options: BackupOptions) {
       m.profile === profile && m.snapshot === id && Array.isArray(m.files) &&
       ['auto','manual','pre-restore'].includes(m.kind) && typeof m.pluginVersion === 'string' &&
       typeof m.createdAt === 'string' && new Date(m.createdAt).toISOString() === m.createdAt)
+    return m;
+  }
+
+  async function inspect(dir: string, profile: string, id: string) {
+    const m = await metadata(dir, profile, id);
     relatives(m.files.map(f => f.path))
     const data: Record<string, string> = {}
     let total = 0
@@ -106,15 +111,27 @@ export function createBackup(options: BackupOptions) {
     for (const folder of [...dirs].sort((a,b) => b.length - a.length)) await io.remove(relocated(folder))
   }
   async function rotate(snapshots: string, profile: string, keep: number) {
-    const valid: { dir: string; m: Manifest }[] = []
+    const valid: { dir: string; m: Manifest }[] = [];
+    if ((await ids(snapshots)).length <= keep) return;
     for (const id of await ids(snapshots)) {
-      const dir = join(snapshots, id)
-      let parsed
-      try { parsed = await inspect(dir, profile, id) } catch { continue }
-      if (parsed.m.kind === 'auto') valid.push({ dir, m: parsed.m })
+      const dir = join(snapshots, id);
+      let parsed;
+      try {
+        parsed = await metadata(dir, profile, id);
+      }
+      catch {
+        continue;
+      }
+      if (parsed.kind === "auto")
+        valid.push({ dir, m: parsed });
     }
-    valid.sort((a,b) => b.m.createdAt.localeCompare(a.m.createdAt))
-    for (const item of valid.slice(keep)) await prune(item.dir, item.m)
+    valid.sort((a, b) => b.m.createdAt.localeCompare(a.m.createdAt));
+    let verified = 0;
+    for (const item of valid) {
+      const checked = await inspect(item.dir, profile, item.m.snapshot).catch(() => undefined);
+      if (checked?.m.kind === "auto" && ++verified > keep)
+        await prune(item.dir, checked.m);
+    }
   }
   async function write(root: string, files: Record<string, string>, kind: Kind, keep: number) {
     ensure(Number.isInteger(keep) && keep >= 1 && keep <= 1000)
@@ -134,11 +151,17 @@ export function createBackup(options: BackupOptions) {
     const { snapshots, profile } = await folders(effective)
     await io.makeDirectory(snapshots, { createAncestors: true, ignoreExisting: true, permissions: 0o700 })
     await inspectTree(snapshots)
-    if (kind === 'auto') {
-      const [recent] = await ids(snapshots)
-      if (recent) {
-        const latest = await inspect(join(snapshots, recent), profile, recent).catch(() => undefined)
-        if (latest && JSON.stringify(latest.m.files) === JSON.stringify(signatures)) return join(snapshots, recent)
+    if (kind === "auto") {
+      let newest: Manifest | undefined;
+      for (const id of await ids(snapshots)) {
+        if (newest && newest.snapshot.slice(0, 15) !== id.slice(0, 15)) break;
+        const m = await metadata(join(snapshots, id), profile, id).catch(() => undefined);
+        if (m && m.kind !== "pre-restore" && (!newest || newest.createdAt < m.createdAt)) newest = m;
+      }
+      if (newest && JSON.stringify(newest.files) === JSON.stringify(signatures)) {
+        const dir = join(snapshots, newest.snapshot);
+        const verified = await inspect(dir, profile, newest.snapshot).catch(() => undefined);
+        if (verified && JSON.stringify(verified.m.files) === JSON.stringify(signatures)) return dir;
       }
     }
     const createdAt = new Date().toISOString()

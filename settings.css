@@ -419,9 +419,156 @@
 #zotero-prefpane-zotero-bridgeflow .zbf-cover-modes:has(:is([value="figure"],[value="page"]):checked) ~ .zbf-toc-settings,
 #zotero-prefpane-zotero-bridgeflow #zbf-sub-toc-online[data-disabled="true"] { display:none; }
 /* End gallery thumbnails */
-#zotero-prefpane-zotero-bridgeflow #zbf-backup-plan { margin-inline-start: 24px; }
-#zotero-prefpane-zotero-bridgeflow :is(#zbf-backup-root, #zbf-backup-list) { max-width: 100%; font: inherit; }
-#zotero-prefpane-zotero-bridgeflow #zbf-backup-status { padding: 9px 12px; border-radius: 7px; background: color-mix(in srgb, var(--zbf-p-accent) 7%, transparent); }
-#zotero-prefpane-zotero-bridgeflow #zbf-backup-list { appearance: auto; }
-#zotero-prefpane-zotero-bridgeflow #zbf-backup-status:is([data-l10n-id="zbf-backup-unavailable"],[data-l10n-id$="failed"]) { background: color-mix(in srgb, #cc5936 12%, transparent); }
-#zotero-prefpane-zotero-bridgeflow #zbf-backup-status:is([data-l10n-id="zbf-backup-valid"],[data-l10n-id="zbf-backup-restored"]) { background: color-mix(in srgb, #18a069 12%, transparent); }
+
+/* Independent storage settings · 16px content gutter / 24px child indent */
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] {
+  --flow-accent: light-dark(#215dc8, #94baff);
+  --flow-line: color-mix(in srgb, currentColor 17%, transparent);
+  --flow-quiet: color-mix(in srgb, currentColor 73%, transparent);
+  --flow-tint: color-mix(in srgb, var(--flow-accent) 7%, transparent);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  padding-block: 4px 6px;
+  font: 14px/1.5 system-ui, "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+}
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] :is(.flow-block, .flow-single) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  padding-block: 14px;
+  min-width: 0;
+}
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] .flow-block + .flow-block { border-block-start: 1px solid var(--flow-line); }
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] .flow-block:last-child { padding-block-end: 2px; }
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] :is(.flow-row, .flow-limits, .flow-field, .flow-heading, .flow-check, .flow-list) {
+  display: flex;
+  flex-flow: row wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+}
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] .flow-heading { justify-content: space-between; }
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] :is(.flow-heading, .flow-location) > label {
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  margin: 0;
+}
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] :is(.flow-desc, [data-flow-status], .flow-small) {
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--flow-quiet);
+  overflow-wrap: anywhere;
+  margin: 0;
+  padding: 0;
+}
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] .flow-schedule > :is(.flow-check, checkbox) {
+  padding: 0;
+  margin: 0;
+  font: inherit;
+}
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] .flow-schedule > :first-child { font-weight: 600; }
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] .flow-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--flow-accent);
+}
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] .flow-schedule > :is(.flow-limits, .flow-desc) {
+  margin-inline-start: 24px;
+  column-gap: 22px;
+}
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] .flow-field > label { font: inherit; margin: 0; color: inherit; }
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] :is(input:not([type="checkbox"]), select, .flow-location > p:not(.flow-desc), .flow-location > div[aria-labelledby]) {
+  box-sizing: border-box;
+  min-height: 33px;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: 5px 9px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--flow-line);
+  border-radius: 6px;
+  background-color: color-mix(in srgb, Canvas 80%, transparent);
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] .flow-location > :is(input, [aria-labelledby]) {
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  cursor: text;
+  user-select: text;
+}
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] .flow-location > input::placeholder { color: inherit; opacity: 1; }
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] .flow-field input[type="number"] { width: 74px; }
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] .flow-list select {
+  background-image: none; flex: 1 1 190px; width: 0; appearance: auto; }
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] .flow-single { padding-block: 4px; gap: 7px; }
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] .flow-single button { justify-self: start; }
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] button {
+  box-sizing: border-box;
+  appearance: none;
+  border: 1px solid var(--flow-line);
+  border-radius: 6px;
+  color: inherit;
+  background: color-mix(in srgb, Canvas 72%, transparent);
+  font: inherit;
+  padding: 4px 12px;
+  min-height: 32px;
+  max-width: 100%;
+  margin: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] button:not([disabled]):hover { border-color: var(--flow-accent); background: var(--flow-tint); }
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] button[data-flow-primary] { background: #225ec7; border-color: #225ec7; color: white; font-weight: 600; }
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] button[data-flow-primary]:not([disabled]):hover { background: #174ba6; border-color: #174ba6; }
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] :is(button, input, select, checkbox):focus-visible { outline: 2px solid var(--flow-accent); outline-offset: 2px; }
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] :is(button, input, select, checkbox)[disabled] { opacity: .58; cursor: default; }
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] [data-flow-status] {
+  background: var(--flow-tint);
+  border-inline-start: 3px solid var(--flow-accent);
+  border-radius: 4px;
+  padding: 8px 11px;
+  color: inherit;
+}
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] [data-flow-status]:empty { display: none; }
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] [data-flow-status]:is([data-error], [data-level="error"], [data-tone="error"], [data-l10n-id$="-failed"], [data-l10n-id$="-unavailable"]) {
+  border-color: light-dark(#be392e, #f89688);
+  background: color-mix(in srgb, #d34532 9%, transparent);
+}
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] [hidden] { display: none; }
+@media (forced-colors: active) {
+  #zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] :is(button, input, select, [data-flow-status]) { border: 1px solid ButtonText; }
+}
+
+#zotero-prefpane-zotero-bridgeflow .zbf-path-block:has(#zbf-input-cachedir), #zotero-prefpane-zotero-bridgeflow .zbf-path-block:has(#zbf-input-cachedir) > :is(.zrf-path-row, .zbf-path-row) {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 9px;
+  width: 100%;
+  min-width: 0;
+}
+#zotero-prefpane-zotero-bridgeflow .zbf-path-block:has(#zbf-input-cachedir) > label { font-size: 14px; font-weight: 600; margin: 0; width: 100%; }
+#zotero-prefpane-zotero-bridgeflow .zbf-path-block:has(#zbf-input-cachedir) input[type="text"] {
+  width: 100%;
+  min-width: 0;
+  min-height: 33px;
+  font: inherit;
+  font-size: 14px;
+  border: 1px solid color-mix(in srgb, currentColor 17%, transparent);
+  border-radius: 6px;
+  padding: 5px 9px;
+  box-sizing: border-box;
+  flex: 1 1 100% !important;
+}
+#zotero-prefpane-zotero-bridgeflow .zbf-path-block:has(#zbf-input-cachedir) button { font-size: 14px; padding: 4px 12px; min-height: 32px; border-radius: 6px; margin: 0; }
+
+#zotero-prefpane-zotero-bridgeflow .flow-storage[data-flow-storage] button { min-width: 0; }

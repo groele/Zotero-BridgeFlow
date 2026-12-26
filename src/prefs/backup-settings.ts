@@ -14,6 +14,12 @@ export function bindBackupSettings(doc: Document, service: LocalBackup, prefs: U
 	const signal = controller.signal;
 	let busy = false;
 	let revision = 0;
+	let verified = '';
+	select.addEventListener('change', () => {
+		verified = '';
+		text(service.pending ? 'scheduled' : 'flow-selection');
+		update();
+	}, {signal});
 	const text = (id: string, args: Record<string,string> = {}) => {
 		if (signal.aborted) return;
 		status.setAttribute('data-l10n-args',JSON.stringify(args));
@@ -22,9 +28,9 @@ export function bindBackupSettings(doc: Document, service: LocalBackup, prefs: U
 	const update = () => {
 		if (signal.aborted) return;
 		const pending = service.pending;
-		for (const id of ['save','choose','default','open','verify','restore','cancel','list']) {
+		for (const id of ['save','choose','default','open','verify','restore','cancel','list','refresh']) {
 			const button = el(id);
-			const disabled = busy || (['verify','restore'].includes(id) && !select.value) ||
+			const disabled = busy || (id==='list' && !select.value) || (id==='restore' && verified!==select.value) || (['verify','restore'].includes(id) && !select.value) ||
 				(pending && ['choose','default','restore'].includes(id)) || (!pending && id==='cancel');
 			button?.toggleAttribute('disabled',disabled);
 		}
@@ -43,10 +49,12 @@ export function bindBackupSettings(doc: Document, service: LocalBackup, prefs: U
 	};
 	const refresh = async (selected = select.value) => {
 		const seq = ++revision;
+		verified = '';
 		const previous = selected;
 		select.replaceChildren();
 		update();
 		try {
+			root.value = service.directory;
 			root.placeholder = service.directory;
 			root.title = service.directory;
 			const ids = await service.list();
@@ -56,8 +64,14 @@ export function bindBackupSettings(doc: Document, service: LocalBackup, prefs: U
 				const option = doc.createElementNS('http://www.w3.org/1999/xhtml','option') as HTMLOptionElement;
 				option.value = id;
 				const date = id.slice(0,16).replace(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/, '$1-$2-$3T$4:$5:$6Z');
-				option.textContent = new Date(date).toLocaleString() + ' · ' + id.slice(-8);
+				option.textContent = new Date(date).toLocaleString() + ' · ' + id.slice(-6);
 				frag.appendChild(option);
+			}
+			if (!ids.length) {
+				const empty = doc.createElementNS('http://www.w3.org/1999/xhtml','option') as HTMLOptionElement;
+				empty.value = '';
+				empty.setAttribute('data-l10n-id','zbf-backup-flow-empty-list');
+				frag.appendChild(empty);
 			}
 			select.appendChild(frag);
 			if (previous && ids.includes(previous)) select.value = previous;
@@ -88,13 +102,20 @@ export function bindBackupSettings(doc: Document, service: LocalBackup, prefs: U
 	on('default',async ()=>{ await service.choose(''); await refresh(); });
 	on('save',async ()=>{ const path = await service.save(); await refresh(path.split(/[\\/]/).pop()); });
 	on('open',async ()=>{ await service.open(); await refresh(); });
+	on('refresh', async ()=>{ await refresh(); });
 	on('verify',async ()=>{
-		const files = await service.checked(select.value);
+		const id = select.value, seq = revision;
+		verified = '';
+		const files = await service.checked(id);
+		if (select.value !== id || seq !== revision || signal.aborted) return;
+		verified = id;
 		text('valid',{count:String(Object.keys(files).length)});
 	});
 	on('cancel',async ()=>{ service.cancel(); await refresh(); });
 	on('restore',async ()=>{
 		const id = select.value;
+		if (!verified || verified !== id) return;
+		verified = '';
 		await service.request(id,paths=>!signal.aborted && win.confirm(
 			tLocale('下次启动时先保护现有数据，再替换以下文件。未包含的文件保持不变。确定继续？',
 				'At next startup, protect existing data, then replace only these files. Continue?',doc)+
