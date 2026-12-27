@@ -69,9 +69,9 @@ export class WordCiteSectionController {
 			if (ev.type !== 'item') return;
 			const numIDs = ev.ids.map((v) => Number(v)).filter((n) => n > 0);
 			if (this.snapshot) this.overviews.sync(this.snapshot, numIDs);
-			clearReminderFieldsCache(numIDs.length ? numIDs : undefined);
-			const relevant = !numIDs.length || numIDs.some((id) =>
-				this.snapshot?.byItemID.has(id) || [...this.states.values()].some((st) => st.lastItemIDs.includes(id) || Number(st.activeItem?.id || 0) === id));
+			const affected = clearReminderFieldsCache(numIDs, this.snapshot?.byItemID);
+			const relevant = affected || numIDs.some((id) =>
+				[...this.states.values()].some((st) => st.lastItemIDs.includes(id) || Number(st.activeItem?.id || 0) === id));
 			if (relevant) this.scheduleNotifierRender();
 		}));
 		this.disposables.add(this.kernel.bus.on('word:insert-result', (res) => this.finishRequest(res.requestId, formatInsertReceipt(res, isChineseLocale()))));

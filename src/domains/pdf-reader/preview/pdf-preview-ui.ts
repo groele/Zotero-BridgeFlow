@@ -342,17 +342,3 @@ export function openPageJumpInput(
 	input.focus?.();
 	input.select?.();
 }
-
-export function evictDistantPageCanvases(
-	slots: Array<{ pageNumber: number; card: HTMLDivElement; canvas: HTMLCanvasElement; renderedZoom: number | null; rendering: boolean; lastHeight: number }>,
-	currentPage: number, radius = 8,
-): void {
-	if (slots.length <= 14) return;
-	for (const slot of slots) {
-		if (slot.renderedZoom !== null && !slot.rendering && Math.abs(slot.pageNumber - currentPage) > radius) {
-			slot.canvas.width = 0; slot.canvas.height = 0; slot.renderedZoom = null;
-			slot.card.setAttribute('data-unrendered', 'true');
-			if (slot.lastHeight > 0) slot.card.style.minBlockSize = `${slot.lastHeight}px`;
-		}
-	}
-}

@@ -232,3 +232,50 @@ test('ignore revisions supersede running scans, preserve field order and refresh
 	assert.deepEqual([restored.activeCount, restored.ignoredCount], [2, 0]);
 	assert.deepEqual(restored.rows.map(row => row.itemID), [2, 1199]);
 });
+
+test('unrelated library changes neither restart a manuscript scan nor invalidate its completed result', t => {
+	const h = setup(t);
+	assertPending(h.view(), 0);
+	h.step();
+	const firstBatch = h.ids.length;
+	clearReminderFieldsCache([9001, 9002], h.snap.byItemID);
+	assertPending(h.view(), firstBatch);
+	h.finish();
+	assert.equal(h.ids.length, 1200);
+	for (let i = 0; i < 100; i++) {
+		clearReminderFieldsCache([5000 + i], h.snap.byItemID);
+		assert.equal(h.view().headerBadgeTone, 'ok');
+	}
+	assert.equal(h.queue.size, 0);
+	assert.equal(h.ids.length, 1200);
+	clearReminderFieldsCache([9001, 17], h.snap.byItemID);
+	assertPending(h.view(), 0);
+	h.finish();
+	assert.equal(h.ids.length, 2400);
+});
+
+test('an inactive short manuscript is rechecked on return, without rescanning the unaffected current one', t => {
+	const h = setup(t);
+	const a = manuscript('A', 10), b = manuscript('B', 15, 3000);
+	h.view({ snap: a });
+	h.view({ snap: b });
+	assert.equal(h.ids.length, 25);
+	clearReminderFieldsCache([3], b.byItemID);
+	h.view({ snap: b });
+	assert.equal(h.ids.length, 25);
+	h.view({ snap: a });
+	assert.equal(h.ids.length, 35);
+	clearReminderFieldsCache(undefined, a.byItemID);
+	h.view({ snap: a });
+	assert.equal(h.ids.length, 45);
+});
+
+test('an attachment’s resolved parent invalidates an in-progress review even outside the citation map', t => {
+	const h = setup(t, id => id === 3 ? { id, itemType: 'attachment', parentItem: paper(8000) } : paper(id));
+	assertPending(h.view(), 0);
+	h.step();
+	clearReminderFieldsCache([8000], h.snap.byItemID);
+	assertPending(h.view(), 0);
+	h.finish();
+	assert.equal(h.view().headerBadgeTone, 'ok');
+});

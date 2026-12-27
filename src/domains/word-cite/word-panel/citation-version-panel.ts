@@ -162,7 +162,7 @@ function mount(anchor: HTMLElement, store: CitationVersionStore, enabled: () => 
 		loading = true;
 		update();
 		try {
-			const list = await store.list();
+			const list = await store.list(() => live() && seq === generation);
 			if (!live() || seq !== generation) return;
 			fill(list, saved);
 			notice.textContent = message || (list.length < 2

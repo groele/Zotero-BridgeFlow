@@ -3,8 +3,9 @@ import {
 	invalidateVisibleSlots, jumpToPreviewPage,
 	loadAttachmentPreviewDoc, nearestPreviewPage, syncPreviewControls, type PreviewState,
 } from './pdf-viewport-manager.ts';
-import { evictDistantPageCanvases, openPageJumpInput, syncCompareBar } from './pdf-preview-ui.ts';
-import { syncNeighborCompareButtons, type NeighborCompareControls } from './pdf-compare-helpers.ts';
+import { evictDistantPageCanvases } from './pdf-page-pool.ts';
+import { openPageJumpInput, syncCompareBar } from './pdf-preview-ui.ts';
+import { clearReaderComparison, syncNeighborCompareButtons, type NeighborCompareControls } from './pdf-compare-helpers.ts';
 import type { ReaderNeighborsPayload } from '../../../kernel/types.ts';
 
 const MIN_ZOOM = 0.6;
@@ -61,7 +62,7 @@ export function bindPreviewToolbar(
 		const chosen = state.attachments.find((entry) => entry.id === attId);
 		if (!chosen) return;
 		const ctrl = actions.getNeighborCtrl(state.body);
-		if (ctrl) ctrl.activeSide = null;
+		if (ctrl) clearReaderComparison(ctrl);
 		const prevId = Number(state.compare.pickedAttachmentID || state.attachment?.id || 0);
 		if (prevId && prevId !== chosen.id) state.compare.lastAttachmentID = prevId;
 		state.compare.pickedAttachmentID = chosen.id;

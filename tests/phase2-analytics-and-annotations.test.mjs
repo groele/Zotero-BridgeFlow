@@ -392,7 +392,7 @@ test('Phase 2.4: reading-progress.json & brief-notes.json strict isolation, lega
 	assert.deepEqual(store.state.readingProgress, {});
 	assert.equal(store.state.remarks['item:808'], 'Important insight');
 
-	store.clearBriefNotes();
+	assert.equal(await store.clearBriefNotes(), true);
 	assert.equal(store.state.groups.length, 1);
 	assert.deepEqual(store.state.remarks, {});
 

@@ -1,8 +1,8 @@
 import { isChineseLocale } from '../../../kernel/locale.ts';
 import type { ReaderNeighborRef, ReaderNeighborsPayload } from '../../../kernel/types.ts';
-import { createXhtmlEl } from './pdf-preview-ui.ts';
-import { resolveAllPdfAttachments, type PdfAttachmentEntry } from './pdf-renderer.ts';
-import { loadAttachmentPreviewDoc, type PreviewState } from './pdf-viewport-manager.ts';
+import { applyStatusMessage, createXhtmlEl, syncCompareBar } from './pdf-preview-ui.ts';
+import { isPdfAttachment, pickCompareAttachment } from './pdf-renderer.ts';
+import { disposePreviewDocument, loadAttachmentPreviewDoc, type PreviewState } from './pdf-viewport-manager.ts';
 
 export type NeighborSide = 'left' | 'right';
 
@@ -15,6 +15,74 @@ export interface NeighborCompareControls {
 	activeReaderTabID: string | null;
 	lockedAttachmentID: number | null;
 	lockedTitle: string;
+}
+
+type PendingComparison = {
+	ref: ReaderNeighborRef;
+	side: NeighborSide | null;
+	activeTabID?: string;
+	generation: number;
+};
+
+const pendingComparisons = new WeakMap<NeighborCompareControls, PendingComparison>();
+const activeComparisons = new WeakMap<NeighborCompareControls, PendingComparison & {
+	state: PreviewState;
+	onError: (err: unknown) => void;
+}>();
+
+export function cancelPendingComparison(controls: NeighborCompareControls): void {
+	if (pendingComparisons.delete(controls)) controls.tabSelect.value = controls.activeReaderTabID || '';
+}
+
+export function clearReaderComparison(controls: NeighborCompareControls): void {
+	controls.activeSide = null;
+	controls.activeReaderTabID = null;
+	activeComparisons.delete(controls);
+	cancelPendingComparison(controls);
+}
+
+export function restoreSameItemPreview(state: PreviewState, onError: (err: unknown) => void): void {
+	const { compare, attachments } = state;
+	const fallback = pickCompareAttachment(
+		{ ownerID: state.ownerID, currentAttachmentID: compare.currentAttachmentID, entries: attachments },
+		compare.mode, compare.pickedAttachmentID, compare.tabType === 'reader' ? 'reader' : 'library',
+	);
+	syncCompareBar(state.compareUI, compare, attachments, fallback?.id || 0);
+	if (!fallback) {
+		disposePreviewDocument(state);
+		applyStatusMessage(state.statusEl, 'zbf-pdf-preview-unavailable');
+	} else if (fallback.attachment !== state.attachment) {
+		void loadAttachmentPreviewDoc(state, fallback.attachment, onError);
+	}
+}
+
+function matchesReader(request: PendingComparison, neighbors: ReaderNeighborsPayload | null): boolean {
+	const target = request.side ? neighbors?.[request.side]
+		: neighbors?.openReaders?.find(reader => reader.tabID === request.ref.tabID);
+	return neighbors?.activeTabID === request.activeTabID
+		&& target?.tabID === request.ref.tabID && target.itemID === request.ref.itemID;
+}
+
+function reconcileComparison(controls: NeighborCompareControls, neighbors: ReaderNeighborsPayload | null): void {
+	const pending = pendingComparisons.get(controls);
+	if (pending && !matchesReader(pending, neighbors)) cancelPendingComparison(controls);
+	const active = activeComparisons.get(controls);
+	if (!active) return;
+	const { state, ref, onError } = active;
+	const current = state.generation === active.generation && state.attachment?.id === ref.itemID;
+	if (current && matchesReader(active, neighbors)) return;
+	controls.activeSide = null;
+	// A lock keeps the original attachment, never the new occupant of its tab.
+	if (current && controls.lockedAttachmentID === ref.itemID) return;
+	activeComparisons.delete(controls);
+	controls.activeReaderTabID = null;
+	controls.tabSelect.value = '';
+	if (!current || state.body.isConnected === false) return;
+	restoreSameItemPreview(state, onError);
+	// The fallback invalidates the outgoing PDF, not a newer, still valid choice.
+	if (pending && pendingComparisons.get(controls) === pending && pending.generation === active.generation) {
+		pending.generation = state.generation;
+	}
 }
 
 export function attachNeighborCompareButtons(
@@ -91,6 +159,7 @@ export function syncNeighborCompareButtons(
 	const doc = bar.ownerDocument;
 	const zh = isChineseLocale(doc);
 	const isReader = tabType === 'reader';
+	reconcileComparison(controls, isReader ? neighbors : null);
 	const hasLeft = isReader && Boolean(neighbors?.left);
 	const hasRight = isReader && Boolean(neighbors?.right);
 	const otherOpen = (neighbors?.openReaders || []).filter((r) => r.tabID !== neighbors?.activeTabID);
@@ -126,7 +195,9 @@ export function syncNeighborCompareButtons(
 				controls.tabSelect.appendChild(opt);
 			}
 		}
-		controls.tabSelect.value = controls.activeReaderTabID && otherOpen.some((r) => r.tabID === controls.activeReaderTabID)
+		const active = activeComparisons.get(controls);
+		controls.tabSelect.value = controls.activeReaderTabID && otherOpen.some((r) => r.tabID === controls.activeReaderTabID
+			&& (!active || r.itemID === active.ref.itemID))
 			? controls.activeReaderTabID
 			: '';
 	}
@@ -146,22 +217,18 @@ export function syncNeighborCompareButtons(
 	}
 }
 
-export async function resolveNeighborPdfEntries(ref: ReaderNeighborRef): Promise<PdfAttachmentEntry[]> {
-	const hostItems = (globalThis as unknown as { Zotero?: { Items?: { get?: (id: number) => any; getAsync?: (id: number) => Promise<any> } } }).Zotero?.Items;
-	const targetID = ref.parentItemID || ref.itemID;
-	let item = targetID > 0
-		? (hostItems?.get?.(targetID) || (hostItems?.getAsync ? await hostItems.getAsync(targetID).catch(() => null) : null))
-		: null;
-	if (!item && ref.itemID > 0 && ref.itemID !== targetID) {
-		item = hostItems?.get?.(ref.itemID) || (hostItems?.getAsync ? await hostItems.getAsync(ref.itemID).catch(() => null) : null);
-	}
-	if (!item) return [];
-	const entries = await resolveAllPdfAttachments(item);
-	if (ref.itemID > 0) {
-		const exact = entries.find((e) => e.id === ref.itemID);
-		if (exact) return [exact, ...entries.filter((e) => e.id !== ref.itemID)];
-	}
-	return entries;
+// Native reader tab IDs identify a particular attachment. Resolving its parent
+// would scan all siblings and could silently substitute e.g. the main paper for SI.
+async function resolveReaderAttachment(ref: ReaderNeighborRef) {
+	const items = (globalThis as { Zotero?: { Items?: {
+		get?(id: number): unknown; getAsync?(id: number): Promise<unknown>;
+	} } }).Zotero?.Items;
+	if (!items || !Number.isSafeInteger(ref.itemID) || ref.itemID <= 0) return null;
+	let item: unknown;
+	try { item = items.get?.(ref.itemID); }
+	catch (error) { if (!items.getAsync) throw error; }
+	if (!item) item = await items.getAsync?.(ref.itemID);
+	return (item as { id?: number } | null)?.id === ref.itemID && isPdfAttachment(item) ? item : null;
 }
 
 export async function activateOpenReaderComparison(
@@ -172,17 +239,32 @@ export async function activateOpenReaderComparison(
 	onError: (err: unknown) => void,
 	side: NeighborSide | null = null,
 ): Promise<boolean> {
-	const prevGen = state.generation;
-	const entries = await resolveNeighborPdfEntries(ref);
-	if (prevGen !== state.generation || state.body.isConnected === false) return false;
-	const chosen = entries[0];
-	if (!chosen?.attachment) return false;
-	controls.activeSide = side;
-	controls.activeReaderTabID = ref.tabID;
-	state.compareUI.selfBtn?.removeAttribute?.('data-active');
-	syncNeighborCompareButtons(controls, state.compareUI.bar, state.compare.tabType, state.attachments.length, neighbors);
-	await loadAttachmentPreviewDoc(state, chosen.attachment, onError);
-	return true;
+	const request = { ref, side, activeTabID: neighbors?.activeTabID, generation: state.generation };
+	pendingComparisons.set(controls, request);
+	const current = () => pendingComparisons.get(controls) === request && state.generation === request.generation
+		&& state.body.isConnected !== false;
+	try {
+		const attachment = await resolveReaderAttachment(ref);
+		if (!current() || !attachment) return false;
+		pendingComparisons.delete(controls);
+		controls.activeSide = side;
+		controls.activeReaderTabID = ref.tabID;
+		state.compareUI.selfBtn?.removeAttribute?.('data-active');
+		// Loading starts by disposing the previous PDF and incrementing generation.
+		// Register before the synchronous attachment-selected event can refresh tabs.
+		const active = { ...request, generation: state.generation + 1, state, onError };
+		activeComparisons.set(controls, active);
+		const loading = loadAttachmentPreviewDoc(state, attachment, onError);
+		syncNeighborCompareButtons(controls, state.compareUI.bar, state.compare.tabType, state.attachments.length, neighbors);
+		await loading;
+		return activeComparisons.get(controls) === active && state.generation === active.generation
+			&& state.attachment === attachment && state.body.isConnected !== false;
+	} catch (error) {
+		if (current() || controls.activeReaderTabID === ref.tabID) onError(error);
+		return false;
+	} finally {
+		if (pendingComparisons.get(controls) === request) cancelPendingComparison(controls);
+	}
 }
 
 export async function activateNeighborComparison(

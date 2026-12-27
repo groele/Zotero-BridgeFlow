@@ -1,6 +1,5 @@
 import {
 	applyStatusMessage, type CompareBarUI, type CompareState, createXhtmlEl as el,
-	evictDistantPageCanvases,
 } from './pdf-preview-ui.ts';
 import { renderPageToCanvas, type PdfAttachmentEntry, type PdfDocumentProxy } from './pdf-renderer.ts';
 
@@ -74,6 +73,39 @@ export function syncPreviewControls(state: PreviewState): void {
 
 const activeSlotRenders = new WeakMap<PageSlot, Promise<void>>();
 
+// Only visited pages can own a raster or render task. Each document gets a
+// distinct slots array, so late cleanup cannot touch a replacement document.
+const activePages = new WeakMap<PageSlot[], Set<PageSlot>>();
+
+function releasePage(slot: PageSlot): void {
+	slot.renderToken++;
+	const cancel = slot.cancelTask;
+	slot.cancelTask = undefined;
+	slot.rendering = false;
+	slot.renderedZoom = null;
+	cancel?.();
+	if (slot.canvas.width) slot.canvas.width = 0;
+	if (slot.canvas.height) slot.canvas.height = 0;
+	slot.card.setAttribute('data-unrendered', 'true');
+	if (slot.lastHeight > 0) {
+		// A known page must not grow back to the generic paper aspect ratio.
+		// Preserve its rendered extent (including the card's two 1px borders).
+		slot.card.style.aspectRatio = 'auto';
+		slot.card.style.minBlockSize = (slot.lastHeight + 2) + 'px';
+	}
+}
+
+export function evictDistantPageCanvases(slots: PageSlot[], page: number, radius = 8): void {
+	if (slots.length <= 14) return;
+	const pages = activePages.get(slots);
+	if (!pages) return;
+	for (const slot of pages) {
+		if (Math.abs(slot.pageNumber - page) <= radius) continue;
+		pages.delete(slot);
+		releasePage(slot);
+	}
+}
+
 export async function renderPageSlot(
 	state: PreviewState,
 	slot: PageSlot,
@@ -81,6 +113,9 @@ export async function renderPageSlot(
 	onError: (err: unknown) => void,
 ): Promise<void> {
 	if (!state.pdfDoc || state.generation !== gen || slot.rendering || slot.renderedZoom === state.zoom) return;
+	let pages = activePages.get(state.slots);
+	if (!pages) activePages.set(state.slots, pages = new Set());
+	pages.add(slot);
 	slot.rendering = true;
 	const token = ++slot.renderToken;
 	const prev = activeSlotRenders.get(slot);
@@ -122,18 +157,19 @@ export async function renderPageSlot(
 export function invalidateVisibleSlots(state: PreviewState, onError: (err: unknown) => void): void {
 	const startIdx = Math.max(0, state.currentPage - 2);
 	const endIdx = Math.min(state.slots.length, Math.max(2, state.currentPage + 1));
-	for (let i = 0; i < state.slots.length; i++) {
-		const slot = state.slots[i];
-		slot.renderToken += 1;
-		slot.cancelTask?.();
-		slot.cancelTask = undefined;
-		slot.rendering = false;
-		slot.renderedZoom = null;
-		if ((i < startIdx || i >= endIdx) && (slot.canvas.width > 0 || slot.canvas.height > 0)) {
-			slot.canvas.width = 0;
-			slot.canvas.height = 0;
-			slot.card.setAttribute('data-unrendered', 'true');
-			slot.card.style.minBlockSize = `${Math.max(120, Math.round(slot.lastHeight || 220))}px`;
+	const pages = activePages.get(state.slots);
+	if (pages) {
+		for (const slot of pages) {
+			if (slot.pageNumber <= startIdx || slot.pageNumber > endIdx) {
+				pages.delete(slot);
+				releasePage(slot);
+				continue;
+			}
+			slot.renderToken++;
+			slot.cancelTask?.();
+			slot.cancelTask = undefined;
+			slot.rendering = false;
+			slot.renderedZoom = null;
 		}
 	}
 	for (let i = startIdx; i < endIdx; i++) {
@@ -150,9 +186,10 @@ export function jumpToPreviewPage(state: PreviewState, pageNumber: number, onErr
 	syncPreviewControls(state);
 	const slot = state.slots[target - 1];
 	if (!slot) return;
+	// Recycle before measuring: previous cards can change height during eviction.
+	evictDistantPageCanvases(state.slots, target);
 	state.viewportEl.scrollTop = Math.max(0, slot.card.offsetTop - (state.slots[0]?.card.offsetTop || 0));
 	void renderPageSlot(state, slot, state.generation, onError);
-	evictDistantPageCanvases(state.slots, state.currentPage);
 }
 
 export function buildPreviewSlots(
@@ -170,6 +207,7 @@ export function buildPreviewSlots(
 		card.setAttribute('data-page-number', String(p));
 		const canvas = el(state.doc, 'canvas');
 		canvas.className = 'ztf-pdf-canvas';
+		canvas.width = canvas.height = 0;
 		const badge = el(state.doc, 'span');
 		badge.className = 'ztf-pdf-page-badge';
 		badge.textContent = String(p);
@@ -195,8 +233,11 @@ export function buildPreviewSlots(
 		}, { root: state.viewportEl, rootMargin: '220px 0px', threshold: 0.01 });
 		for (const slot of state.slots) state.observer.observe(slot.card);
 	}
-	if (state.slots[0]) void renderPageSlot(state, state.slots[0], gen, onError);
-	if (state.slots[1]) void renderPageSlot(state, state.slots[1], gen, onError);
+	// Warm the remembered page and its neighbour without rasterizing distant pages.
+	const start = Math.max(0, state.currentPage - 1);
+	for (let i = start; i < Math.min(start + 2, state.slots.length); i++) {
+		void renderPageSlot(state, state.slots[i], gen, onError);
+	}
 }
 
 /** Cards are laid out in page order. Prefer the earlier page at an exact midpoint. */

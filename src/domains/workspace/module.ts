@@ -183,8 +183,8 @@ export class WorkspaceDomainModule implements DomainModule {
 		await this.store.initDiskCache();
 	}
 
-	flushPendingNotes(): void {
-		this.store.notesCache.flushPending(this.store.state);
+	flushPendingNotes(): Promise<void> {
+		return this.store.notesCache.flushPending(this.store.state);
 	}
 
 	onMainWindowLoad(win: Window): void {

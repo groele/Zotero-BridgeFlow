@@ -1,7 +1,7 @@
 import type { ReaderNeighborsPayload } from '../../../kernel/types.ts';
 import {
-	activateNeighborComparison, activateOpenReaderComparison, attachNeighborCompareButtons,
-	syncLockButtonState, syncNeighborCompareButtons,
+	activateNeighborComparison, activateOpenReaderComparison, attachNeighborCompareButtons, cancelPendingComparison,
+	clearReaderComparison, restoreSameItemPreview, syncLockButtonState, syncNeighborCompareButtons,
 	type NeighborCompareControls, type NeighborSide,
 } from './pdf-compare-helpers.ts';
 import {
@@ -67,7 +67,7 @@ export function buildPdfPreviewShell(deps: PreviewShellDeps): {
 	let stateRef: PreviewState;
 	const compareUI = createCompareBar(doc, signal, () => stateRef.compare, (nextMode, nextPickedID) => {
 		const ctrl = deps.getNeighborCtrl(body);
-		if (ctrl) { ctrl.activeSide = null; ctrl.activeReaderTabID = null; }
+		if (ctrl) clearReaderComparison(ctrl);
 		stateRef.compare.mode = nextMode;
 		stateRef.compare.pickedAttachmentID = nextPickedID;
 		const chosen = pickCompareAttachment(
@@ -99,16 +99,9 @@ export function buildPdfPreviewShell(deps: PreviewShellDeps): {
 		(side: NeighborSide) => {
 			if (!deps.getAllowNeighbor()) return;
 			if (neighborCtrl.activeSide === side) {
-				neighborCtrl.activeSide = null;
-				neighborCtrl.activeReaderTabID = null;
+				clearReaderComparison(neighborCtrl);
+				restoreSameItemPreview(stateRef, deps.onRenderError);
 				syncNeighborCompareButtons(neighborCtrl, compareUI.bar, stateRef.compare.tabType, stateRef.attachments.length, deps.getLatestNeighbors());
-				const fallback = pickCompareAttachment(
-					{ ownerID: stateRef.ownerID, currentAttachmentID: stateRef.compare.currentAttachmentID, entries: stateRef.attachments },
-					stateRef.compare.mode, stateRef.compare.pickedAttachmentID, stateRef.compare.tabType === 'reader' ? 'reader' : 'library',
-				);
-				if (fallback && fallback.attachment !== stateRef.attachment) {
-					void loadAttachmentPreviewDoc(stateRef, fallback.attachment, deps.onRenderError);
-				}
 				return;
 			}
 			void activateNeighborComparison(stateRef, neighborCtrl, side, deps.getLatestNeighbors(), deps.onRenderError);
@@ -120,6 +113,7 @@ export function buildPdfPreviewShell(deps: PreviewShellDeps): {
 			if (ref) void activateOpenReaderComparison(stateRef, neighborCtrl, ref, neighbors, deps.onRenderError, null);
 		},
 		() => {
+			cancelPendingComparison(neighborCtrl);
 			if (neighborCtrl.lockedAttachmentID) {
 				neighborCtrl.lockedAttachmentID = null;
 				neighborCtrl.lockedTitle = '';

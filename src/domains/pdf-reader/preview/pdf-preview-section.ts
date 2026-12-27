@@ -4,6 +4,7 @@ import { normalizeToRegularItemAsync, resolvePdfAttachments, type ResolvedPdfAtt
 import { normalizePanePosition } from '../../../services/pane-positioner.ts';
 import type { ServiceContainer } from '../../../services/service-container.ts';
 import {
+	clearReaderComparison,
 	syncLockButtonState,
 	syncNeighborCompareButtons,
 	type NeighborCompareControls,
@@ -100,8 +101,9 @@ export class PdfPreviewSectionController {
 						const ctrl = this.neighborControls.get(b);
 						const resetNeighbor = !allowNeighbor && Boolean(ctrl?.activeSide || ctrl?.activeReaderTabID);
 						if (resetNeighbor && ctrl) {
-							ctrl.activeSide = null;
-							ctrl.activeReaderTabID = null;
+							ctrl.lockedAttachmentID = null;
+							ctrl.lockedTitle = '';
+							clearReaderComparison(ctrl);
 						}
 						if (ctrl) syncNeighborCompareButtons(ctrl, st.compareUI.bar, st.compare.tabType, st.attachments.length, allowNeighbor ? this.latestNeighbors : null);
 						if (resetNeighbor) {
@@ -110,7 +112,9 @@ export class PdfPreviewSectionController {
 							continue;
 						}
 						syncPreviewControls(st);
-						invalidateVisibleSlots(st, this.onRenderError);
+						if (changedKey === 'inspector.pdfPreview.defaultZoom' || changedKey === 'inspector.pdfPreview.mode') {
+							invalidateVisibleSlots(st, this.onRenderError);
+						}
 					}
 				},
 			);
@@ -253,6 +257,7 @@ export class PdfPreviewSectionController {
 		if (!enabled) {
 			const ctrl = this.neighborControls.get(body);
 			if (ctrl) {
+				clearReaderComparison(ctrl);
 				ctrl.lockedAttachmentID = null;
 				ctrl.lockedTitle = '';
 				syncLockButtonState(ctrl, state.doc);
@@ -296,7 +301,7 @@ export class PdfPreviewSectionController {
 		state.compare.mode = 'sibling';
 		state.compare.pickedAttachmentID = isAtt ? (Number(item?.id) || null) : (sameOwner ? state.compare.pickedAttachmentID : null);
 		state.compare.currentAttachmentID = 0;
-		if (ctrl) { ctrl.activeSide = null; ctrl.activeReaderTabID = null; }
+		if (ctrl) clearReaderComparison(ctrl);
 		const allowNeighbor = this.kernel.prefs.get('inspector.pdfPreview.neighborCompareEnable');
 		if (!sameOwner) {
 			syncCompareBar(state.compareUI, state.compare, [], 0);

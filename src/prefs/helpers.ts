@@ -3,7 +3,7 @@ import type { UnifiedPrefService } from '../kernel/pref-service.ts';
 import { initAnnotationColorEditor, syncAnnotationColorInputs } from './color-editor.ts';
 import { bindBriefNoteMaintenanceTools } from './brief-note-tools.ts';
 import { bindColorStudioPreferenceTools } from './color-studio-tools.ts';
-import { bindImagesPreferenceTools } from './images-tools.ts';
+import { bindImagesActions } from './images-tools.ts';
 import { setRawStatusFeedback, setStatusFeedback, setSubtreeDisabled, syncMenulistLabels, updatePreferenceDependencies } from './dependencies.ts';
 
 export { setStatusFeedback, setSubtreeDisabled, syncMenulistLabels, updatePreferenceDependencies };
@@ -22,7 +22,7 @@ export function syncWorkspacePersistStatus(doc: Document, store?: {
 	else el.setAttribute('data-l10n-id', 'zbf-persist-status-ok');
 }
 
-export function bindActionBtn(el: Element | null, handler: () => unknown): void {
+export function bindActionBtn(el: Element | null, handler: () => unknown, options?: AddEventListenerOptions): void {
 	if (!el) return;
 	let lastAt = 0;
 	const run = () => {
@@ -33,8 +33,8 @@ export function bindActionBtn(el: Element | null, handler: () => unknown): void 
 			void Promise.resolve(handler()).catch((e) => (globalThis as { Zotero?: { logError?: (x: unknown) => void } }).Zotero?.logError?.(e));
 		} catch (e) { (globalThis as { Zotero?: { logError?: (x: unknown) => void } }).Zotero?.logError?.(e); }
 	};
-	el.addEventListener('command', run);
-	el.addEventListener('click', run);
+	el.addEventListener('command', run, options);
+	el.addEventListener('click', run, options);
 }
 
 export function bindPreferenceActions(
@@ -42,10 +42,12 @@ export function bindPreferenceActions(
 	targetWin: Window | null,
 	prefs: UnifiedPrefService,
 	syncAll: () => void,
+	options?: AddEventListenerOptions,
 ): (()=>void) | undefined {
 	const getApp = () => (globalThis as any).Zotero?.zoterobridgeflow;
 	const getMainWin = () => (globalThis as any).Zotero?.getMainWindow?.() || targetWin;
-	const onBtn = (id: string, fn: () => unknown) => bindActionBtn(doc.getElementById(id), fn);
+	const bind = (el: Element | null, fn: () => unknown) => bindActionBtn(el, fn, options);
+	const onBtn = (id: string, fn: () => unknown) => bind(doc.getElementById(id), fn);
 	const status = (suffix: string, text = '✓') => setStatusFeedback(doc, `zbf-prefs-status-${suffix}`, text);
 	const confirmMsg = (zh: string, en: string) => !targetWin?.confirm || targetWin.confirm(tLocale(zh, en, doc));
 	const today = () => new Date().toISOString().slice(0, 10);
@@ -151,9 +153,9 @@ export function bindPreferenceActions(
 		status('reading-cleared');
 	});
 
-	bindBriefNoteMaintenanceTools({ doc, targetWin, bindActionBtn, getApp, syncAll });
-	bindColorStudioPreferenceTools({ doc, targetWin, bindActionBtn, getApp, getMainWin, exportJsonBackup });
-	bindImagesPreferenceTools({ doc, targetWin, prefs, bindActionBtn, getApp, getMainWin, syncAll });
+	bindBriefNoteMaintenanceTools({ doc, targetWin, bindActionBtn: bind, getApp, syncAll });
+	bindColorStudioPreferenceTools({ doc, targetWin, bindActionBtn: bind, getApp, getMainWin, exportJsonBackup });
+	bindImagesActions({ doc, targetWin, prefs, bindActionBtn: bind, getApp, getMainWin, syncAll });
 
 	onBtn('zbf-clear-brief-notes', async () => {
 		if (!confirmMsg(
@@ -225,7 +227,7 @@ export function bindPreferenceActions(
 		status('csl-refreshed');
 	});
 
-	initAnnotationColorEditor(doc, prefs, () => status('saved'));
+	initAnnotationColorEditor(doc, prefs, () => status('saved'), options);
 
 	onBtn('zbf-btn-reset-ann-colors', () => {
 		prefs.set('inspector.annotations.colorLabels', '');

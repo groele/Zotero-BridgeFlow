@@ -59,7 +59,7 @@ export interface SameItemPdfContext {
 	entries: PdfAttachmentEntry[];
 }
 
-function isPdfAttachment(att: any): boolean {
+export function isPdfAttachment(att: any): boolean {
 	if (!att || att.deleted || att.isTrashed?.()) return false;
 	if (typeof att.isPDFAttachment === 'function') return Boolean(att.isPDFAttachment());
 	if (att.isFileAttachment?.() === false) return false;

@@ -198,8 +198,13 @@ test('VisualNotesDomainModule self-registers Spotlight commands via CommandRegis
 });
 
 test('VisualNotesBridge synchronizes remarks and reading progress exclusively via SharedReadingNotesFacade', async (t) => {
-	const prevZotero = globalThis.Zotero;
-	t.after(() => { globalThis.Zotero = prevZotero; });
+	const prevZotero = globalThis.Zotero, oldIO = globalThis.IOUtils;
+	t.after(() => { globalThis.Zotero = prevZotero; globalThis.IOUtils = oldIO; });
+	const files = new Map();
+	globalThis.IOUtils = {
+		exists: async path => files.has(path), readUTF8: async path => files.get(path),
+		writeUTF8: async (path, value) => files.set(path, value),
+	};
 	let savedExtra = '';
 	const mockItem = {
 		id: 42,
@@ -274,7 +279,7 @@ test('VisualNotesBridge synchronizes remarks and reading progress exclusively vi
 	assert.equal(capturedSource.getRemarksRevision(), noteRev0 + 2);
 
 	// 4. Local clear triggers full refresh without wiping Extra
-	await workspace.store.clearBriefNotes();
+	assert.equal(await workspace.store.clearBriefNotes(), true);
 	assert.deepEqual(refreshCalls.at(-1), { ids: null, readingOnly: false });
 	assert.equal(savedExtra, extraBefore);
 

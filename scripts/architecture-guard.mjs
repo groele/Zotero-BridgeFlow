@@ -156,9 +156,25 @@ function checkVersionAlignment() {
 	const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
 	if (lock.version !== ver || lock.packages[''].version !== ver) throw Error('Lockfile version mismatch');
 	if (!fs.readFileSync(path.join(root, 'prefs.xhtml'), 'utf8').includes(`"version":"${ver}"`)) throw Error('Preferences badge drift');
-	const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-	if (!readme.includes(`**${ver}**`) || !readme.includes(`(\`v${ver}\`)`) || !readme.includes(`Zotero-BridgeFlow-${ver}.xpi`)) {
-		throw Error('README version or installer table drift');
+	for (const lang of ['zh-CN', 'en-US']) {
+		const ftl = fs.readFileSync(path.join(root, 'locale', lang, 'zotero-bridgeflow.ftl'), 'utf8');
+		const badge = ftl.match(/^zbf-prefs-version\s*=\s*(.+)$/m)?.[1];
+		if (!badge?.includes('{ $version }') || /\d+\.\d+\.\d+/.test(badge)) {
+			throw Error(`${lang} preferences version must use the runtime argument`);
+		}
+	}
+	for (const name of ['README.md', 'README.en.md', 'README.zh-CN.md']) {
+		const guide = fs.readFileSync(path.join(root, name), 'utf8');
+		const links = [...guide.matchAll(/\]\(([^)]+\.xpi)\)/gi)].map(match => match[1]);
+		if (!guide.includes(`**${ver}**`) || !links.length || links.some(link => link !== feedEntry.update_link)) {
+			throw Error(`${name} version or installer link differs from the update feed`);
+		}
+		if (name === 'README.zh-CN.md') continue;
+		const checksum = guide.match(/^SHA-512\s+([a-f0-9]{128})\s*$/im)?.[1];
+		if (!guide.includes('(`v' + ver + '`)') || !guide.includes(`docs/releases/v${ver}.md`) ||
+			!checksum || `sha512:${checksum.toLowerCase()}` !== feedEntry.update_hash) {
+			throw Error(`${name} build version, release notes or SHA-512 differs from the current release`);
+		}
 	}
 }
 check('Version alignment & Zotero 10.0-12.* scope', checkVersionAlignment);

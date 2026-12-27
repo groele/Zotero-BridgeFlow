@@ -10,6 +10,16 @@ interface Baseline {
 	recovery?: { path: string; text: string };
 }
 
+interface ClearWrites {
+	primary?: string;
+	backup?: string;
+}
+
+export interface StagedCacheClear {
+	readonly saved: boolean;
+	restore(serialize: () => string): Promise<boolean>;
+}
+
 async function checkContent(io: Partial<CacheIO>, path: string, expected?: string): Promise<void> {
 	// Known files need a single read, not a separate existence roundtrip.
 	// An unexpectedly present file need not be loaded into memory at all.
@@ -96,6 +106,46 @@ export class DurableCacheFile {
 	}
 
 	write(serialize: () => string, backupInterval = 0, replaceBackup = false): Promise<boolean> {
+		return this.persist(serialize, backupInterval, replaceBackup);
+	}
+
+	/** A multi-file clear may need to undo even a fully verified replacement. */
+	async stageClear(serialize: () => string): Promise<StagedCacheClear> {
+		const writes: ClearWrites = {};
+		const saved = await this.persist(serialize, 0, true, writes);
+		return { saved, restore: original => this.restoreClear(writes, original) };
+	}
+
+	private restoreClear(writes: ClearWrites, serialize: () => string): Promise<boolean> {
+		return serializeCacheOperation(this.path, async () => {
+			if (writes.primary === undefined || this.writeBlocked) return false;
+			const io = cacheIO();
+			try {
+				if (!io?.writeUTF8 || !io.readUTF8) throw new Error('Cache storage is unavailable');
+				// A write can complete before its verification read fails. Use only
+				// the bytes this clear actually wrote, never adopt arbitrary disk data.
+				await checkContent(io, this.path, writes.primary);
+				const text = serialize();
+				await io.writeUTF8(this.path, text, { tmpPath: this.path + '.tmp', flush: true });
+				await checkContent(io, this.path, text);
+				this.pendingReplacement = undefined;
+				this.baseline = { primary: text, valid: true };
+				if (writes.backup !== undefined) {
+					await checkContent(io, this.backup, writes.backup);
+					await io.writeUTF8(this.backup, text, { tmpPath: this.backup + '.tmp', flush: true });
+					await checkContent(io, this.backup, text);
+					this.backedUpAt = Date.now();
+				}
+				this.lastError = '';
+				return true;
+			} catch (err) {
+				this.lastError = String(err);
+				return false;
+			}
+		});
+	}
+
+	private persist(serialize: () => string, backupInterval: number, replaceBackup: boolean, clear?: ClearWrites): Promise<boolean> {
 		return serializeCacheOperation(this.path, async () => {
 			if (this.writeBlocked) return false;
 			const io = cacheIO();
@@ -132,13 +182,18 @@ export class DurableCacheFile {
 					await checkContent(io, this.backup, valid);
 					this.backedUpAt = Date.now();
 				}
+				const backup = clear && await readTextOutcome(this.backup, io);
+				if (backup?.status === 'error') throw new Error('Cache backup could not be read');
 				await checkContent(io, this.path, previous?.primary);
 				await io.writeUTF8(this.path, text, { tmpPath: this.path + '.tmp', flush: true });
+				if (clear) clear.primary = text;
 				this.pendingReplacement = replace ? text : undefined;
 				await checkContent(io, this.path, text);
 				this.baseline = { primary: text, valid: true };
 				if (replace) {
+					if (backup) await checkContent(io, this.backup, backup.status === 'ok' ? backup.text : undefined);
 					await io.writeUTF8(this.backup, text, { tmpPath: this.backup + '.tmp', flush: true });
+					if (clear) clear.backup = text;
 					await checkContent(io, this.backup, text);
 					this.pendingReplacement = undefined;
 					this.backedUpAt = Date.now();

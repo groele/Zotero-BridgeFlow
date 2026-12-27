@@ -64,7 +64,11 @@ const HEADER = '{"version":1,"versions":[\n';
 const FOOTER = '\n]}\n';
 const pause = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
-async function decode(text: string, raw?: Map<number, string>): Promise<CitationVersion[]> {
+function assertActive(valid?: () => boolean): void {
+	if (valid && !valid()) throw new Error('Citation version operation cancelled');
+}
+
+async function decode(text: string, valid?: () => boolean, raw?: Map<number, string>): Promise<CitationVersion[]> {
 	if (text.length > MAX_LENGTH) throw new Error('Citation version file too large');
 	let lines: string[] | undefined;
 	if (text.startsWith(HEADER) && text.endsWith(FOOTER)) {
@@ -84,6 +88,7 @@ async function decode(text: string, raw?: Map<number, string>): Promise<Citation
 		rows += current.entries.length;
 		if (rows >= 5_000) {
 			await pause();
+			assertActive(valid);
 			rows = 0;
 		}
 	}
@@ -107,10 +112,19 @@ function archiveIO(): ArchiveIO {
 
 // A UTF-16 code unit requires at most three UTF-8 bytes. Refuse oversized files
 // before allocating their text when the host provides stat() and recheck after I/O.
-async function read(io: ArchiveIO, path: string): Promise<string | undefined> {
-	if (!await io.exists(path)) return undefined;
-	if (io.stat && (await io.stat(path)).size > MAX_LENGTH * 3) throw new Error('Citation version file too large');
+async function read(io: ArchiveIO, path: string, valid?: () => boolean): Promise<string | undefined> {
+	const exists = await io.exists(path);
+	assertActive(valid);
+	if (exists === false) return undefined;
+	if (exists !== true) throw new Error('Citation version file existence unknown');
+	if (io.stat) {
+		const size = (await io.stat(path))?.size;
+		assertActive(valid);
+		if (!Number.isSafeInteger(size) || size < 0) throw new Error('Citation version file size unknown');
+		if (size > MAX_LENGTH * 3) throw new Error('Citation version file too large');
+	}
 	const text = await io.readUTF8(path);
+	assertActive(valid);
 	if (typeof text !== 'string') throw new Error('Cannot read citation versions');
 	if (text.length > MAX_LENGTH) throw new Error('Citation version file too large');
 	return text;
@@ -123,13 +137,14 @@ interface Archive {
 }
 
 // Only this root is eligible. Never quarantine or replace a damaged or newer archive.
-async function load(file: DurableCacheFile, raw?: Map<number, string>): Promise<Archive> {
+async function load(file: DurableCacheFile, valid?: () => boolean, raw?: Map<number, string>): Promise<Archive> {
+	assertActive(valid);
 	const io = archiveIO();
-	const primary = await read(io, file.path);
-	const backup = primary === undefined || raw ? await read(io, file.backup) : undefined;
-	if (backup !== undefined && primary !== undefined) await decode(backup);
+	const primary = await read(io, file.path, valid);
+	const backup = primary === undefined || raw ? await read(io, file.backup, valid) : undefined;
+	if (backup !== undefined && primary !== undefined) await decode(backup, valid);
 	const source = primary ?? backup;
-	return { primary, backup, versions: source === undefined ? [] : await decode(source, raw) };
+	return { primary, backup, versions: source === undefined ? [] : await decode(source, valid, raw) };
 }
 
 // A synchronous serializer cannot check for cancellation while the host prepares
@@ -137,9 +152,7 @@ async function load(file: DurableCacheFile, raw?: Map<number, string>): Promise<
 // atomic replacement. The queue coordinates windows in this plugin instance.
 async function commit(file: DurableCacheFile, source: Archive, text: string, valid: () => boolean): Promise<void> {
 	const io = archiveIO();
-	const active = () => {
-		if (!valid()) throw new Error('Citation version operation cancelled');
-	};
+	const active = () => assertActive(valid);
 	const verify = async (path: string, expected?: string) => {
 		if (await read(io, path) !== expected) throw new Error('Could not verify citation versions');
 	};
@@ -173,9 +186,9 @@ export class CitationVersionStore {
 		return new DurableCacheFile('citations', 'word-versions', this.customDir);
 	}
 
-	async list(): Promise<readonly CitationVersion[]> {
+	async list(valid?: () => boolean): Promise<readonly CitationVersion[]> {
 		const file = this.open();
-		return serializeCacheOperation(file.path, async () => (await load(file)).versions.sort((a, b) => b.savedAt - a.savedAt));
+		return serializeCacheOperation(file.path, async () => (await load(file, valid)).versions.sort((a, b) => b.savedAt - a.savedAt));
 	}
 
 	add(version: CitationVersion, valid: () => boolean): Promise<void> {
@@ -192,9 +205,8 @@ export class CitationVersionStore {
 		requested.entries = requested.entries.map(({ libraryID, key, title, doi, count }) => ({ libraryID, key, title, doi, count }));
 		const file = this.open();
 		return serializeCacheOperation(file.path, async () => {
-			if (!valid()) throw new Error('Citation version operation cancelled');
 			const raw = new Map<number, string>();
-			const source = await load(file, raw);
+			const source = await load(file, valid, raw);
 			const { versions } = source;
 			if (remove) {
 				const index = versions.findIndex(row => row.savedAt === requested.savedAt);

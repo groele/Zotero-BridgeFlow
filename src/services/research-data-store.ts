@@ -166,12 +166,17 @@ export class ResearchStore {
 		const version = upgrade ? 2 : db.version;
 		let raw = '';
 		let targets: ManuscriptTargets | undefined;
-		const saved = await this.file.write(() => {
+		const serialize = () => {
 			if (!allowed() || db !== this.value) throw new Error('Research write cancelled');
 			targets = metadata?.manuscriptTargets ?? db.manuscriptTargets;
 			raw = JSON.stringify({ ...db, ...metadata, version, rows }, null, 2);
 			return raw;
-		}, 60000, replace);
+		};
+		const clear = replace && metadata?.revisions ? await this.file.stageClear(serialize) : undefined;
+		const saved = clear ? clear.saved : await this.file.write(serialize, 60_000, replace);
+		if (clear && !saved && db === this.value) {
+			await clear.restore(() => JSON.stringify(db, null, 2));
+		}
 		if (!saved || db !== this.value) return false;
 		db.version = version;
 		db.rows = rows;
@@ -219,11 +224,14 @@ export class ResearchStore {
 		});
 	}
 
-	clearRevisions(): Promise<boolean> {
-		// Publish the clear only on success. Notes added after the request, including during IO, survive.
-		const removed = new Set(Object.values(this.value.revisions).flat());
+	clearRevisions(clearNotes?: () => Promise<boolean>): Promise<boolean> {
+		// Capture the requested revisions before waiting for a previous writer.
+		const requested = this.loaded ? new Set(Object.values(this.value.revisions).flat()) : undefined;
 		return this.enqueue(async () => {
+			await this.ensureLoaded();
 			if (this.readOnly) return false;
+			const removed = requested ?? new Set(Object.values(this.value.revisions).flat());
+			if (clearNotes && !await clearNotes()) return false;
 			if (!removed.size) return true;
 			const db = this.value;
 			function remaining() {

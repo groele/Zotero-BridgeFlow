@@ -67,12 +67,26 @@ const REMINDER_FIELDS_CACHE_LIMIT = 2000;
 const reminderFieldsCache = new Map<number, { signature: string; fields: readonly ReminderFieldBadge[] | null }>();
 
 // Snapshot identity separates windows/documents. Missing items must be retried after hydration.
-let reviews = new WeakMap<CitationSnapshotPayload['byItemID'], ManuscriptReview>();
+type CitationMap = CitationSnapshotPayload['byItemID'];
+interface ReviewCache { review?: ManuscriptReview; resolved?: ReadonlySet<number> }
+let reviews = new WeakMap<CitationMap, ReviewCache>();
 
-export function clearReminderFieldsCache(ids?: readonly number[]): void {
+function cacheFor(map: CitationMap): ReviewCache {
+	let cache = reviews.get(map);
+	if (!cache) reviews.set(map, cache = {});
+	return cache;
+}
+
+export function clearReminderFieldsCache(ids?: readonly number[], active?: CitationMap): boolean {
+	// Item notifications include unrelated library imports. Preserve only the
+	// unaffected active manuscript. A previously visited one must recheck on return.
+	const cache = active && ids?.length ? reviews.get(active) : undefined;
 	reviews = new WeakMap();
-	if (!ids) reminderFieldsCache.clear();
+	const affected = !ids?.length || ids.some(id => active?.has(id) || cache?.review?.ids.has(id) || cache?.resolved?.has(id));
+	if (cache && active && !affected) reviews.set(active, cache);
+	if (!ids?.length) reminderFieldsCache.clear();
 	else for (const id of ids) reminderFieldsCache.delete(id);
+	return affected;
 }
 
 function getInspectFieldsMemoized(
@@ -165,12 +179,15 @@ export function buildMetadataRemindersModel(options: {
 	let review: ManuscriptReview | undefined;
 	const signature = rulesSig + ':' + rules.scope + ':' + (options.byIssue !== false) + ':' + options.ignoreRevision;
 	if (deferred && options.defer && snap) {
-		const task = options.defer.scan.get(snap, hostItems, signature, reviews, inspect, options.defer.notify);
+		const cache = cacheFor(snap.byItemID);
+		const task = options.defer.scan.get(snap, hostItems, signature, cache, inspect, options.defer.notify);
+		cache.resolved = task.review.ids;
 		if (!task.done) return workingCard(zh, task.checked, snap.byItemID.size, filter, expanded);
 		review = task.review;
 		unread = task.unread;
 	} else if (includeWord && snap?.activeSessionID && snap.byItemID.size && typeof hostItems?.get === 'function') {
-		review = reviews.get(snap.byItemID);
+		const cache = cacheFor(snap.byItemID);
+		review = cache.review;
 		if (!review || review.session !== snap.activeSessionID || review.host !== hostItems) {
 			review = { session: snap.activeSessionID, host: hostItems, ids: new Set(), candidates: [], signature: '', groups: emptyGroup };
 			for (const badge of [...snap.byItemID.values()].sort((a, b) => a.ordinal - b.ordinal)) {
@@ -182,7 +199,7 @@ export function buildMetadataRemindersModel(options: {
 				review.ids.add(id);
 				review.candidates.push({ item, sourceKind: 'word', ordinal: badge.ordinal });
 			}
-			if (!unread) reviews.set(snap.byItemID, review);
+			if (!unread) cache.review = review;
 		}
 		if (options.ignoreRevision === undefined || review.signature !== signature) {
 			review.groups = groupReminders(inspect(review.candidates));

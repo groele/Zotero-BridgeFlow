@@ -132,6 +132,7 @@ export function initAnnotationColorEditor(
 	doc: Document,
 	prefs: UnifiedPrefService,
 	onSaved: () => void,
+	options?: AddEventListenerOptions,
 ): void {
 	const grid = doc.getElementById('zbf-ann-color-grid');
 	if (!grid || grid.childElementCount > 0) return;
@@ -214,27 +215,27 @@ export function initAnnotationColorEditor(
 			commit(true);
 			if (toggle.checked) commitEnabledFromGrid();
 		};
-		swatch.addEventListener('input', applyColor);
-		swatch.addEventListener('change', applyColor);
-		input.addEventListener('click', (ev: Event) => ev.stopPropagation());
-		input.addEventListener('input', () => commit(false));
-		input.addEventListener('change', () => commit(true));
+		swatch.addEventListener('input', applyColor, options);
+		swatch.addEventListener('change', applyColor, options);
+		input.addEventListener('click', (ev: Event) => ev.stopPropagation(), options);
+		input.addEventListener('input', () => commit(false), options);
+		input.addEventListener('change', () => commit(true), options);
 		input.addEventListener('blur', () => {
 			commit(true);
 			try { input.setSelectionRange?.(0, 0); } catch { /* ignore */ }
 			input.scrollLeft = 0;
-		});
-		input.addEventListener('keydown', (ev: KeyboardEvent) => { if (!ev.isComposing && ev.key === 'Enter') { commit(true); input.blur?.(); } });
-		toggle.addEventListener('click', (ev: Event) => ev.stopPropagation());
+		}, options);
+		input.addEventListener('keydown', (ev: KeyboardEvent) => { if (!ev.isComposing && ev.key === 'Enter') { commit(true); input.blur?.(); } }, options);
+		toggle.addEventListener('click', (ev: Event) => ev.stopPropagation(), options);
 		toggle.addEventListener('change', () => {
 			if (!commitEnabledFromGrid()) {
 				toggle.checked = true;
 				row.classList?.remove?.('is-muted');
 			}
-		});
+		}, options);
 		row.addEventListener('click', (ev: Event) => {
 			if (ev.target === row) input.focus();
-		});
+		}, options);
 
 		row.append(swatch, input, toggle);
 		grid.appendChild(row);
@@ -251,8 +252,8 @@ export function initAnnotationColorEditor(
 			syncAnnotationColorInputs(doc, String(prefs.get('inspector.annotations.colorLabels') || ''), serialized);
 			onSaved();
 		};
-		presetSel.addEventListener('command', onPreset);
-		presetSel.addEventListener('change', onPreset);
+		presetSel.addEventListener('command', onPreset, options);
+		presetSel.addEventListener('change', onPreset, options);
 		syncPresetMenulist(doc, enabledSet);
 	}
 }

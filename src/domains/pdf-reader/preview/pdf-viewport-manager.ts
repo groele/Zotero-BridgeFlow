@@ -30,6 +30,9 @@ export function disposePreviewDocument(state: PreviewState, clearAttachments = f
 		slot.canvas.height = 0;
 	}
 	state.slots = [];
+	// Gecko can keep an old offset across DOM replacement until the next layout.
+	// Reset it while the old scroll range exists, before attaching another PDF.
+	state.viewportEl.scrollTop = 0;
 	state.viewportEl.textContent = '';
 	state.currentPage = 0;
 	state.numPages = 0;

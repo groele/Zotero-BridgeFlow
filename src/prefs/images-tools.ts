@@ -6,10 +6,15 @@ import { setStatusFeedback, syncMenulistLabels, updatePreferenceDependencies } f
 function switches(...ns:string[]): ReadonlyArray<readonly [string,PrefKey]> {
  return ns.map(n=>['zbf-chk-images-'+n.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()),('images.gallery.'+n) as PrefKey] as const);
 }
-export const IMAGES_GALLERY_TOOL_SWITCH_CONTROLS=switches('paletteLink','assetBackup');
-export const IMAGES_GALLERY_WORKFLOW_SWITCH_CONTROLS=switches('healthCheck','handout');
-const ctrls=[...IMAGES_GALLERY_TOOL_SWITCH_CONTROLS,...IMAGES_GALLERY_WORKFLOW_SWITCH_CONTROLS,...switches('siNavigation','siSelection','siIncludeLocal','projectView','largeLibrary')];
-const syncKeys: readonly PrefKey[]=['modules.images.enable','modules.colorStudio.enable','visualNotes.figureInspector.enable','workspace.research.figures',...ctrls.map(p=>p[1])];
+export const IMAGES_GALLERY_TOOL_SWITCH_CONTROLS = /* @__PURE__ */ switches('paletteLink','assetBackup');
+export const IMAGES_GALLERY_WORKFLOW_SWITCH_CONTROLS = /* @__PURE__ */ switches('healthCheck','handout');
+function galleryControls() {
+	return [
+		...IMAGES_GALLERY_TOOL_SWITCH_CONTROLS,
+		...IMAGES_GALLERY_WORKFLOW_SWITCH_CONTROLS,
+		...switches('siNavigation', 'siSelection', 'siIncludeLocal', 'projectView', 'largeLibrary'),
+	];
+}
 
 interface ImagesAppLike {
 	readonly images?: {
@@ -36,7 +41,7 @@ export interface ImagesPrefToolsContext {
 
 export function syncImagesGallerySwitchControls(doc: Document, prefs: UnifiedPrefService): void {
 	prefs.invalidate();
-	for (const [id, k] of ctrls) {
+	for (const [id, k] of galleryControls()) {
 		const c = doc.getElementById(id) as (Element & { checked?: boolean }) | null;
 		if (!c) continue;
 		const on = Boolean(prefs.get(k));
@@ -47,9 +52,18 @@ export function syncImagesGallerySwitchControls(doc: Document, prefs: UnifiedPre
 }
 
 export function bindImagesPreferenceTools(c: ImagesPrefToolsContext): void {
+	const syncKeys: readonly PrefKey[] = [
+		'modules.images.enable', 'modules.colorStudio.enable', 'visualNotes.figureInspector.enable',
+		'workspace.research.figures', ...galleryControls().map(([, key]) => key),
+	];
+	c.prefs.observeKeys(syncKeys, () => syncImagesGallerySwitchControls(c.doc, c.prefs));
+	bindImagesActions(c);
+}
+
+/** The full preference pane already observes all bound controls. */
+export function bindImagesActions(c: ImagesPrefToolsContext): void {
 	const { doc, targetWin, prefs, bindActionBtn: b, getApp, getMainWin, syncAll } = c;
 	const g = (id: string) => doc.getElementById(id);
-	prefs.observeKeys(syncKeys, () => syncImagesGallerySwitchControls(doc, prefs));
 	const run = (id: string, fn: (mw: Window, app: ImagesAppLike) => void) => b(g(id), () => {
 		const mw = getMainWin(), app = getApp();
 		if (mw && app) { mw.focus?.(); fn(mw, app); }

@@ -314,3 +314,60 @@ test('equivalent Windows paths across panels share one pending queue', async t =
 	await Promise.all(stores.map((store, i) => store.add(version(i + 1), yes)));
 	assert.deepEqual(JSON.parse(files.get(primary)).versions.map(v => v.savedAt), [1, 2, 3, 4]);
 });
+
+test('uncertain existence of a primary or its backup cannot authorize an archive replacement', async t => {
+	const { files, calls, io } = setup(t);
+	files.set(file, encoded(version(1), version(2)));
+	files.set(backup, encoded(version(1)));
+	const before = new Map(files);
+	for (const path of [file, backup]) {
+		for (const unknown of [undefined, null, 0, 'false']) {
+			io.exists = async p => p === path ? unknown : files.has(p);
+			await assert.rejects(open().add(version(3), yes), /existence/);
+			assert.deepEqual(files, before);
+		}
+	}
+	assert.equal(calls.some(([op]) => op === 'write'), false);
+});
+
+test('unknown archive size stops before reading or replacing the file', async t => {
+	const { files, calls, io } = setup(t);
+	files.set(file, encoded(version(5)));
+	for (const size of [undefined, NaN, -1, 2.5, '100']) {
+		io.stat = async () => ({ size });
+		await assert.rejects(open().list(), /size/);
+		await assert.rejects(open().remove(version(5), yes), /size/);
+	}
+	assert.equal(calls.some(([op]) => op === 'read' || op === 'write'), false);
+});
+
+test('superseded version panels release the queue before any disk access', async t => {
+	const { files, calls } = setup(t);
+	files.set(file, encoded(version(1)));
+	let current = true;
+	const pending = Array.from({ length: 80 }, () => open().list(() => current));
+	current = false;
+	const results = await Promise.allSettled(pending);
+	assert.equal(calls.length, 0);
+	assert.ok(results.every(r => r.status === 'rejected' && /cancelled/.test(r.reason.message)));
+	assert.deepEqual(await open().list(), [version(1)]);
+});
+
+test('a version panel closed during a lookup does not read the recovery file', async t => {
+	const { files, calls, io } = setup(t);
+	files.set(backup, encoded(version(1)));
+	let current = true;
+	const exists = io.exists;
+	io.exists = async path => { current = false; return exists(path); };
+	await assert.rejects(open().list(() => current), /cancelled/);
+	assert.deepEqual(calls, [['exists', file]]);
+});
+
+test('long version validation stops at a cooperative yield after switching documents', async t => {
+	const { files } = setup(t);
+	const entries = Array.from({ length: 5_000 }, (_, i) => ({ ...row, key: 'K' + i }));
+	files.set(file, encoded(version(1, { entries }), version(2)));
+	let current = true;
+	t.mock.method(globalThis, 'setTimeout', fn => { current = false; queueMicrotask(fn); });
+	await assert.rejects(open().list(() => current), /cancelled/);
+});

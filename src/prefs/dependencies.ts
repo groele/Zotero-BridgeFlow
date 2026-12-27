@@ -42,8 +42,8 @@ export function setRawStatusFeedback(doc: Document, text: string): void {
 	setStatusFeedback(doc, '', text);
 }
 
-export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefService): void {
-	prefs.invalidate();
+export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefService, refresh = true): void {
+	if (refresh) prefs.invalidate();
 	const on = (k: PrefKey) => Boolean(prefs.get(k));
 	const mod = (s: string) => on(`modules.${s}.enable` as PrefKey);
 	const ws = (k: string) => on(`workspace.${k}` as PrefKey);

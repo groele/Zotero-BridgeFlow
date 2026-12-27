@@ -2,7 +2,7 @@
 
 Compare a paper with its supplements, save highlights as evidence you can trace back to the page, and follow citations in a Word draft back to your papers and annotations. The reading, evidence and figure tools also work without Word.
 
-**[Download the stable XPI](https://github.com/groele/Zotero-BridgeFlow/releases/download/v6.0.0/Zotero-BridgeFlow-6.0.0.xpi)** · [Install and verify](#installation) · [简体中文](README.md) · [中文速查](README.zh-CN.md) · [Report an issue](https://github.com/groele/Zotero-BridgeFlow/issues)
+**[Download the stable XPI](https://github.com/groele/Zotero-BridgeFlow/releases/download/v6.0.3/Zotero-BridgeFlow-6.0.3.xpi)** · [Install and verify](#installation) · [简体中文](README.md) · [中文速查](README.zh-CN.md) · [Report an issue](https://github.com/groele/Zotero-BridgeFlow/issues)
 
 <a id="quick-start"></a>
 
@@ -23,29 +23,29 @@ Compare a paper with its supplements, save highlights as evidence you can trace 
 
 ## Install and verify
 
-1. Download `Zotero-BridgeFlow-6.0.0.xpi` above and keep the `.xpi` extension.
+1. Download `Zotero-BridgeFlow-6.0.3.xpi` above and keep the `.xpi` extension.
 2. In Zotero, open **Tools → Plugins**, click the gear and select **Install Plugin From File**. Choose the downloaded file.
 3. Open **Settings → Zotero BridgeFlow → Overview → Modules**. If you use the standalone TabFlow, ViewFlow or CiteFlow add-ons, consider disabling overlapping features to avoid duplicate controls.
 
-**Stable release [6.0.0](https://github.com/groele/Zotero-BridgeFlow/releases/tag/v6.0.0)** · [Latest release](https://github.com/groele/Zotero-BridgeFlow/releases/latest) · [Upgrade notes and test coverage](docs/releases/v6.0.0.md) · [Changelog](CHANGELOG.md)
+**Stable release [6.0.3](https://github.com/groele/Zotero-BridgeFlow/releases/tag/v6.0.3)** · [Latest release](https://github.com/groele/Zotero-BridgeFlow/releases/latest) · [Upgrade notes and test coverage](docs/releases/v6.0.3.md) · [Changelog](CHANGELOG.md)
 
-The manifest targets Zotero `10.0` through `12.*`. Release 6.0.0 was tested on Windows with Zotero 11.0, Word 16, isolated profiles and synthetic manuscripts. Word features target Windows and macOS and require Microsoft Word with Zotero’s Word integration. They are disabled on Linux. **Drag-to-cite is Windows-only.**
+The manifest targets Zotero `10.0` through `12.*`. See the [test coverage](docs/releases/v6.0.3.md#verification) for the versions and workflows checked on Windows. Word features target Windows and macOS and require Microsoft Word with Zotero’s Word integration. They are disabled on Linux. **Drag-to-cite is Windows-only.**
 
 <details>
-<summary>Verify the stable installer · v6.0.0</summary>
+<summary>Verify the stable installer · v6.0.3</summary>
 
-`Zotero-BridgeFlow-6.0.0.xpi` · 758,299 bytes · 19 runtime files
+`Zotero-BridgeFlow-6.0.3.xpi` · 759,617 bytes · 19 runtime files
 
 ```text
-SHA-256  5538972257A4D6D00582D9513ABB374CD0ACFFD5143BD73265B73B2EC6435913
-SHA-512  5F07AAE2C8BDA583FCD33D906BDC79643E8E0C82737B768E60103127341197EB7DE1735FE35D5D03262DD4D1F9688B5FE0120171FFA43F3E56E4116A4CE6E5AB
+SHA-256  917A335F876EDDCE4D1404D040D0675B12CF0EF51E7B1DF3E547B5BE1129CE0F
+SHA-512  E124106AB7ABC6B0C7AF4D2BE7A0FF842721C785E598BC611F66F489F30B3922C2E2F9417068E7FB92E67A6E21D85EF3CDD919F2A5DA6F2CE5130512995FBD42
 ```
 
-PowerShell · `Get-FileHash ./Zotero-BridgeFlow-6.0.0.xpi -Algorithm SHA256`
+PowerShell · `Get-FileHash ./Zotero-BridgeFlow-6.0.3.xpi -Algorithm SHA256`
 
-macOS · `shasum -a 256 Zotero-BridgeFlow-6.0.0.xpi`
+macOS · `shasum -a 256 Zotero-BridgeFlow-6.0.3.xpi`
 
-Linux · `sha256sum Zotero-BridgeFlow-6.0.0.xpi`
+Linux · `sha256sum Zotero-BridgeFlow-6.0.3.xpi`
 
 </details>
 
@@ -103,6 +103,8 @@ Turn off automatic retrieval for visible cards to query one item with its **TOC*
 | Compare sources | In **BridgeFlow PDF Preview**, choose an attachment from the same item or a neighboring reader tab. Check the figure, page and sample conditions in each |
 | Use a file elsewhere | Copy the file and paste it into a folder. Open **…** for actions such as opening the PDF or copying its filename or path. Press Esc to close |
 | Put notes in the margin | Enable margin cards in **PDF Reader** and choose left, right or both sides. Each annotation appears once in two-sided mode |
+
+**Keep your place in a paper.** In the same preview, switch from page 25 of the main PDF to a supplement you have not opened yet. The supplement starts on page 1. Switch back to the main PDF to resume on page 25.
 
 <a id="lookup"></a>
 
@@ -289,7 +291,7 @@ Back up plugin data, your Zotero library and Word documents separately. Check th
 
 | Data | Storage and effects |
 | --- | --- |
-| Brief notes and ratings | Sync to the `Extra` field is enabled by default for editable items. If the workspace data source is unavailable, notes can also fall back to `Extra`. Clearing local notes leaves already synced text in place. Ratings are local by default and can optionally write to `Extra` or star tags |
+| Brief notes and ratings | Sync to the `Extra` field is enabled by default for editable items. If the workspace data source is unavailable, notes can also fall back to `Extra`. Clearing local notes leaves already synced text in place. If clearing fails, check the notes and revision history before trying again. Ratings are local by default and can optionally write to `Extra` or star tags |
 | Reading status | Changing status or dragging a card across status columns replaces the item’s status tag even with tag color sync disabled |
 | Citation tags and keywords | The citation column displays status. By default, cited items receive the `/Citations` tag. You can turn this off in **Word Cite**. Adding keywords manually also edits items |
 | Copied citation history | Defaults to 2,000 entries and 90 days. Optional in backups and excluded by default |
@@ -333,11 +335,11 @@ Before downgrading, close Zotero, copy the entire `reading` folder and restore t
 
 ## Development and verification
 
-Plugin version **6.0.0** · Documentation revision **6.0.2** · [Changelog](CHANGELOG.md) · [Stable release tests](docs/releases/v6.0.0.md) · [Report an issue](https://github.com/groele/Zotero-BridgeFlow/issues)
+Plugin version **6.0.3** · [Changelog](CHANGELOG.md) · [Stable release tests](docs/releases/v6.0.3.md) · [Report an issue](https://github.com/groele/Zotero-BridgeFlow/issues)
 
 The [kernel](src/kernel/), [shared services](src/services/), [domains](src/domains/) and [bridges](src/bridges/) communicate through commands, ports and events. Dependent features disconnect before module shutdown. Queued writes are awaited on exit.
 
-This revision updates the guides and screenshots. If you already have 6.0.0 installed, no action is needed.
+This release improves PDF switching, recovery after a failed note clear, and checks when changing manuscripts. See the [upgrade notes](docs/releases/v6.0.3.md) for details.
 
 <details>
 <summary>Build, test and verify the installer</summary>
@@ -351,9 +353,9 @@ npm run build
 pwsh -NoProfile -File scripts/build.ps1 -VerifyOnly
 ```
 
-### Local build verification (`v6.0.0`)
+### Local build verification (`v6.0.3`)
 
-Compare the SHA-256 of `dist/Zotero-BridgeFlow-6.0.0.xpi` with the [published checksum](#installation). The `-VerifyOnly` option checks the installer against the SHA-512 in `update.json`.
+Compare the SHA-256 of `dist/Zotero-BridgeFlow-6.0.3.xpi` with the [published checksum](#installation). The `-VerifyOnly` option checks the installer against the SHA-512 in `update.json`.
 
 </details>
 

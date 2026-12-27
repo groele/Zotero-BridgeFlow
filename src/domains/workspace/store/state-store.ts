@@ -117,14 +117,13 @@ export class WorkspaceStateStore {
 		if (saved) this.emitChange('reading');
 		return saved;
 	}
+	private clearingBriefNotes?: Promise<boolean>;
 	clearBriefNotes(): Promise<boolean> {
 		if (this.legacyMigrationPending) return Promise.resolve(false);
-		this.state.remarks = {};
-		this.state.remarkModes = {};
-		delete this.state.briefNoteEntries;
-		const saved = this.notesCache.flushNow(this.state, true);
-		this.emitChange('notes-local-clear');
-		return Promise.all([saved,this.research.clearRevisions()]).then(results=>results.every(Boolean));
+		return this.clearingBriefNotes ??= this.notesCache.clear(() => this.state, this.research).then(saved => {
+			if (saved) this.emitChange('notes-local-clear');
+			return saved;
+		}).finally(() => { this.clearingBriefNotes = undefined; });
 	}
 
 	private saveWithGroupBackups(groupIds: readonly (string | null | undefined)[]): void {
