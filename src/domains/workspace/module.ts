@@ -13,10 +13,8 @@ import { WorkspaceTabController } from './tabs/tab-controller.ts';
 import { invalidateTabProjectionCache } from './tabs/tab-projection.ts';
 import { buildWorkspaceGroupSummaries } from './workspace-group-emitter.ts';
 import {
-	flushWorkspaceReadingProgress,
-	importBriefNotesWithLibraryMatch,
-	runBackfillRemarksToExtra,
-	runHarvestAndCleanExtraRemarks,
+	flushWorkspaceReadingProgress, importBriefNotesWithLibraryMatch,
+	runBackfillRemarksToExtra, runHarvestAndCleanExtraRemarks,
 	runWorkspaceMaintenance,
 	type ReaderSnapshot,
 } from './workspace-maintenance.ts';
@@ -73,7 +71,7 @@ export class WorkspaceDomainModule implements DomainModule {
 			research: services?.research,
 		});
 		this.tabs = new WorkspaceTabController(kernel.prefs, this.store, services.clipboard, kernel.bus);
-		this.spotlight = new WorkspaceSpotlightEngine(kernel.prefs, this.store, this.tabs, kernel.commands);
+		this.spotlight = new WorkspaceSpotlightEngine(kernel.prefs, this.store, this.tabs, kernel.commands, services);
 		this.neighbors = new ReaderNeighborPublisher(kernel.bus);
 		this.readingNotesFacade = createWorkspaceReadingNotesFacade(this.store, () => this.refreshAllWindows());
 		services?.setFallbackReadingDataSource?.({
@@ -99,6 +97,8 @@ export class WorkspaceDomainModule implements DomainModule {
 			getReaderNeighbors: (win) => this.getReaderNeighbors(win),
 			registerSpotlightProvider: (provider) => this.registerSpotlightProvider(provider),
 			createAttachmentHandoff: (owner, cur, target, parent) => createAttachmentStoreHandoff(this.store, owner, cur, target, parent),
+			captureAnnotation: research.captureAnnotation,
+			getEvidenceProject: research.getEvidenceProject,
 			openResearchDesk: (win, seed) => research.openResearchDesk(win || this.getTargetWindow(), seed),
 			openFigureLibrary: (win, seed) => Boolean(this.kernel.ports.get('images')?.openFigureLibrary(win || this.getTargetWindow() || undefined, seed)),
 			isFigureBookmarked: (query) => Boolean(this.kernel.ports.get('images')?.isFigureBookmarked(query)),

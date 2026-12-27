@@ -1,3 +1,4 @@
+import { ManuscriptScan, workingCard, groupReminders, emptyGroup, type ManuscriptReview, type Candidate } from './manuscript-review.ts';
 import type { CitationSnapshotPayload } from '../../../kernel/types.ts';
 import {
 	formatCreatorYear,
@@ -49,6 +50,8 @@ export interface ReminderSectionViewModel {
 	readonly activeCount: number;
 	readonly ignoredCount: number;
 	readonly activeSig: string;
+	readonly working?: boolean;
+	readonly session?: string;
 	readonly headerBadge: string;
 	readonly headerBadgeTone: 'warn' | 'ok' | 'neutral';
 	readonly headerTitle: string;
@@ -63,15 +66,6 @@ export interface ReminderSectionViewModel {
 const REMINDER_FIELDS_CACHE_LIMIT = 2000;
 const reminderFieldsCache = new Map<number, { signature: string; fields: readonly ReminderFieldBadge[] | null }>();
 
-type Candidate = { item: any; sourceKind: 'word' | 'selection'; ordinal?: number };
-interface ManuscriptReview {
-	session: string;
-	host: object;
-	ids: Set<number>;
-	candidates: Candidate[];
-	signature: string;
-	records: ReminderItemRecord[];
-}
 // Snapshot identity separates windows/documents. Missing items must be retried after hydration.
 let reviews = new WeakMap<CitationSnapshotPayload['byItemID'], ManuscriptReview>();
 
@@ -113,8 +107,12 @@ export function buildMetadataRemindersModel(options: {
 	expanded: boolean;
 	filter: 'active' | 'ignored';
 	rules: ReminderRuleConfig;
+	defer?: { scan: ManuscriptScan; notify: () => void };
 }): ReminderSectionViewModel {
 	const { zh, snap, selectedItems, isIgnored, expanded, filter, rules } = options;
+	const deferred = options.defer && rules.enabled && rules.scope !== 'selectionOnly' && snap?.activeSessionID
+		&& snap.byItemID.size >= 250 && typeof (globalThis as any).Zotero?.Items?.get === 'function';
+	if (!deferred) options.defer?.scan.cancel();
 	if (!rules.enabled) {
 		return {
 			visible: false, expanded: false, filter, checkedCount: 0, activeCount: 0, ignoredCount: 0, activeSig: '',
@@ -165,10 +163,16 @@ export function buildMetadataRemindersModel(options: {
 	const seen = new Set<number>();
 	let unread = 0;
 	let review: ManuscriptReview | undefined;
-	if (includeWord && snap?.activeSessionID && snap.byItemID.size && typeof hostItems?.get === 'function') {
+	const signature = rulesSig + ':' + rules.scope + ':' + (options.byIssue !== false) + ':' + options.ignoreRevision;
+	if (deferred && options.defer && snap) {
+		const task = options.defer.scan.get(snap, hostItems, signature, reviews, inspect, options.defer.notify);
+		if (!task.done) return workingCard(zh, task.checked, snap.byItemID.size, filter, expanded);
+		review = task.review;
+		unread = task.unread;
+	} else if (includeWord && snap?.activeSessionID && snap.byItemID.size && typeof hostItems?.get === 'function') {
 		review = reviews.get(snap.byItemID);
 		if (!review || review.session !== snap.activeSessionID || review.host !== hostItems) {
-			review = { session: snap.activeSessionID, host: hostItems, ids: new Set(), candidates: [], signature: '', records: [] };
+			review = { session: snap.activeSessionID, host: hostItems, ids: new Set(), candidates: [], signature: '', groups: emptyGroup };
 			for (const badge of [...snap.byItemID.values()].sort((a, b) => a.ordinal - b.ordinal)) {
 				let item;
 				try { item = normalizeToRegularItem(hostItems.get(badge.itemID)); } catch { /* not loaded */ }
@@ -180,9 +184,8 @@ export function buildMetadataRemindersModel(options: {
 			}
 			if (!unread) reviews.set(snap.byItemID, review);
 		}
-		const signature = `${rulesSig}:${options.byIssue !== false}:${options.ignoreRevision}`;
 		if (options.ignoreRevision === undefined || review.signature !== signature) {
-			review.records = inspect(review.candidates);
+			review.groups = groupReminders(inspect(review.candidates));
 			review.signature = signature;
 		}
 	}
@@ -196,21 +199,22 @@ export function buildMetadataRemindersModel(options: {
 			selection.push({ item, sourceKind: badge && includeWord ? 'word' : 'selection', ordinal: badge?.ordinal });
 		}
 	}
-	const allRecords = (review?.records ?? []).concat(inspect(selection));
-
-	const activeRows = allRecords.filter((r) => !r.ignored);
-	const ignoredRows = allRecords.filter((r) => r.ignored);
-	const activeCount = activeRows.length;
-	const ignoredCount = ignoredRows.length;
+	// Only the selection changes during normal library browsing. Reuse the document's
+	// issue lists and sorted signature instead of walking every citation on each click.
+	const manuscript = review?.groups ?? emptyGroup;
+	const selected = selection.length ? groupReminders(inspect(selection)) : emptyGroup;
+	const activeCount = manuscript.active.length + selected.active.length;
+	const ignoredCount = manuscript.ignored.length + selected.ignored.length;
 	const checkedCount = (review?.ids.size ?? 0) + selection.length;
 	const effectiveFilter = filter === 'ignored' ? 'ignored' : 'active';
-	const rows = effectiveFilter === 'ignored' ? ignoredRows : activeRows;
-	const activeSig = activeRows.flatMap(r => r.ignoreKeys).sort().join('|');
+	const extra = selected[effectiveFilter];
+	const rows = extra.length ? manuscript[effectiveFilter].concat(extra) : manuscript[effectiveFilter];
+	const activeSig = selected.signature ? manuscript.signature + '|' + selected.signature : manuscript.signature;
 	const hasWordSession = Boolean(snap?.activeSessionID);
 	const inDoc = (review?.ids.size ?? 0) + selection.filter(c => c.sourceKind === 'word').length;
-	const docIssues = activeRows.filter(r => r.sourceKind === 'word').length;
+	const docIssues = manuscript.docIssues + selected.docIssues;
 	const selectedIssues = activeCount - docIssues;
-	const uncertain = hasWordSession && includeWord && (snap?.delayCitationUpdates || unread
+	const uncertain = hasWordSession && includeWord && (snap?.isSyncing || snap?.delayCitationUpdates || unread
 		|| snap?.orphans?.length || (snap?.byItemID.size && typeof hostItems?.get !== 'function'));
 
 	let headerBadge = '!';
@@ -226,7 +230,7 @@ export function buildMetadataRemindersModel(options: {
 				: (zh ? `${selectedIssues} 篇所选文献信息待补全` : `${selectedIssues} selected item(s) incomplete`);
 	} else if (uncertain) {
 		headerBadge = '…';
-		headerTitle = snap?.delayCitationUpdates ? (zh ? '稿件待刷新' : 'Document refresh pending')
+		headerTitle = snap?.isSyncing || snap?.delayCitationUpdates ? (zh ? '稿件待刷新' : 'Document refresh pending')
 			: (zh ? '部分引文待核实' : 'Some citations unverified');
 	} else if (ignoredCount > 0) {
 		headerBadge = String(ignoredCount);
@@ -247,6 +251,7 @@ export function buildMetadataRemindersModel(options: {
 
 	return {
 		visible: true,
+		session: snap?.activeSessionID ?? undefined,
 		expanded,
 		filter: effectiveFilter,
 		checkedCount,
@@ -274,12 +279,14 @@ export function buildMetadataRemindersModel(options: {
 }
 
 export class ReminderUiState {
+	readonly scan = new ManuscriptScan();
 	public expanded = false;
 	public filter: 'active' | 'ignored' = 'active';
 	public lastUndoKey: string | null = null;
 	private autoOpenedSig = '';
 
 	reset(): void {
+		this.scan.cancel();
 		this.expanded = false;
 		this.filter = 'active';
 		this.lastUndoKey = null;

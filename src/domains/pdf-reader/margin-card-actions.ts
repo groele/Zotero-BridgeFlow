@@ -4,6 +4,8 @@ import type { MarginAnnotationItem } from '../../services/annotations/margin-lay
 import { formatAnnotationLinkMarkdown } from '../../services/annotations/annotation-link-parser.ts';
 import { resolveGroupIdForLibrary, type ReaderPdfSurface } from '../../services/host/reader-margin-adapter.ts';
 
+import { evidenceAction } from './evidence-actions.ts';
+
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 
 export interface MarginCardActionDeps {
@@ -49,6 +51,22 @@ export function buildMarginCardActionsBar(deps: MarginCardActionDeps): HTMLEleme
 	const zh = isChineseLocale(doc);
 	const acts = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
 	acts.className = 'zbf-mc-actions';
+
+	const capture = evidenceAction(kernel, surface.reader, {
+		annotationID: item.id, type: item.type, libraryID: surface.libraryID,
+	});
+	if (capture) {
+		const save = makeMarginActionButton(doc, '＋',
+			zh ? '存为证据（按住 Shift 切换项目）' : 'Save as evidence (Shift to choose project)',
+			(btn, ev) => {
+				btn.disabled = true;
+				void capture.save(ev.shiftKey).then((ok) => {
+					if (ok) flashMarginActionButton(btn, '＋');
+				}).finally(() => { btn.disabled = false; });
+			});
+		save.dataset.action = 'capture-evidence';
+		acts.appendChild(save);
+	}
 
 	if (deps.onCopyQuoteCitation) {
 		acts.appendChild(

@@ -114,10 +114,17 @@ export function buildFiguresMarkdownDigest(
 
 		const caption = toPlainTitleText(item.caption).trim();
 		const note = toPlainTitleText(item.note).trim();
-		if (caption) lines.push(quoteMarkdownBlock(caption));
-		if (note && note !== caption) {
-			if (caption) lines.push('');
-			lines.push(quoteMarkdownBlock(note));
+		if (item.evidence) {
+			if (item.evidence.interpretation !== undefined) {
+				if (caption) lines.push(quoteMarkdownBlock(caption));
+			} else if (item.evidence.figureNote && note) lines.push('**Figure notes**  ' + note);
+			else if (note) lines.push('**Legacy mixed excerpt and notes**  [omitted]');
+		} else {
+			if (caption) lines.push(quoteMarkdownBlock(caption));
+			if (note && note !== caption) {
+				if (caption) lines.push('');
+				lines.push(quoteMarkdownBlock(note));
+			}
 		}
 		sections.push(lines.join('\n'));
 	}

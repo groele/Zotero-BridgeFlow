@@ -8,9 +8,15 @@ test('queued workspace writes preserve a fast revert and deduplicate adjacent id
 	const writes = [];
 	const original = globalThis.IOUtils;
 	t.after(() => { globalThis.IOUtils = original; });
-	globalThis.IOUtils = { async writeUTF8(path, raw) {
-		if (!path.includes('.bak.')) writes.push(JSON.parse(raw).state.name);
-	} };
+	const disk = new Map();
+	globalThis.IOUtils = {
+		exists: async path => disk.has(path),
+		readUTF8: async path => disk.get(path),
+		async writeUTF8(path, raw) {
+			disk.set(path, raw);
+			if (!path.includes('.bak.')) writes.push(JSON.parse(raw).state.name);
+		},
+	};
 	const cache = new WorkspaceDiskCache();
 	await cache.flushNow({ name: 'A' });
 	await Promise.all(['B', 'A', 'A'].map(name => cache.flushNow({ name })));

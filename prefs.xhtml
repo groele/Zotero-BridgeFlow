@@ -8,7 +8,7 @@
 			<html:div class="zbf-title-left">
 				<html:img class="zbf-brand-icon" alt=""/>
 				<html:h1 id="zbf-settings-title" data-l10n-id="zbf-prefs-title"/>
-				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"5.0.0"}'>v5.0.0</html:span>
+				<html:span id="zbf-version-badge" class="zbf-version-badge" data-l10n-id="zbf-prefs-version" data-l10n-args='{"version":"6.0.0"}'>v6.0.0</html:span>
 			</html:div>
 			<html:span id="zbf-prefs-status" class="zbf-status-pill" role="status" aria-live="polite" data-l10n-id="zbf-prefs-status-ready"/>
 		</html:div>
@@ -287,6 +287,8 @@
 							<checkbox id="zbf-option-workspace-research-enable" preference="extensions.zotero.bridgeflow.workspace.research.enable" native="true" data-l10n-id="zbf-option-workspace-research-enable"/>
 							<html:div id="zbf-research-options" class="zbf-sub-stack">
 								<checkbox id="zbf-option-workspace-research-search" preference="extensions.zotero.bridgeflow.workspace.research.search" native="true" data-l10n-id="zbf-option-workspace-research-search"/>
+								<checkbox id="zbf-option-workspace-research-capture" preference="extensions.zotero.bridgeflow.workspace.research.capture" native="true" data-l10n-id="zbf-option-workspace-research-capture"/>
+								<checkbox id="zbf-option-workspace-research-quick-find" preference="extensions.zotero.bridgeflow.workspace.research.quickFind" native="true" data-l10n-id="zbf-option-workspace-research-quick-find"/>
 								<checkbox id="zbf-option-workspace-research-views" preference="extensions.zotero.bridgeflow.workspace.research.views" native="true" data-l10n-id="zbf-option-workspace-research-views"/>
 								<checkbox id="zbf-option-workspace-research-export" preference="extensions.zotero.bridgeflow.workspace.research.export" native="true" data-l10n-id="zbf-option-workspace-research-export"/>
 								<checkbox id="zbf-option-workspace-research-resume" preference="extensions.zotero.bridgeflow.workspace.research.resume" native="true" data-l10n-id="zbf-option-workspace-research-resume"/>
@@ -691,6 +693,12 @@
 									<checkbox preference="extensions.zotero.bridgeflow.inspector.wordCite.showOrphanRecovery" native="true" data-l10n-id="zbf-pref-wc-orphan-card"/>
 									<checkbox id="zbf-chk-orphan-expand" preference="extensions.zotero.bridgeflow.inspector.wordCite.orphanAutoExpand" native="true" data-l10n-id="zbf-pref-wc-orphan-expand"/>
 								</html:div>
+								<checkbox id="zbf-chk-wc-version-comparison" preference="extensions.zotero.bridgeflow.wordCite.versionComparison.enable" aria-describedby="zbf-wc-version-comparison-help" native="true" data-l10n-id="zbf-pref-wc-version-comparison"/>
+								<html:span id="zbf-wc-version-comparison-help" class="zbf-need" data-l10n-id="zbf-desc-wc-version-comparison"/>
+								<html:div id="zbf-sub-wc-required-papers" class="zbf-sub-stack">
+									<checkbox id="zbf-chk-wc-required-papers" preference="extensions.zotero.bridgeflow.wordCite.versionComparison.requiredPapers" aria-describedby="zbf-wc-required-papers-help" native="true" data-l10n-id="zbf-pref-wc-required-papers"/>
+								</html:div>
+								<html:span id="zbf-wc-required-papers-help" class="zbf-need" data-l10n-id="zbf-desc-wc-required-papers"/>
 							</html:div>
 						</html:div>
 					</html:div>
@@ -955,7 +963,16 @@
 							<checkbox preference="extensions.zotero.bridgeflow.visualNotes.marginComments.enable" native="true" data-l10n-id="zbf-pref-vn-margin-comments"/>
 							<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-vn-margin-comments"/>
 							<html:div id="zbf-sub-margin-comments" class="zbf-sub-stack">
-								<checkbox preference="extensions.zotero.bridgeflow.visualNotes.marginComments.reserveRight" native="true" data-l10n-id="zbf-pref-vn-margin-reserve-right"/>
+								<html:div class="zbf-inline-field">
+									<label data-l10n-id="zbf-pref-vn-margin-side" control="zbf-sel-margin-side"/>
+									<menulist id="zbf-sel-margin-side" native="true" preference="extensions.zotero.bridgeflow.visualNotes.marginComments.side">
+										<menupopup>
+											<menuitem value="left" data-l10n-id="zbf-opt-margin-left"/>
+											<menuitem value="right" data-l10n-id="zbf-opt-margin-right"/>
+											<menuitem value="both" data-l10n-id="zbf-opt-margin-both"/>
+										</menupopup>
+									</menulist>
+								</html:div>
 								<checkbox preference="extensions.zotero.bridgeflow.visualNotes.marginComments.cleanDisplayText" native="true" data-l10n-id="zbf-pref-vn-margin-clean-text"/>
 							</html:div>
 						</html:div>
@@ -1041,6 +1058,7 @@
 								<checkbox id="zbf-chk-images-si-navigation" preference="extensions.zotero.bridgeflow.images.gallery.siNavigation" native="true" data-l10n-id="zbf-pref-images-si-navigation"/>
 								<html:p class="zbf-opt-desc" data-l10n-id="zbf-desc-images-si-navigation"/>
 								<checkbox id="zbf-chk-images-si-selection" preference="extensions.zotero.bridgeflow.images.gallery.siSelection" native="true" data-l10n-id="zbf-pref-images-si-selection"/>
+								<checkbox id="zbf-chk-images-si-include-local" preference="extensions.zotero.bridgeflow.images.gallery.siIncludeLocal" native="true" data-l10n-id="zbf-pref-images-si-include-local"/>
 							</html:div>
 						</html:div>
 					</html:div>

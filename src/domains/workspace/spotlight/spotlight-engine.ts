@@ -1,5 +1,6 @@
 import { hasLibraryTabs, isLibraryRecord, librarySelected } from '../../../services/host/library-tabs.ts';
 import { comparePagesCommand } from './page-comparison.ts';
+import { ProjectEvidenceSearch, type CitationServices } from './project-evidence.ts';
 import { findLibraryPages, pinLibraryCommand } from './library-commands.ts';
 import { tLocale } from '../../../kernel/locale.ts';
 import type { CommandRegistry } from '../../../kernel/command-registry.ts';
@@ -17,11 +18,13 @@ export class WorkspaceSpotlightEngine {
 	private readonly store: WorkspaceStateStore;
 	private readonly tabs: WorkspaceTabController;
 	private readonly commands?: CommandRegistry;
-	constructor(prefs: UnifiedPrefService, store: WorkspaceStateStore, tabs: WorkspaceTabController, commands?: CommandRegistry) {
+	readonly evidence: ProjectEvidenceSearch;
+	constructor(prefs: UnifiedPrefService, store: WorkspaceStateStore, tabs: WorkspaceTabController, commands?: CommandRegistry, services?: CitationServices) {
 		this.prefs = prefs;
 		this.store = store;
 		this.tabs = tabs;
 		this.commands = commands;
+		this.evidence = new ProjectEvidenceSearch(prefs, store, services);
 	}
 
 	registerProvider(provider: SpotlightProvider): Disposable {
@@ -51,7 +54,9 @@ export class WorkspaceSpotlightEngine {
 	query(rawTerm: string, win: Window, annotationPage = 1): SpotlightItemResult[] {
 		const rawMax = this.prefs.get('workspace.spotlightMaxResults');
 		const maxRes = typeof rawMax === 'number' && Number.isFinite(rawMax) ? Math.max(10, Math.min(100, rawMax)) : 40;
-		const term = rawTerm.trim().toLowerCase();
+		const raw = rawTerm.trim();
+		if (raw.startsWith('?')) return this.evidence.query(raw, win, maxRes * annotationPage + 1);
+		const term = raw.toLowerCase();
 		if (term.startsWith('//') && this.canCompare(win)) {
 			return comparePagesCommand(win, term.slice(2), () => this.canCompare(win)).slice(0, maxRes);
 		}
@@ -223,6 +228,7 @@ export class WorkspaceSpotlightEngine {
 
 	private buildBuiltInCommands(win: Window): SpotlightItemResult[] {
 		return [
+			...this.evidence.commands(win),
 			...(this.libraryTabsEnabled(win) ? pinLibraryCommand(win, () => this.libraryTabsEnabled(win)) : []),
 			{
 				id: 'cmd:auto-group',

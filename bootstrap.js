@@ -1,19 +1,22 @@
 var Zotero;
 var startupGeneration = 0;
-var activeRootURI = null;
 var activePrefPaneID = null;
+var startupTask = null;
+var shutdownTask = null;
 
-async function startup({ id, version, rootURI }) {
+function startup(data) {
+	if (startupTask) return startupTask;
 	const generation = ++startupGeneration;
-	await Promise.all([
-		Zotero.initializationPromise,
-		Zotero.unlockPromise,
-		Zotero.uiReadyPromise,
-	].filter(Boolean));
-	if (generation !== startupGeneration) return;
-	try {
-
-		activeRootURI = rootURI;
+	startupTask = Promise.resolve().then(async () => {
+		if (shutdownTask) await shutdownTask;
+		if (generation !== startupGeneration) return;
+		await Promise.all([
+			Zotero.initializationPromise,
+			Zotero.unlockPromise,
+			Zotero.uiReadyPromise,
+		].filter(Boolean));
+		if (generation !== startupGeneration) return;
+		const { id, version, rootURI } = data;
 		Services.scriptloader.loadSubScript(rootURI + 'zoterobridgeflow.js');
 		const bridgeflow = Zotero.zoterobridgeflow;
 		bridgeflow.init({ id, version, rootURI });
@@ -30,62 +33,49 @@ async function startup({ id, version, rootURI }) {
 		});
 		Promise.resolve(panePromise).then((paneID) => {
 			if (generation === startupGeneration && paneID) activePrefPaneID = paneID;
-			else if (paneID) Zotero.PreferencePanes?.unregister?.(paneID);
-		}).catch(() => {});
+			else if (paneID && paneID !== activePrefPaneID) return Zotero.PreferencePanes?.unregister?.(paneID);
+		}).catch(error => Zotero?.logError?.(error));
 		await bridgeflow.start();
-	} catch (error) {
+	}).catch(async error => {
 		if (generation === startupGeneration) await shutdown();
 		throw error;
-	}
+	});
+	return startupTask;
 }
 
-async function shutdown(_data, reason) {
+function shutdown(_data, reason) {
 	startupGeneration++;
-	const bridgeflow = Zotero?.zoterobridgeflow;
-	try {
-		await bridgeflow?.shutdown();
-	} catch (error) {
-		Zotero?.logError?.(error);
-	} finally {
-		try {
-			if (bridgeflow?._ftlRegistered) {
-				Zotero.ftl?.removeResourceIds?.(['zotero-bridgeflow.ftl']);
-			}
-		} catch (error) {
-			Zotero?.logError?.(error);
-		} finally {
-			if (Zotero) delete Zotero.zoterobridgeflow;
-			const appShutdown = typeof APP_SHUTDOWN !== 'undefined' && reason === APP_SHUTDOWN;
-			if (!appShutdown) {
-				try {
-					if (activePrefPaneID) Zotero?.PreferencePanes?.unregister?.(activePrefPaneID);
-				} catch (error) {
-					Zotero?.logError?.(error);
-				}
-				try {
-					if (activeRootURI && typeof Cu !== 'undefined') Cu.unload(activeRootURI + 'zoterobridgeflow.js');
-				} catch (error) {
-					Zotero?.logError?.(error);
-				}
-				try {
-					if (typeof Cc !== 'undefined' && typeof Ci !== 'undefined') {
-						Cc['@mozilla.org/intl/stringbundle;1'].getService(Ci.nsIStringBundleService).flushBundles();
-					}
-				} catch (error) {
-					Zotero?.logError?.(error);
-				}
-				try {
-					if (typeof ADDON_DISABLE !== 'undefined' && reason === ADDON_DISABLE) {
-						Services.obs.notifyObservers(null, 'startupcache-invalidate', null);
-					}
-				} catch (error) {
-					Zotero?.logError?.(error);
-				}
-			}
-			activePrefPaneID = null;
-			activeRootURI = null;
+	startupTask = null;
+	if (shutdownTask) return shutdownTask;
+	const app = Zotero?.zoterobridgeflow;
+	const paneID = activePrefPaneID;
+	activePrefPaneID = null;
+	shutdownTask = Promise.resolve().then(async () => {
+		try { await app?.shutdown(); }
+		catch (error) { Zotero?.logError?.(error); }
+		// A different bootstrap scope can already own the global after a reload.
+		if (Zotero?.zoterobridgeflow !== app) return;
+		if (Zotero) delete Zotero.zoterobridgeflow;
+		if (app?._ftlRegistered) {
+			try { Zotero.ftl?.removeResourceIds?.(['zotero-bridgeflow.ftl']); }
+			catch (error) { Zotero?.logError?.(error); }
 		}
-	}
+		if (typeof APP_SHUTDOWN !== 'undefined' && reason === APP_SHUTDOWN) return;
+		try {
+			if (paneID) await Zotero?.PreferencePanes?.unregister?.(paneID);
+		} catch (error) { Zotero?.logError?.(error); }
+		try {
+			if (typeof Cc !== 'undefined' && typeof Ci !== 'undefined') {
+				Cc['@mozilla.org/intl/stringbundle;1'].getService(Ci.nsIStringBundleService).flushBundles();
+			}
+		} catch (error) { Zotero?.logError?.(error); }
+		try {
+			if (typeof ADDON_DISABLE !== 'undefined' && reason === ADDON_DISABLE) {
+				Services.obs.notifyObservers(null, 'startupcache-invalidate', null);
+			}
+		} catch (error) { Zotero?.logError?.(error); }
+	}).finally(() => { shutdownTask = null; });
+	return shutdownTask;
 }
 
 function onMainWindowLoad({ window }) {

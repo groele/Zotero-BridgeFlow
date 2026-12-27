@@ -1,7 +1,7 @@
 import { FigureBookmarksStore } from './figure-bookmarks.ts';
 import { ResearchStore } from './research-data.ts';
 import { normalizeBriefNoteText } from '../../../services/brief-note-codec.ts';
-import { pickReadingNotesState, pickWorkspaceLayoutState } from './workspace-schema.ts';
+import { pickReadingProgressState, pickWorkspaceLayoutState } from './workspace-schema.ts';
 import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
 import { tLocale } from '../../../kernel/locale.ts';
 import { WorkspaceDiskCache } from './workspace-disk-cache.ts';
@@ -13,7 +13,7 @@ import {
 	saveWorkspaceSessionRecord, setNormalizedItemRemark, syncGroupBackupsInState,
 } from './workspace-session-ops.ts';
 import {
-	createEmptyWorkspaceState, deleteSessionInState, formatBriefNotesBackupJson, formatReadingProgressBackupJson,
+	clearStoredLayout, createEmptyWorkspaceState, deleteSessionInState, formatBriefNotesBackupJson, formatReadingProgressBackupJson,
 	formatWorkspaceBackupJson, loadWorkspaceFromRaw, parseBriefNotesBackup, parseMergedWorkspaceBackup,
 	type WorkspacePersistenceStatus,
 	parseReadingBackup, promoteRollingSessionInState, renameSessionInState,
@@ -101,21 +101,21 @@ export class WorkspaceStateStore {
 	private emitChange(change: StoreChange = 'layout'): void { for (const fn of this.listeners) { try { fn(change); } catch { /* ignore */ } } }
 	onChange(listener: (change: StoreChange) => void): () => void { this.listeners.add(listener); return () => this.listeners.delete(listener); }
 
-	clearWorkspaceLayout(): boolean {
-		if (this.readOnlyGuard) { this.persistenceStatus = 'read-only'; return false; }
-		const notes = pickReadingNotesState(this.state);
-		const entries = this.state.briefNoteEntries ? { briefNoteEntries: { ...this.state.briefNoteEntries } } : {};
-		this.state = { ...createEmptyWorkspaceState(), ...notes, ...entries };
-		this.save(true);
-		if (this.persistenceStatus !== 'ok') return false;
-		void this.diskCache.flushNow(pickWorkspaceLayoutState(this.state), undefined, true);
-		return true;
+	async clearWorkspaceLayout(): Promise<boolean> {
+		const saved = await clearStoredLayout(this, this.prefs);
+		if (saved) this.emitChange('layout');
+		return saved;
 	}
-	clearReadingProgress(): void {
-		this.state.lastViewedAt = {};
-		this.state.readingProgress = {};
-		void this.readingCache.flushNow(this.state, true);
-		this.emitChange('reading');
+	async clearReadingProgress(): Promise<boolean> {
+		if (this.legacyMigrationPending) return false;
+		const previous = pickReadingProgressState(this.state);
+		const empty = { lastViewedAt: {}, readingProgress: {} };
+		this.readingCache.dispose();
+		Object.assign(this.state, empty);
+		const saved = await this.readingCache.flushNow({ lastViewedAt: {}, readingProgress: {} }, true).catch(() => false);
+		if (!saved && this.state.readingProgress === empty.readingProgress) this.readingCache.mergeDurableState(this.state, previous);
+		if (saved) this.emitChange('reading');
+		return saved;
 	}
 	clearBriefNotes(): Promise<boolean> {
 		if (this.legacyMigrationPending) return Promise.resolve(false);

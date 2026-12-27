@@ -1,5 +1,6 @@
 import { librarySelected } from '../../services/host/library-tabs.ts';
 import { siCommands } from './si-navigation.ts';
+import { makeAbortController } from '../../kernel/abort-controller.ts';
 import { DisposableStack } from '../../kernel/disposable.ts';
 import { tLocale } from '../../kernel/locale.ts';
 import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
@@ -27,7 +28,7 @@ const PDF_READER_WATCHED_PREFS: readonly PrefKey[] = [
 	'visualNotes.citationPreview.enable',
 	'visualNotes.figureInspector.enable',
 	'visualNotes.marginComments.enable',
-	'visualNotes.marginComments.reserveRight',
+	'visualNotes.marginComments.side',
 	'visualNotes.marginComments.cleanDisplayText',
 	'visualNotes.annotationLinks.enable',
 	'visualNotes.minimap.enable',
@@ -39,6 +40,9 @@ const PDF_READER_WATCHED_PREFS: readonly PrefKey[] = [
 	'workspace.readerSwitcherIncludeSnapshots',
 	'modules.images.enable',
 	'workspace.research.figures',
+	'workspace.research.enable',
+	'workspace.research.capture',
+	'modules.workspace.enable',
 	...FIGURE_EXTRACT_PREF_KEYS,
 ];
 
@@ -151,6 +155,18 @@ export class PdfReaderDomainModule implements DomainModule {
 			}
 		}));
 
+		// A fast disable/re-enable must never revive an old command or its pending PDF.js worker.
+		let siLifetime = makeAbortController();
+		this.disposables.add(() => siLifetime.abort());
+		this.disposables.add(this.kernel.bus.on('prefs:changed', ({ key, value }) => {
+			if (value !== false || ![
+				'modules.pdfReader.enable', 'modules.images.enable', 'fusion.spotlightCrossDomain',
+				'images.gallery.siNavigation', 'images.gallery.siSelection', 'images.gallery.siIncludeLocal',
+			].includes(key)) return;
+			const previous = siLifetime;
+			siLifetime = makeAbortController();
+			previous.abort();
+		}));
 		this.disposables.add(this.kernel.commands.register({
 			id: 'pdf-reader-commands',
 			owner: 'pdf-reader',
@@ -159,9 +175,16 @@ export class PdfReaderDomainModule implements DomainModule {
 			build: (win, doc) => {
 				const activeTabID = String((win as { Zotero_Tabs?: { selectedID?: string } }).Zotero_Tabs?.selectedID || '');
 				const isReaderTab = Boolean(activeTabID && !librarySelected(win));
-				const siEnabled=()=>this.active && Boolean(this.kernel.prefs.get('modules.images.enable') && this.kernel.prefs.get('images.gallery.siNavigation'));
+				const { signal } = siLifetime;
+				const siEnabled = () => this.active && !signal.aborted && Boolean(this.kernel.prefs.get('modules.pdfReader.enable')
+					&& this.kernel.prefs.get('modules.images.enable') && this.kernel.prefs.get('images.gallery.siNavigation'));
 				return [
-					...(isReaderTab && siEnabled()?siCommands(win,activeTabID,siEnabled,()=>Boolean(this.kernel.prefs.get('images.gallery.siSelection'))):[]),
+					...(isReaderTab && siEnabled() ? siCommands(
+						win, activeTabID, siEnabled,
+						() => Boolean(this.kernel.prefs.get('images.gallery.siSelection')),
+						() => Boolean(this.kernel.prefs.get('images.gallery.siIncludeLocal')),
+						signal,
+					) : []),
 					...(isReaderTab && this.kernel.prefs.get('modules.images.enable') && this.kernel.prefs.get('visualNotes.figureInspector.enable') ? [{
 						id: 'cmd:toggle-figure-inspector',
 						title: tLocale('> 打开当前 PDF 图表目录', '> Browse PDF Figures & Tables', doc),

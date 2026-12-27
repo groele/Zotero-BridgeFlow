@@ -1,6 +1,7 @@
 import { tLocale } from '../../../kernel/locale.ts';
 import type { TypedEventBus } from '../../../kernel/event-bus.ts';
-import type { CitationBadgeInfo, CitationSessionSummary, CitationSnapshotPayload } from '../../../kernel/types.ts';
+import { projectSession, trackSession } from './session-record.ts';
+import type { CitationSnapshotPayload } from '../../../kernel/types.ts';
 import type { Win32BridgeService } from '../../../services/win32-bridge.ts';
 
 import type { WordSessionRecord, RawWordSession } from './session-types.ts';
@@ -100,13 +101,12 @@ export function disambiguateDocumentNames(sessions: readonly { sessionID: string
 
 /**
  * Tracks active Microsoft Word Zotero.Integration sessions, performs P1-B unique
- * foreground title matching, computes dirty fingerprints, and broadcasts immutable snapshots.
+ * foreground title matching, and broadcasts immutable snapshots on meaningful changes.
  */
 export class WordSessionTracker {
-	private readonly sessions = new Map<string, WordSessionRecord>();
+	private sessions = new Map<string, WordSessionRecord>();
 	private activeSessionID: string | null = null;
-	private lastFingerprint = '';
-	private fingerprintedActiveID: string | null = null;
+	private publishedActiveID: string | null | undefined;
 	private firstCitationByItem: Map<number, { ordinal: number; shortText: string }> | null = null;
 
 	private readonly bus: TypedEventBus;
@@ -156,97 +156,47 @@ export class WordSessionTracker {
 
 	getCitationDisplayForItem(itemID: number, preferredSessionID?: string | null): string {
 		if (preferredSessionID === '*') {
-			return this.getAllSessions().flatMap(session => {
+			let text = '';
+			for (const session of this.sessions.values()) {
 				const hit = session.itemCitations.get(itemID);
-				return hit ? [session.displayName + ' ' + this.formatCitationHit(hit)] : [];
-			}).join(' · ');
+				if (hit) text += (text ? ' · ' : '') + session.displayName + ' ' + this.formatCitationHit(hit);
+			}
+			return text;
 		}
 		const session = preferredSessionID ? this.sessions.get(preferredSessionID) : this.getActiveSession();
 		return this.formatCitationHit(session?.itemCitations.get(itemID));
 	}
 
-	private matchesPreviousInput(input: readonly RawWordSession[]): boolean {
-		if (!this.lastFingerprint || input.length !== this.sessions.size) return false;
-		const previous = this.sessions.values();
-		for (const raw of input) {
-			const session = previous.next().value;
-			const rawOrphans = raw.orphans ?? [];
-			if (!session || session.sessionID !== raw.sessionID || session.documentPath !== raw.documentPath
-				|| Boolean(session.delayCitationUpdates) !== Boolean(raw.delayCitationUpdates)
-				|| session.orphans.length !== rawOrphans.length || session.itemCitations.size !== raw.citations.length) return false;
-			for (let i = 0; i < rawOrphans.length; i++) {
-				const a = session.orphans[i];
-				const b = rawOrphans[i];
-				if (!a || !b || a.key !== b.key || a.kind !== b.kind || a.ordinal !== b.ordinal || a.title !== b.title
-					|| a.shortText !== b.shortText || a.authorYear !== b.authorYear || a.itemID !== b.itemID
-					|| JSON.stringify(a.uris) !== JSON.stringify(b.uris)
-					|| JSON.stringify(a.itemData) !== JSON.stringify(b.itemData)) return false;
-			}
-			const entries = session.itemCitations.entries();
-			for (const citation of raw.citations) {
-				const entry = entries.next().value;
-				if (!entry || entry[0] !== citation.itemID) return false;
-				const old = entry[1];
-				if (old.ordinal !== citation.ordinal || old.shortText !== citation.shortText
-					|| old.occurrences !== (citation.occurrences ?? 1)) return false;
-			}
-		}
-		return true;
-	}
-
-	/**
-	 * Updates tracked sessions from Zotero.Integration snapshots (or test fixtures)
-	 * and emits `citation:snapshot-updated` only when the deterministic fingerprint changes.
-	 */
-	syncSessions(rawSessions: readonly RawWordSession[], committedID?: string): boolean {
-		const selectDocument = () => {
-			if (committedID && this.sessions.has(committedID)) this.activeSessionID = committedID;
-			else this.syncForegroundActiveSession();
-		};
-		if (this.matchesPreviousInput(rawSessions)) {
-			selectDocument();
-			if (this.activeSessionID === this.fingerprintedActiveID) return false;
-			this.recordActiveChange();
-			return true;
-		}
-		const names = disambiguateDocumentNames(
-			rawSessions.map((s) => ({ sessionID: s.sessionID, path: s.documentPath })),
-		);
-
-		this.sessions.clear();
+	/** Compare full records before publishing. A failed read cannot partially clear the previous sessions. */
+	syncSessions(rawSessions: readonly (RawWordSession | WordSessionRecord)[], committedID?: string): boolean {
+		const names = disambiguateDocumentNames(rawSessions.map(s => ({ sessionID: s.sessionID, path: s.documentPath })));
+		const next = new Map<string, WordSessionRecord>();
 		for (const raw of rawSessions) {
-			const map = new Map<number, { ordinal: number; shortText: string; occurrences?: number }>();
-			for (const c of raw.citations) {
-				if (!Number.isInteger(c.itemID) || c.itemID <= 0) continue;
-				if (!map.has(c.itemID)) {
-					map.set(c.itemID, { ordinal: c.ordinal, shortText: c.shortText, occurrences: c.occurrences ?? 1 });
-				}
-			}
-			this.sessions.set(raw.sessionID, {
-				sessionID: raw.sessionID,
-				documentPath: raw.documentPath,
-				displayName: names.get(raw.sessionID) || extractDocumentBaseName(raw.documentPath),
-				itemCitations: map,
-				orphans: raw.orphans ? [...raw.orphans] : [],
-				delayCitationUpdates: Boolean(raw.delayCitationUpdates),
-			});
+			const label = names.get(raw.sessionID) || extractDocumentBaseName(raw.documentPath);
+			// Retaining a healthy prior version needs no O(n) hit-array reconstruction.
+			if ('itemCitations' in raw) {
+				next.set(raw.sessionID, raw.displayName === label ? raw : { ...raw, displayName: label });
+			} else next.set(raw.sessionID, trackSession(raw, label, this.sessions.get(raw.sessionID)));
 		}
 
-		if (this.activeSessionID && !this.sessions.has(this.activeSessionID)) {
-			this.activeSessionID = null;
+		// Document order is significant for the switcher and the all-documents column.
+		const previous = this.sessions.values();
+		let changed = next.size !== this.sessions.size;
+		for (const session of next.values()) {
+			if (session !== previous.next().value) { changed = true; break; }
 		}
-		if (!this.activeSessionID && rawSessions.length > 0) {
-			this.activeSessionID = rawSessions[0].sessionID;
+		if (changed) {
+			this.sessions = next;
+			this.firstCitationByItem = null;
 		}
+		if (!this.activeSessionID || !this.sessions.has(this.activeSessionID)) {
+			this.activeSessionID = rawSessions[0]?.sessionID ?? null;
+		}
+		if (committedID && this.sessions.has(committedID)) this.activeSessionID = committedID;
+		else this.syncForegroundActiveSession();
 
-		selectDocument();
-
-		this.firstCitationByItem = null;
-		const fingerprint = this.computeFingerprint();
-		if (fingerprint === this.lastFingerprint) return false;
-		this.lastFingerprint = fingerprint;
-		this.fingerprintedActiveID = this.activeSessionID;
-		this.emitSnapshot();
+		if (!changed && this.activeSessionID === this.publishedActiveID) return false;
+		this.recordActiveChange();
 		return true;
 	}
 
@@ -286,8 +236,7 @@ export class WordSessionTracker {
 	}
 
 	private recordActiveChange(): void {
-		this.lastFingerprint = this.computeFingerprint();
-		this.fingerprintedActiveID = this.activeSessionID;
+		this.publishedActiveID = this.activeSessionID;
 		this.emitSnapshot();
 	}
 
@@ -299,59 +248,27 @@ export class WordSessionTracker {
 		this.sessions.clear();
 		this.firstCitationByItem = null;
 		this.activeSessionID = null;
-		this.lastFingerprint = '';
+		this.publishedActiveID = undefined;
 		this.emitSnapshot();
 	}
 
-	private computeFingerprint(): string {
-		const sessions = [...this.sessions.values()].map(session => [
-			session.sessionID, session.documentPath, session.displayName, Boolean(session.delayCitationUpdates),
-			[...session.itemCitations.entries()].sort((a, b) => a[0] - b[0]),
-			session.orphans.map(o => [o.key, o.kind, o.ordinal, o.shortText, o.title, o.authorYear, o.itemID, o.uris, o.itemData]),
-		]);
-		return JSON.stringify([this.activeSessionID, sessions]);
+	buildSnapshot(): CitationSnapshotPayload {
+		const active = this.getActiveSession();
+		const projection = active && projectSession(active);
+		const summary = projection?.summary;
+		return {
+			activeSessionID: summary?.sessionID ?? null,
+			activeDocumentName: summary?.documentName ?? '',
+			byItemID: summary?.byItemID ?? new Map(),
+			citedItemIDs: projection?.ids ?? [],
+			totalCitedCount: summary?.totalCitedCount ?? 0,
+			sessions: this.getAllSessions().map(session => projectSession(session).summary),
+			orphans: summary?.orphans ?? [],
+			delayCitationUpdates: summary?.delayCitationUpdates,
+		};
 	}
 
 	private emitSnapshot(): void {
-		const active = this.getActiveSession();
-		const sessions: CitationSessionSummary[] = [];
-		let activeByItemID = new Map<number, CitationBadgeInfo>();
-		const citedItemIDs: number[] = [];
-
-		for (const ses of this.sessions.values()) {
-			const map = new Map<number, CitationBadgeInfo>();
-			for (const [itemID, info] of ses.itemCitations.entries()) {
-				map.set(itemID, {
-					itemID,
-					ordinal: info.ordinal,
-					occurrences: info.occurrences ?? 1,
-					shortText: info.shortText,
-					documentName: ses.displayName,
-					sessionID: ses.sessionID,
-				});
-				if (ses.sessionID === active?.sessionID) citedItemIDs.push(itemID);
-			}
-			if (ses.sessionID === active?.sessionID) activeByItemID = map;
-			sessions.push({
-				sessionID: ses.sessionID,
-				documentName: ses.displayName,
-				totalCitedCount: map.size,
-				byItemID: map,
-				orphans: ses.orphans,
-				delayCitationUpdates: ses.delayCitationUpdates,
-			});
-		}
-
-		const payload: CitationSnapshotPayload = {
-			activeSessionID: active?.sessionID ?? null,
-			activeDocumentName: active?.displayName ?? '',
-			byItemID: activeByItemID,
-			citedItemIDs,
-			totalCitedCount: activeByItemID.size,
-			sessions,
-			orphans: active?.orphans ?? [],
-			delayCitationUpdates: active?.delayCitationUpdates,
-		};
-		this.bus.emit('citation:snapshot-updated', payload);
+		this.bus.emit('citation:snapshot-updated', this.buildSnapshot());
 	}
 }

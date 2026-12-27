@@ -7,6 +7,8 @@ import type { WorkspaceSpotlightEngine } from './spotlight-engine.ts';
 import { createWorkspaceIcon } from '../workspace-icons.ts';
 import { extractSpotlightHighlightTokens, renderSpotlightOptionRow } from './spotlight-row-renderer.ts';
 import { partitionSections } from './spotlight-sections.ts';
+import { isProjectNavigation } from './project-evidence.ts';
+import { spotlightPanelText, spotlightPlaceholder } from './spotlight-panel-text.ts';
 
 export class WorkspaceSpotlightPanel {
 	private readonly win: Window;
@@ -20,6 +22,8 @@ export class WorkspaceSpotlightPanel {
 	private rows: HTMLElement[] = [];
 	private timer = 0;
 	private pendingSearch?: AbortController;
+	private readonly detachEvidence?: () => void;
+	private unobserveEvidence?: () => void;
 	private readerDismissCleanups: Array<() => void> = [];
 	private readonly dismissOutside = (event: Event) => {
 		if (this.panelEl && !event.composedPath().includes(this.panelEl)
@@ -42,6 +46,11 @@ export class WorkspaceSpotlightPanel {
 		this.win = win;
 		this.doc = win.document;
 		this.engine = engine;
+		this.detachEvidence = engine.evidence?.attach(win, query => {
+			this.activeIndex = 0;
+			this.open(query);
+			this.inputEl?.setSelectionRange?.(1, query.length);
+		});
 	}
 
 	isOpen(): boolean {
@@ -77,14 +86,7 @@ export class WorkspaceSpotlightPanel {
 		input.setAttribute('role', 'combobox');
 		input.setAttribute('aria-expanded', 'true');
 		input.setAttribute('aria-controls', 'zbf-spotlight-list');
-		input.placeholder = this.engine.libraryTabsEnabled?.(this.win) ? tLocale(
-			'查找标签 · / 文库页 · @ 批注 · # 标签 · > 命令',
-			'Tabs · / Library tabs · @ Annotations · # Tags · > Commands', this.doc,
-		) : tLocale(
-			'查找标签、备注或会话；@ 查批注 · # 筛标签 · > 命令…',
-			'Search tabs, notes, sessions; @ annotations · # tags · > commands…',
-			this.doc,
-		);
+		input.placeholder = spotlightPlaceholder(this.engine, this.win);
 		input.value = initialQuery;
 		const clearBtn = createWorkspaceElement(this.doc, 'button') as HTMLButtonElement;
 		clearBtn.type = 'button';
@@ -113,12 +115,7 @@ export class WorkspaceSpotlightPanel {
 
 		const footer = createWorkspaceElement(this.doc, 'div');
 		footer.className = 'zbf-spot-footer';
-		footer.textContent = tLocale(
-			'↑↓ 选择 · Enter 打开 · Ctrl+Enter 插 Word · Alt+Enter 复制引文 · @ 批注 · > 命令',
-			'↑↓ Select · Enter Open · Ctrl+Enter Word · Alt+Enter Copy CSL · @ Notes · > Cmd',
-			this.doc,
-		);
-
+		footer.textContent = spotlightPanelText(this.engine, this.win, initialQuery).footer;
 		panel.append(inputWrap, list, footer);
 		host.appendChild(panel);
 
@@ -127,8 +124,13 @@ export class WorkspaceSpotlightPanel {
 		this.listEl = list;
 		this.positionNearAnchor(anchor);
 		input.focus();
-		if (/^[/@#>]$/.test(initialQuery)) input.setSelectionRange?.(1, 1);
+		if (/^[/@#>?]$/.test(initialQuery)) input.setSelectionRange?.(1, 1);
 		else input.select();
+		this.unobserveEvidence = this.engine.evidence?.observe(() => {
+			input.placeholder = spotlightPlaceholder(this.engine, this.win);
+			if (input.value.trim().startsWith('?') && !this.engine.evidence.enabled()) this.close();
+			else this.renderResults(input.value);
+		});
 		this.doc.addEventListener('pointerdown', this.dismissOutside, true);
 		const readerDismiss = () => { if (this.isOpen()) this.close(); };
 		const readerApi = (globalThis as { Zotero?: { Reader?: { getByTabID?: (id: string) => unknown } } }).Zotero?.Reader;
@@ -153,6 +155,8 @@ export class WorkspaceSpotlightPanel {
 
 	close(): void {
 		this.pendingSearch?.abort();
+		this.unobserveEvidence?.();
+		this.unobserveEvidence = undefined;
 		this.engine.annotationCache?.clear();
 		this.doc.removeEventListener('pointerdown', this.dismissOutside, true);
 		for (const fn of this.readerDismissCleanups) fn();
@@ -171,6 +175,7 @@ export class WorkspaceSpotlightPanel {
 
 	destroy(): void {
 		this.close();
+		this.detachEvidence?.();
 	}
 
 	private positionNearAnchor(explicitAnchor?: HTMLElement | null): void {
@@ -200,7 +205,7 @@ export class WorkspaceSpotlightPanel {
 	private async renderResults(rawQuery: string, page = 1): Promise<void> {
 		if (!this.listEl) return;
 		this.pendingSearch?.abort();
-		const task = new AbortController();
+		const task = new ((this.win as Window & typeof globalThis).AbortController ?? globalThis.AbortController)();
 		this.pendingSearch = task;
 		let all: SpotlightItemResult[];
 		if (rawQuery.trim().startsWith('@') && this.engine.queryAnnotations) {
@@ -217,14 +222,11 @@ export class WorkspaceSpotlightPanel {
 			if (task.signal.aborted || this.inputEl?.value !== rawQuery) return;
 		} else all = this.engine.query(rawQuery, this.win, page);
 		const fragment = this.doc.createDocumentFragment();
-		const compare = rawQuery.trim().startsWith('//') && this.engine.canCompare?.(this.win);
-		const libraries = compare || (rawQuery.trim().startsWith('/') && this.engine.libraryTabsEnabled?.(this.win));
+		const view = spotlightPanelText(this.engine, this.win, rawQuery);
 		const foot = this.panelEl?.querySelector?.('.zbf-spot-footer');
-		if (foot) foot.textContent = compare ? tLocale('↑↓ 选择对照页　 Enter 对比　 Esc 关闭', '↑↓ Select　 Enter Compare　 Esc Close', this.doc) : libraries
-			? this.engine.canCompare?.(this.win) ? tLocale('↑↓ 选择　 Enter 切换文库页　 // 对比两页', '↑↓ Select　 Enter Switch tab　 // Compare', this.doc) : tLocale('↑↓ 选择　 Enter 切换文库页　 Esc 关闭', '↑↓ Select　 Enter Switch tab　 Esc Close', this.doc)
-			: tLocale('↑↓ 选择　 Enter 打开　 Ctrl+Enter 插引　 Alt+Enter 复制', '↑↓ Select　 Enter Open　 Ctrl+Enter Cite　 Alt+Enter Copy', this.doc);
+		if (foot) foot.textContent = view.footer;
 		const limit = this.engine.pageSize * page;
-		const more = rawQuery.trim().startsWith('@') && all.length > limit;
+		const more = (view.evidence || rawQuery.trim().startsWith('@')) && all.length > limit;
 		if (more) all.pop();
 		const hasQuery = rawQuery.trim().length > 0;
 		const sections = partitionSections(this.doc, all);
@@ -235,7 +237,7 @@ export class WorkspaceSpotlightPanel {
 			this.syncAccessibleSelection();
 			const empty = createWorkspaceElement(this.doc, 'div');
 			empty.className = 'zbf-spotlight-empty';
-			empty.textContent = compare ? tLocale('没有匹配的已加载文库页。请先打开另一结果页。', 'No matching loaded tab. Open another library tab first.', this.doc) : hasQuery ? tLocale('没有匹配项。搜索整库请使用 Zotero 主文库搜索框。', 'No matches. Use the library search to search all items.', this.doc) : tLocale('当前没有打开的阅读标签。输入分组、会话名称，或输入 > 查看命令。', 'No open reader tabs. Search groups or sessions, or type > for commands.', this.doc);
+			empty.textContent = view.empty;
 			this.listEl.replaceChildren(empty);
 			return;
 		}
@@ -251,12 +253,18 @@ export class WorkspaceSpotlightPanel {
 			secHead.className = 'zbf-spot-sec-head';
 			secHead.setAttribute('data-collapsed', collapsed ? 'true' : 'false');
 			const secTitle = createWorkspaceElement(this.doc, 'span');
-			secTitle.textContent = (compare ? tLocale('选择对照页', 'Compare with', this.doc) : libraries ? tLocale('文库标签页', 'Library tabs', this.doc) : sec.title) + '  (' + sec.items.length + ')';
+			secTitle.textContent = (view.title || sec.title) + '  (' + sec.items.length + (more ? '+' : '') + ')';
 			const secArrow = createWorkspaceElement(this.doc, 'span');
 			secArrow.className = 'zbf-spot-sec-arrow';
-			secArrow.textContent = collapsed ? '▸' : '▾';
+			secArrow.textContent = view.evidence ? tLocale('切换项目 ??', 'Switch project ??', this.doc) : collapsed ? '▸' : '▾';
+			if (view.evidence) {
+				secTitle.title = view.title;
+				Object.assign(secTitle.style, { whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' });
+				secArrow.style.flexShrink = '0';
+			}
 			secHead.append(secTitle, secArrow);
 			secHead.addEventListener('click', () => {
+				if (view.evidence) { this.activeIndex = 0; this.open('??'); return; }
 				if (this.collapsedSections.has(sec.key)) this.collapsedSections.delete(sec.key);
 				else this.collapsedSections.add(sec.key);
 				this.renderResults(this.inputEl?.value || '');
@@ -273,11 +281,7 @@ export class WorkspaceSpotlightPanel {
 					idx,
 					tokens,
 					onHover: (i) => this.setActive(i, false),
-					onSelect: (picked) => {
-						this.close();
-						try { void Promise.resolve(picked.action()).catch((err) => { (globalThis as any).Zotero?.logError?.(err); }); }
-						catch (err) { (globalThis as any).Zotero?.logError?.(err); }
-					},
+					onSelect: (picked) => { if (!task.signal.aborted) this.activate(picked); },
 				});
 				fragment.appendChild(row);
 				this.rows.push(row);
@@ -285,8 +289,8 @@ export class WorkspaceSpotlightPanel {
 		}
 		if (more) {
 			const next = createWorkspaceElement(this.doc, 'button');
-			next.textContent = tLocale('已开标签 · 加载更多', 'Open tabs · Load more', this.doc);
-			next.onclick = () => this.renderResults(rawQuery, page + 1);
+			next.textContent = view.evidence ? tLocale('加载更多', 'Load more', this.doc) : tLocale('已开标签 · 加载更多', 'Open tabs · Load more', this.doc);
+			next.onclick = () => { if (!task.signal.aborted) this.renderResults(rawQuery, page + 1); };
 			fragment.appendChild(next);
 		}
 		this.listEl.replaceChildren(fragment);
@@ -314,6 +318,19 @@ export class WorkspaceSpotlightPanel {
 		else this.inputEl?.removeAttribute('aria-activedescendant');
 	}
 
+	private activate(picked: SpotlightItemResult, e?: KeyboardEvent): void {
+		if (e?.altKey && picked.id?.startsWith('evidence:') && !picked.secondaryActions?.copyCitation) {
+			this.win.alert(tLocale('此记录没有可核验的原文摘录。', 'No verifiable source excerpt is available.', this.doc));
+			return;
+		}
+		const fn = (e?.ctrlKey || e?.metaKey) && picked.secondaryActions?.citeWord
+			? picked.secondaryActions.citeWord
+			: (e?.altKey && picked.secondaryActions?.copyCitation ? picked.secondaryActions.copyCitation : picked.action);
+		if (!picked.id || !isProjectNavigation(picked)) this.close();
+		try { void Promise.resolve(fn()).catch((err) => { (globalThis as any).Zotero?.logError?.(err); }); }
+		catch (err) { (globalThis as any).Zotero?.logError?.(err); }
+	}
+
 	private handleKeydown(e: KeyboardEvent): void {
 		if (e.isComposing || e.keyCode === 229) return;
 		if (this.timer && this.inputEl && ['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) {
@@ -333,14 +350,7 @@ export class WorkspaceSpotlightPanel {
 		} else if (e.key === 'Enter') {
 			e.preventDefault();
 			const picked = this.results[this.activeIndex];
-			if (picked) {
-				const fn = (e.ctrlKey || e.metaKey) && picked.secondaryActions?.citeWord
-					? picked.secondaryActions.citeWord
-					: (e.altKey && picked.secondaryActions?.copyCitation ? picked.secondaryActions.copyCitation : picked.action);
-				this.close();
-				try { void Promise.resolve(fn()).catch((err) => { (globalThis as any).Zotero?.logError?.(err); }); }
-				catch (err) { (globalThis as any).Zotero?.logError?.(err); }
-			}
+			if (picked) this.activate(picked, e);
 		}
 	}
 }

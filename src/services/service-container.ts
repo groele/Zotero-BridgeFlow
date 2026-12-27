@@ -1,3 +1,4 @@
+import { writeVerifiedBackup } from './safe-io.ts';
 import { NativeWordWindows } from './native-word-windows.ts';
 import { tLocale } from '../kernel/locale.ts';
 import type { PluginKernel } from '../kernel/plugin-kernel.ts';
@@ -18,6 +19,7 @@ import type { VisualNotesDataSource } from './shared-reading-notes.ts';
 import { Win32BridgeService } from './win32-bridge.ts';
 
 export class ServiceContainer {
+	public readonly writeVerifiedBackup = writeVerifiedBackup;
 	public readonly csl: CslFormattingEngine;
 	public readonly clipboard: UnifiedClipboardService;
 	public readonly history: CitationHistoryStore;
@@ -32,6 +34,8 @@ export class ServiceContainer {
 
 	private readonly kernel: PluginKernel;
 	private cacheRootApplied = false;
+	private disposed = false;
+	private initialization?: Promise<void>;
 	private fallbackDataSource?: VisualNotesDataSource;
 
 	constructor(kernel: PluginKernel) {
@@ -59,7 +63,12 @@ export class ServiceContainer {
 		return this.fallbackDataSource;
 	}
 
-	async init(): Promise<void> {
+	init(): Promise<void> {
+		if (this.disposed || this.kernel.isDisposed) return Promise.resolve();
+		return this.initialization ??= this.initialize();
+	}
+
+	private async initialize(): Promise<void> {
 		this.syncHistoryConfig();
 		await Promise.all([
 			this.history.init(),
@@ -68,7 +77,7 @@ export class ServiceContainer {
 			this.figureBookmarks.ensureLoaded(),
 			this.research.ensureLoaded(),
 		]);
-		if (this.kernel.isDisposed) return;
+		if (this.disposed || this.kernel.isDisposed) return;
 
 		this.kernel.disposables.add(
 			this.kernel.notifier.subscribe(['item'], (ev) => {
@@ -120,17 +129,27 @@ export class ServiceContainer {
 	}
 
 	dispose(): void {
-		this.panePositions.dispose();
-		this.itemPanes.unregisterAll();
-		this.history.dispose();
-		this.ratings.dispose();
-		this.reminders.dispose();
-		this.csl.clearCache();
-		this.win32.dispose();
-		disposePdfCoverService();
-		resetSharedAnnotationLinkIndex();
-		this.briefNoteUndo.clear();
+		if (this.disposed) return;
+		this.disposed = true;
+		const actions = [
+			() => this.panePositions.dispose(), () => this.itemPanes.unregisterAll(),
+			() => this.history.dispose(), () => this.ratings.dispose(), () => this.reminders.dispose(),
+			() => this.csl.clearCache(), () => this.win32.dispose(), disposePdfCoverService,
+			resetSharedAnnotationLinkIndex, () => this.briefNoteUndo.clear(),
+		];
+		for (const release of actions) {
+			try { release(); } catch (err) { this.kernel.logger.error('services:dispose', err); }
+		}
 		this.fallbackDataSource = undefined;
+	}
+
+	async finishPendingWrites() {
+		const results = await Promise.allSettled([
+			this.history.whenIdle(), this.research.whenIdle(), this.figureBookmarks.whenIdle(),
+		]);
+		for (const result of results) {
+			if (result.status === 'rejected') this.kernel.logger.error('services:flush', result.reason);
+		}
 	}
 
 	clearPdfCoverCache(): Promise<boolean> {

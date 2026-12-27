@@ -1,3 +1,5 @@
+import { discardReminderPage, showReminderPage } from './reminder-pages.ts';
+import { setPanelText, setPanelProperty } from './panel-text.ts';
 import type { ReminderItemRecord, ReminderSectionViewModel } from './word-cite-reminders-model.ts';
 import { createWordCiteSvgIcon } from './word-cite-styles.ts';
 
@@ -97,6 +99,9 @@ export const REMINDERS_CARD_CSS = `
 	font-size: 10px; line-height: 1.35; color: var(--zbf-wc-fg-muted);
 	min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.zbf-wc-rem-pages { display: flex; justify-content: space-between; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 12px; }
+.zbf-wc-rem-pages input { width: 4.5em; min-width: 0; font: inherit; }
+.zbf-wc-rem-pages button { margin: 0; padding: 3px 5px; font: inherit; }
 .zbf-wc-rem-list {
 	box-sizing: border-box; display: grid; gap: 5px; max-height: 215px;
 	overflow-x: hidden; overflow-y: auto; min-width: 0; max-width: 100%;
@@ -181,10 +186,12 @@ export function createReminderCardDom(
 	bodyEl.append(toolbar, listEl);
 
 	root.append(headBtn, bodyEl);
-	return {
+	const refs = {
 		root, headBtn, badgeEl, titleEl, subHintEl, arrowEl,
 		bodyEl, filterBar, activeFilterBtn, ignoredFilterBtn, hintEl, listEl,
 	};
+	signal.addEventListener('abort', () => discardReminderPage(refs), { once: true });
+	return refs;
 }
 
 export function renderReminderCardDom(
@@ -194,30 +201,31 @@ export function renderReminderCardDom(
 	zh: boolean,
 	cb: Pick<ReminderDomCallbacks, 'onLocateItem' | 'onOpenItem' | 'onIgnoreItem' | 'onRestoreItem'>,
 ): void {
-	refs.root.hidden = !model.visible;
-	if (!model.visible) return;
+	setPanelProperty(refs.root, 'hidden', !model.visible);
+	if (!model.visible) return discardReminderPage(refs);
 
 	refs.root.classList.toggle('is-closed', !model.expanded);
 	refs.root.classList.toggle('is-warn', model.headerBadgeTone === 'warn');
-	refs.headBtn.setAttribute('aria-expanded', String(model.expanded));
-	refs.badgeEl.textContent = model.headerBadge;
+	if (refs.headBtn.getAttribute?.('aria-expanded') !== String(model.expanded)) refs.headBtn.setAttribute('aria-expanded', String(model.expanded));
+	setPanelText(refs.badgeEl, model.headerBadge);
 	refs.badgeEl.classList.toggle('is-warn', model.headerBadgeTone === 'warn');
 	refs.badgeEl.classList.toggle('is-ok', model.headerBadgeTone === 'ok');
-	refs.titleEl.textContent = model.headerTitle;
-	refs.subHintEl.hidden = !model.headerActionHint;
-	refs.subHintEl.textContent = model.headerActionHint;
-	refs.bodyEl.hidden = !model.expanded;
-	if (!model.expanded) return;
+	setPanelText(refs.titleEl, model.headerTitle);
+	setPanelProperty(refs.subHintEl, 'hidden', !model.headerActionHint);
+	setPanelText(refs.subHintEl, model.headerActionHint);
+	setPanelProperty(refs.bodyEl, 'hidden', !model.expanded);
+	if (!model.expanded) return discardReminderPage(refs);
 
-	refs.activeFilterBtn.textContent = model.activeTabLabel;
+	setPanelText(refs.activeFilterBtn, model.activeTabLabel);
 	refs.activeFilterBtn.classList.toggle('is-active', model.filter === 'active');
-	refs.ignoredFilterBtn.textContent = model.ignoredTabLabel;
+	setPanelText(refs.ignoredFilterBtn, model.ignoredTabLabel);
 	refs.ignoredFilterBtn.classList.toggle('is-active', model.filter === 'ignored');
-	refs.hintEl.textContent = zh ? '点击条目定位' : 'Click to locate';
+	setPanelText(refs.hintEl, zh ? '点击条目定位' : 'Click to locate');
 	refs.hintEl.title = model.scopeHint;
 
-	clearChildren(refs.listEl);
 	if (model.rows.length === 0) {
+		discardReminderPage(refs);
+		clearChildren(refs.listEl);
 		const isCleanOk = model.headerBadgeTone === 'ok' && model.filter === 'active' && model.ignoredCount === 0 && model.checkedCount > 0;
 		const empty = createEl(doc, 'div', `zbf-wc-rem-empty${isCleanOk ? ' is-ok' : ''}`);
 		empty.textContent = model.emptyText;
@@ -225,7 +233,13 @@ export function renderReminderCardDom(
 		return;
 	}
 
-	for (const rec of model.rows) {
+	showReminderPage(refs, model, zh, cb, (rows, actions, signal) => renderRows(doc, refs, rows, zh, actions, signal));
+}
+
+function renderRows(doc: Document, refs: ReminderCardDomRefs, rows: readonly ReminderItemRecord[], zh: boolean,
+	cb: Pick<ReminderDomCallbacks, 'onLocateItem' | 'onOpenItem' | 'onIgnoreItem' | 'onRestoreItem'>, signal: AbortSignal) {
+	clearChildren(refs.listEl);
+	for (const rec of rows) {
 		const clickable = !rec.ignored;
 		const row = createEl(doc, 'div', `zbf-wc-rem-row${clickable ? ' is-clickable' : ''}`);
 		if (clickable) {
@@ -257,7 +271,7 @@ export function renderReminderCardDom(
 					single.addEventListener('click', ev => {
 						ev.stopPropagation();
 						(rec.ignored ? cb.onRestoreItem : cb.onIgnoreItem)({ ...rec, ignoreKeys: [key] });
-					});
+					}, { signal });
 					pill.appendChild(single);
 				}
 			}
@@ -277,7 +291,7 @@ export function renderReminderCardDom(
 			ev.stopPropagation?.();
 			if (rec.ignored) cb.onRestoreItem(rec);
 			else cb.onIgnoreItem(rec);
-		});
+		}, { signal });
 		foot.append(src, actBtn);
 		if (cb.onOpenItem) {
 			const openBtn = createEl(doc, 'button', 'zbf-wc-rem-act');
@@ -287,7 +301,7 @@ export function renderReminderCardDom(
 			openBtn.addEventListener('click', (ev: Event) => {
 				ev.stopPropagation?.();
 				cb.onOpenItem?.(rec.itemID);
-			});
+			}, { signal });
 			foot.appendChild(openBtn);
 		}
 
@@ -296,13 +310,13 @@ export function renderReminderCardDom(
 			row.addEventListener('click', (ev: Event) => {
 				if ((ev.target as HTMLElement | null)?.closest?.('button')) return;
 				cb.onLocateItem(rec.itemID);
-			});
+			}, { signal });
 			row.addEventListener('keydown', (ev: KeyboardEvent) => {
 				if (ev.target === row && (ev.key === 'Enter' || ev.key === ' ')) {
 					ev.preventDefault?.();
 					cb.onLocateItem(rec.itemID);
 				}
-			});
+			}, { signal });
 		}
 		refs.listEl.appendChild(row);
 	}

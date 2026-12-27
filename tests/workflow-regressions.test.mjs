@@ -144,6 +144,12 @@ test('annotation search defers page parsing, narrows completed scans and cancels
 test('large workspace exports and restores a checked JSON file above 32 MiB, preserving the recovery copy',async t=>{
 	const store=new WorkspaceStateStore({get:()=>''});
 	const files=new Map(),names=['bundle.json','bundle.json','recovery.json'];
+	// Explicitly model an empty, readable profile. Missing IOUtils means the
+	// research cache is unavailable, and must block backup instead.
+	withGlobal(t,'IOUtils',{
+		exists:async p=>files.has(p),readUTF8:async p=>files.get(p),
+		writeUTF8:async (p,s)=>files.set(p,s)
+	});
 	class Picker {returnOK=0;modeOpen=0;modeSave=1;init(){} async show(){this.file=names.shift();return 0;}}
 	withGlobal(t,'ChromeUtils',{importESModule:()=>({FilePicker:Picker})});
 	withGlobal(t,'Zotero',{File:{putContentsAsync:async(p,s)=>files.set(p,s),getContentsAsync:async p=>files.get(p)}});
@@ -166,4 +172,15 @@ test('large workspace exports and restores a checked JSON file above 32 MiB, pre
 	assert.ok(store.state.remarks['item:1']===text);
 	assert.equal(store.state.remarks['item:2'],'河流 🌊'.repeat(512));
 	assert.equal(JSON.parse((await decodeBundle(files.get('recovery.json'),win)).notes).state.remarks['item:1'],'before');
+});
+
+test('missing research cache access blocks backup without creating an empty replacement',async t=>{
+	const store=new WorkspaceStateStore({get:()=>''});
+	let writes=0;
+	class Picker {returnOK=0; modeSave=1; init(){} async show(){this.file='unchecked.json';return 0;}}
+	withGlobal(t,'ChromeUtils',{importESModule:()=>({FilePicker:Picker})});
+	withGlobal(t,'IOUtils',undefined);
+	withGlobal(t,'Zotero',{File:{putContentsAsync:async()=>{writes++;}}});
+	await assert.rejects(backupCenter({crypto:globalThis.crypto,TextEncoder},store,false),/Research records could not be read safely/);
+	assert.equal(writes,0);
 });

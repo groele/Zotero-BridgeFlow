@@ -57,6 +57,7 @@ export function bindPreferenceActions(
 		fn(mw, app);
 	};
 
+	const layoutError = (reason?: string) => status('ws-disk-error', reason || 'Workspace layout could not be saved');
 	const showWriteError = (reason?: string) => {
 		const status = doc.getElementById('zbf-prefs-status');
 		status?.setAttribute('data-l10n-args', JSON.stringify({ reason: reason || '' }));
@@ -75,39 +76,29 @@ export function bindPreferenceActions(
 		const cache = app?.services?.reminders;
 		if (!await cache?.clearAll()) { showWriteError(cache?.lastError); return; }
 		app?.wordCite?.refreshPanel?.();
-		setStatusFeedback(doc, 'zbf-prefs-status-reminders-restored', 'Restored all ignored metadata reminders');
+		status('reminders-restored', 'Restored all ignored metadata reminders');
 	};
 	onBtn('zbf-btn-restore-reminders', clearIgnoredReminders);
 	onBtn('zbf-clear-ignored-reminders', clearIgnoredReminders);
 
-	onBtn('zbf-clear-workspace-state', () => {
+	onBtn('zbf-clear-workspace-state', async () => {
 		if (!confirmMsg(
 			'确定要清空所有工作区分组、固定状态与已保存会话快照吗？（不影响阅读时长、简记与星级评价，此操作不可撤销）',
 			'Clear all workspace groups, pinned states, and saved session snapshots? (Reading progress, brief notes, and ratings are preserved; this cannot be undone.)',
 		)) return;
 		const app = getApp();
 		const store = app?.workspace?.store;
-		if (store?.clearWorkspaceLayout) {
-			const cleared = store.clearWorkspaceLayout();
-			syncWorkspacePersistStatus(doc, store);
-			if (!cleared) {
-				if (store.persistenceStatus === 'disk-error') {
-					setStatusFeedback(doc, 'zbf-prefs-status-ws-disk-error', store.lastError || 'Workspace layout could not be saved');
-				} else {
-					setStatusFeedback(doc, 'zbf-prefs-status-ws-readonly', 'Workspace layout stayed read-only; an empty layout was not saved');
-				}
-				return;
-			}
-		} else {
-			try { prefs.set('workspace.document', ''); }
-			catch (error) {
-				setStatusFeedback(doc, 'zbf-prefs-status-ws-disk-error', error instanceof Error ? error.message : 'Workspace layout could not be saved');
-				return;
-			}
+		if (!store?.clearWorkspaceLayout) { layoutError(); return; }
+		const cleared = await store.clearWorkspaceLayout();
+		if (getApp() !== app || targetWin?.closed) return;
+		syncWorkspacePersistStatus(doc, store);
+		if (!cleared) {
+			if (store.readOnlyGuard || store.legacyMigrationPending) status('ws-readonly', 'Workspace layout stayed read-only; an empty layout was not saved');
+			else layoutError(store.lastError);
+			return;
 		}
 		app?.workspace?.refreshAllWindows?.();
 		status('ws-cleared');
-		if (store) syncWorkspacePersistStatus(doc, store);
 	});
 
 	const openPicker = () => {
@@ -117,19 +108,20 @@ export function bindPreferenceActions(
 	};
 
 	const exportJsonBackup = async (title: string, defaultName: string, json: string | undefined, statusId: string) => {
-		if (!json) return;
+		if (!json) return showWriteError();
 		try {
 			const picker = openPicker();
-			if (!picker) return;
+			if (!picker) return showWriteError();
 			picker.init(targetWin, title, picker.modeSave ?? 1);
 			picker.appendFilter(tLocale('JSON 文件', 'JSON Files', doc), '*.json');
 			picker.defaultString = defaultName;
 			const rv = await picker.show();
 			if ((rv === picker.returnOK || rv === picker.returnReplace) && picker.file) {
-				await (globalThis as any).Zotero?.File?.putContentsAsync?.(picker.file, json);
-				setStatusFeedback(doc, statusId, tLocale('已导出 JSON 备份','JSON backup exported',doc));
+				if (targetWin?.closed) return;
+				await getApp().services.writeVerifiedBackup(picker.file, json);
+				if (!targetWin?.closed) setStatusFeedback(doc, statusId, '✓');
 			}
-		} catch { /* ignore */ }
+		} catch { if (!targetWin?.closed) showWriteError(); }
 	};
 
 	const jsonExports: ReadonlyArray<[string, string, string, string, () => string | undefined, string]> = [
@@ -144,13 +136,16 @@ export function bindPreferenceActions(
 		});
 	}
 
-	onBtn('zbf-clear-reading-notes', () => {
+	onBtn('zbf-clear-reading-notes', async () => {
 		if (!confirmMsg(
 			'确定要清空所有文献的累计阅读时长与热力图记录吗？（不影响工作区分组与条目简记 Note，此操作不可撤销）',
 			'Clear all reading duration and heatmap records? (Workspace groups and brief notes are preserved; this cannot be undone.)',
 		)) return;
 		const app = getApp();
-		app?.workspace?.store?.clearReadingProgress?.();
+		const store = app?.workspace?.store;
+		const cleared = await store?.clearReadingProgress?.();
+		if (getApp() !== app || targetWin?.closed) return;
+		if (!cleared) { showWriteError(store?.readingCache?.lastError); return; }
 		app?.workspace?.refreshAllWindows?.();
 		app?.visualNotes?.refreshLibraryViews?.();
 		status('reading-cleared');

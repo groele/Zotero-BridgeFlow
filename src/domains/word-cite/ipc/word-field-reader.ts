@@ -10,11 +10,29 @@ function Send-WordData($value) {
     $out.Write($bytes)
     $out.Flush()
 }
+function Assert-SourceDocument {
+    $active = $word.ActiveDocument
+    if (!$active -or [string]$active.FullName -cne $source -or [string]$doc.FullName -cne $source) {
+        Send-WordData @{ changed = $true }
+        exit 1
+    }
+}
 try {
     $word = [Runtime.InteropServices.Marshal]::GetActiveObject('Word.Application')
     $doc = $word.ActiveDocument
     if (!$doc) { exit 1 }
+    $source = [string]$doc.FullName
+    if (!$source) { exit 1 }
     while ($op = [Console]::ReadLine()) {
+        Assert-SourceDocument
+        if ($op.StartsWith('metadata:')) {
+            $expected = [Uri]::UnescapeDataString($op.Substring(9))
+            if (![string]::Equals($source, $expected, [StringComparison]::OrdinalIgnoreCase)) {
+                Send-WordData @{ changed = $true }
+                exit 1
+            }
+            $op = 'metadata'
+        }
         if ($op -eq 'metadata') {
             $props = $doc.GetType().InvokeMember('CustomDocumentProperties','GetProperty',$null,$doc,$null)
             $data = ''
@@ -23,17 +41,42 @@ try {
                 catch { break }
                 $data += [string][System.__ComObject].InvokeMember('Value','GetProperty',$null,$prop,$null)
             }
-            Send-WordData $data
+            Assert-SourceDocument
+            Send-WordData @{ data = $data; name = [string]$doc.Name }
         } elseif ($op -eq 'fields') {
             $codes = [Collections.Generic.List[string]]::new()
-            foreach ($story in $doc.StoryRanges) {
-                if ($story.StoryType -notin 1,2,3) { continue }
-                foreach ($field in $story.Fields) {
-                    if ($field.Type -ne 81) { continue }
+            $stories = $doc.StoryRanges
+            $storyCount = $stories.Count
+            $seenStories = 0
+            $main = $false
+            $scanned = @{}
+            foreach ($story in $stories) {
+                $seenStories++
+                $type = $story.StoryType
+                if (!$type) { exit 1 }
+                if ($type -notin 1,2,3) { continue }
+                if ($type -eq 1) { $main = $true }
+                $fields = $story.Fields
+                $count = $fields.Count
+                if ($null -eq $count) { exit 1 }
+                $scanned[$type] = @{ fields = $fields; count = $count }
+                $seen = 0
+                foreach ($field in $fields) {
+                    $seen++
+                    $fieldType = $field.Type
+                    if ($null -eq $fieldType) { exit 1 }
+                    if ($fieldType -ne 81) { continue }
                     $code = $field.Code.Text.Trim()
-                    if ($code -match '^(?:ADDIN\s+)?ZOTERO_') { $codes.Add($code) }
+                    if (!$code) { exit 1 }
+                    if ($code -match '^(?:ADDIN\s+)?(?:ZOTERO(?:_|\b)|ITEM\s+CSL_|CITATION\b)') { $codes.Add($code) }
                 }
+                if ($seen -ne $count -or $fields.Count -ne $count) { Send-WordData @{ changed = $true }; exit 1 }
             }
+            if (!$main -or $seenStories -ne $storyCount -or $stories.Count -ne $storyCount) { exit 1 }
+            foreach ($entry in $scanned.Values) {
+                if ($entry.fields.Count -ne $entry.count) { Send-WordData @{ changed = $true }; exit 1 }
+            }
+            Assert-SourceDocument
             Send-WordData $codes.ToArray()
         } else { exit 1 }
     }
@@ -53,7 +96,10 @@ interface ReaderRuntime {
 	Services: { env: { get(name: string): string } };
 }
 
+export class WordDocumentChanged extends Error {}
+
 export async function openWordFieldReader(signal: AbortSignal, runtime = globalThis as unknown as ReaderRuntime) {
+	signal.throwIfAborted();
 	const { Subprocess } = runtime.ChromeUtils.importESModule('resource://gre/modules/Subprocess.sys.mjs');
 	const root = runtime.Services.env.get('SystemRoot');
 	if (!/^[a-z]:\\/i.test(root)) throw new Error('Missing Windows system path');
@@ -61,18 +107,34 @@ export async function openWordFieldReader(signal: AbortSignal, runtime = globalT
 		command: root + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
 		arguments: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', COM_READER], stderr: 'pipe',
 	});
-	const stop = () => { void proc.kill().catch(() => {}); };
+	let stopping: Promise<unknown> | undefined;
+	const stop = () => { stopping ??= proc.kill().catch(() => {}); };
 	if (signal.aborted) { stop(); throw new Error('Read cancelled'); }
 	signal.addEventListener('abort', stop, { once: true });
-	async function request(op: 'metadata' | 'fields') {
-		await proc.stdin.write(op + '\n');
+	async function request(op: 'metadata' | 'fields', expectedPath?: string) {
+		signal.throwIfAborted();
+		const source = op === 'metadata' && expectedPath ? ':' + encodeURIComponent(expectedPath) : '';
+		await proc.stdin.write(op + source + '\n');
 		const size = await proc.stdout.readUint32();
-		if (!size || size > 64 * 1024 * 1024) throw new Error('Invalid Word response');
-		return proc.stdout.readJSON(size);
+		if (!Number.isInteger(size) || size <= 0 || size > 64 * 1024 * 1024) throw new Error('Invalid Word response');
+		const result = await proc.stdout.readJSON(size);
+		signal.throwIfAborted();
+		if (result && typeof result === 'object' && 'changed' in result && result.changed === true) {
+			throw new WordDocumentChanged();
+		}
+		return result;
 	}
+	let documentName = '';
 	return {
-		async getDocumentData() {
-			const data = await request('metadata');
+		get documentName() { return documentName; },
+		async getDocumentData(expectedPath?: string) {
+			const data = await request('metadata', expectedPath);
+			if (data && typeof data === 'object' && 'name' in data && typeof data.name === 'string' &&
+				data.name.trim() && 'data' in data && typeof data.data === 'string') {
+				documentName = data.name;
+				return data.data;
+			}
+			documentName = '';
 			if (typeof data !== 'string') throw new Error('Invalid document data');
 			return data;
 		},
@@ -83,8 +145,12 @@ export async function openWordFieldReader(signal: AbortSignal, runtime = globalT
 			return codes.map((code: string) => ({ getCode: () => code }));
 		},
 		async cleanup() {
-			signal.removeEventListener('abort', stop);
-			try { await proc.stdin.close(); } finally { await proc.kill(); }
+			try { if (!stopping) await proc.stdin.close(); }
+			finally {
+				signal.removeEventListener('abort', stop);
+				stop();
+				await stopping;
+			}
 		},
 	};
 }

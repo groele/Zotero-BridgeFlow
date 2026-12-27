@@ -1,3 +1,4 @@
+import { makeAbortController } from './kernel/abort-controller.ts';
 import { CiteBadgeBridge } from './bridges/cite-badge-bridge.ts';
 import { CopyHistoryBridge } from './bridges/copy-history-bridge.ts';
 import { FigurePaletteBridge } from './bridges/figure-palette-bridge.ts';
@@ -21,6 +22,7 @@ import { validateWorkspaceBackup } from './domains/workspace/store/validate-back
 import { bindBackupSettings } from './prefs/backup-settings.ts';
 import { sweepBridgeFlowCacheDirectory } from './services/cache-hygiene.ts';
 import { probeHostCapabilities, type HostCapabilitiesSnapshot } from './services/host/host-capabilities.ts';
+import { finishCacheOperations } from './services/cache-transactions.ts';
 import { ServiceContainer } from './services/service-container.ts';
 
 export class BridgeFlowApp {
@@ -40,6 +42,9 @@ export class BridgeFlowApp {
 	public readonly colorStudio: ColorStudioDomainModule;
 	public readonly images: ImagesDomainModule;
 	public _ftlRegistered = false;
+	private readonly lifetime = makeAbortController();
+	private starting?: Promise<void>;
+	private closing?: Promise<void>;
 
 	constructor(options: { prefAdapter?: HostPrefsAdapter } = {}) {
 		this.kernel = new PluginKernel(options);
@@ -76,13 +81,22 @@ export class BridgeFlowApp {
 		this.kernel.init(info);
 	}
 
-	async start(): Promise<void> {
+	start(): Promise<void> {
+		if (this.kernel.isDisposed || this.lifetime.signal.aborted) return Promise.resolve();
+		return this.starting ??= Promise.resolve().then(() => this.initialize()).catch(async error => {
+			await this.shutdown();
+			throw error;
+		});
+	}
+
+	private async initialize(): Promise<void> {
 		if (this.kernel.isDisposed) return;
 		if (await this.backup.resumeRestore()) this.workspace.store.load();
 		if (this.kernel.isDisposed) return;
 		await Promise.all([this.services.init(), this.workspace.initPersistence()]);
 		if (this.kernel.isDisposed) return;
-		void sweepBridgeFlowCacheDirectory(this.kernel.prefs.get('inspector.lookup.cacheDirectory'));
+		void sweepBridgeFlowCacheDirectory(this.kernel.prefs.get('inspector.lookup.cacheDirectory'), this.lifetime.signal)
+			.catch(error => this.kernel.logger.error('cache:maintenance', error));
 		await this.kernel.start();
 		if (!this.kernel.isDisposed) this.backup.start();
 	}
@@ -100,11 +114,25 @@ export class BridgeFlowApp {
 	}
 
 	shutdown(): Promise<void> {
-		const finishing = this.backup.stop();
-		this.kernel.shutdown();
-		this.workspace.flushPendingNotes();
-		this.services.dispose();
-		return Promise.all([finishing, this.wordCite.finishPendingWrites()]).then(() => {});
+		if (this.closing) return this.closing;
+		const pending: Promise<unknown>[] = [];
+		// Publish the barrier first. Host teardown may itself trigger shutdown.
+		this.closing = Promise.resolve().then(async () => {
+			const settled = await Promise.allSettled(pending);
+			for (const result of settled) {
+				if (result.status === 'rejected') this.kernel.logger.error('shutdown:flush', result.reason);
+			}
+			await finishCacheOperations();
+		});
+		this.lifetime.abort();
+		for (const stop of [
+			() => this.backup.stop(), () => this.kernel.shutdown(), () => this.workspace.flushPendingNotes(),
+			() => this.services.dispose(), () => this.wordCite.finishPendingWrites(), () => this.services.finishPendingWrites(),
+		]) {
+			try { pending.push(Promise.resolve(stop())); }
+			catch (error) { this.kernel.logger.error('shutdown:stop', error); }
+		}
+		return this.closing;
 	}
 }
 

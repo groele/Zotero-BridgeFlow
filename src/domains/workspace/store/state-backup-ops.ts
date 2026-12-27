@@ -1,5 +1,5 @@
 import {
-	pickBriefNotesState, pickReadingProgressState,
+	pickBriefNotesState, pickReadingNotesState, pickReadingProgressState, pickWorkspaceLayoutState,
 	readBackup, readBriefNotesBackup, readReadingProgressBackup, readWorkspace,
 } from './workspace-schema.ts';
 import {
@@ -7,6 +7,8 @@ import {
 } from './workspace-session-ops.ts';
 import { mergePageSeconds } from '../../../services/reading-stats.ts';
 import { MAX_MANUAL_SESSIONS, type TabReadingProgress, type WorkspaceState } from '../types.ts';
+import type { UnifiedPrefService } from '../../../kernel/pref-service.ts';
+import type { WorkspaceStateStore } from './state-store.ts';
 
 export const createEmptyWorkspaceState = (): WorkspaceState => ({
 	version: 2, groups: [], collapsed: [], pinnedKeys: [], sleepingKeys: [],
@@ -15,6 +17,42 @@ export const createEmptyWorkspaceState = (): WorkspaceState => ({
 });
 
 export type WorkspacePersistenceStatus = 'ok' | 'read-only' | 'disk-error';
+
+function withCurrentNotes(layout: WorkspaceState, current: WorkspaceState): WorkspaceState {
+	const { briefNoteEntries } = current;
+	return { ...layout, ...pickReadingNotesState(current), ...(briefNoteEntries ? { briefNoteEntries } : {}) };
+}
+
+/** One verified replacement. A queued autosave must not put the pre-clear snapshot back. */
+export async function clearStoredLayout(store: WorkspaceStateStore, prefs: UnifiedPrefService): Promise<boolean> {
+	if (store.readOnlyGuard || store.legacyMigrationPending) return false;
+	const previous = pickWorkspaceLayoutState(store.state);
+	const empty = createEmptyWorkspaceState();
+	const serialized = JSON.stringify(empty);
+	const oldPref = prefs.get('workspace.document');
+	try {
+		prefs.set('workspace.document', serialized);
+		store.diskCache.dispose();
+		const cleared = withCurrentNotes(createEmptyWorkspaceState(), store.state);
+		store.state = cleared;
+		const saved = await store.diskCache.flushNow(empty, undefined, true).catch(() => false);
+		if (!saved) {
+			// Preserve edits made by other windows during IO, including independent notes and reading.
+			if (store.state === cleared && JSON.stringify(pickWorkspaceLayoutState(cleared)) === serialized) {
+				store.state = withCurrentNotes(previous, cleared);
+				if (prefs.get('workspace.document') === serialized) prefs.set('workspace.document', oldPref);
+			}
+			throw new Error(store.diskCache.lastError || 'Workspace clear not verified');
+		}
+		store.persistenceStatus = 'ok';
+		store.lastError = '';
+		return true;
+	} catch (error) {
+		store.persistenceStatus = 'disk-error';
+		store.lastError = error instanceof Error ? error.message : String(error);
+		return false;
+	}
+}
 
 export function loadWorkspaceFromRaw(
 	raw: string | undefined,

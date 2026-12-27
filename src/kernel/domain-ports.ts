@@ -69,6 +69,8 @@ export interface WorkspacePort {
 		targetAttID: number,
 		parentID: number,
 	): () => void;
+	captureAnnotation?(win: Window, annotationID: number, chooseProject?: boolean): Promise<boolean>;
+	getEvidenceProject?(win: Window, libraryID: number): string | undefined;
 	openResearchDesk?(win?: Window, seed?: FigureLibrarySeed): boolean;
 	openFigureLibrary?(win?: Window, seed?: FigureLibrarySeed): boolean;
 	isFigureBookmarked?(query: FigureBookmarkQuery): boolean;

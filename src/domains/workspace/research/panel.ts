@@ -29,6 +29,15 @@ export function createPanel(win:Window) {
 	#zbf-research-desk :is(input,select,button):focus-visible{outline:2px solid var(--accent-blue,Highlight);outline-offset:1px}
 	#zbf-research-desk nav{padding-block:10px;border-block:1px solid light-dark(#0001,#fff2)}
 	#zbf-research-desk button[aria-pressed=true]{background:light-dark(#e9f1ff,#243952);color:light-dark(#1c559e,#b5d7ff);font-weight:600}
+	#zbf-research-desk:has(.zbf-snapshot) .zbf-evidence-filter{display:none}
+	#zbf-research-desk .zbf-source-context{font-size:13px;line-height:1.55;overflow-wrap:anywhere;color:var(--fill-secondary,GrayText)}
+	#zbf-research-desk .zbf-snapshot label:first-child{grid-column:1/-1;max-width:320px}
+	#zbf-research-desk .zbf-snapshot textarea{display:block;width:100%;min-height:128px;resize:vertical;padding:12px;line-height:1.6;background:Canvas;border:1px solid color-mix(in srgb,CanvasText 24%,transparent)}
+	#zbf-research-desk .zbf-snapshot textarea[readonly]{background:light-dark(#f4f7fa,#252932);border-inline-start:3px solid light-dark(#4574ae,#8fb9ee)}
+	#zbf-research-desk .zbf-snapshot-details{margin-block:14px;border-block-start:1px solid light-dark(#0002,#fff3);overflow-wrap:anywhere}
+	#zbf-research-desk .zbf-snapshot-details summary{padding-block:12px;font-weight:600;cursor:pointer}
+	#zbf-research-desk .zbf-snapshot-actions button:first-child{background:light-dark(#215fad,#a7cbff);color:light-dark(white,#122339);padding-inline:16px}
+	@media(max-width:750px){#zbf-research-desk :is(.zbf-snapshot,.zbf-snapshot-details article){grid-template-columns:minmax(0,1fr)}}
 	#zbf-research-desk .zbf-evidence-filter{order:1;flex-basis:100%;margin:2px 0 0}
 	#zbf-research-desk .zbf-evidence-filter input{flex:1;max-width:330px}
 	#zbf-research-desk nav:has([data-manuscripts][aria-pressed=true]) .zbf-evidence-filter{display:none}

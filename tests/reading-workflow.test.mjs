@@ -47,10 +47,14 @@ test('clearing stores waits for recovery copy and retries after a partial disk w
 	for (const cache of [new ItemRatingsDiskCache('test'), new MetadataRemindersDiskCache('test')]) {
 		const files = new Map();
 		let fail = true;
-		globalThis.IOUtils = { writeUTF8: async (path, text) => {
-			if (path === cache.getBackupFilePath() && fail) throw Error('disk full');
-			files.set(path, text);
-		} };
+		globalThis.IOUtils = {
+			exists: async path => files.has(path),
+			readUTF8: async path => files.get(path),
+			writeUTF8: async (path, text) => {
+				if (path === cache.getBackupFilePath() && fail) throw Error('disk full');
+				files.set(path, text);
+			},
+		};
 		assert.equal(await cache.clearAll(), false);
 		assert.match(cache.lastError, /disk full/);
 		fail = false;

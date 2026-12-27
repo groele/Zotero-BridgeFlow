@@ -316,15 +316,18 @@ export function resolveContextMenuAnnotationItem(rawId: unknown, reader?: any): 
 	if (!zotero?.Items) return null;
 	const rawStr = String(rawId ?? '').trim();
 	if (!rawStr) return null;
-	if (/^\d+$/.test(rawStr)) {
-		const byNum = zotero.Items.get?.(Number(rawStr));
-		if (byNum && !byNum.deleted) return byNum;
-	}
-	const parentAtt = Number(reader?.itemID) > 0 ? zotero.Items.get?.(Number(reader.itemID)) : null;
+	const attID = Number(reader?.itemID);
+	const parentAtt = attID > 0 ? zotero.Items.get?.(attID) : null;
+	if (attID > 0 && (!parentAtt || parentAtt.deleted)) return null;
 	const libID = Number(parentAtt?.libraryID || zotero.Libraries?.userLibraryID || 1);
-	const byKey = zotero.Items.getByLibraryAndKey?.(libID, rawStr.toUpperCase());
-	if (byKey && !byKey.deleted) return byKey;
-	return null;
+	// The reader uses eight-character keys, including keys composed entirely of digits.
+	const asKey = typeof rawId === 'string' && /^[A-Z0-9]{8}$/i.test(rawStr);
+	const ann = asKey || !/^\d+$/.test(rawStr)
+		? zotero.Items.getByLibraryAndKey?.(libID, rawStr.toUpperCase())
+		: zotero.Items.get?.(Number(rawStr));
+	if (!ann || ann.deleted) return null;
+	if (parentAtt && (Number(ann.libraryID) !== libID || Number(ann.parentID) !== attID)) return null;
+	return ann;
 }
 
 export function showHostToast(headline: string, message: string): void {

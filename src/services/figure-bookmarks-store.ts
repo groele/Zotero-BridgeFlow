@@ -23,6 +23,7 @@ export class FigureBookmarksStore {
 	private readonly listeners = new Set<() => void>();
 	private readonly inFlight = new Set<string>();
 	private queue: Promise<unknown> = Promise.resolve();
+	whenIdle() { return this.queue; }
 	private loaded = false;
 	private dirty = false;
 	private loadPromise: Promise<void> | null = null;

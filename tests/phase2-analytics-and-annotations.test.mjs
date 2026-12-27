@@ -268,6 +268,8 @@ test('Phase 2.3: Zotero 10 reader page tracking, disk cache merge & title heatma
 	const prevIO = globalThis.IOUtils;
 	globalThis.IOUtils = {
 		makeDirectory: async () => {},
+		exists: async p => Object.hasOwn(writtenJson, p),
+		readUTF8: async p => writtenJson[p],
 		writeUTF8: async (p, content) => { writtenJson[p] = content; },
 	};
 	await diskCache.flushNow(store.state);
@@ -379,13 +381,13 @@ test('Phase 2.4: reading-progress.json & brief-notes.json strict isolation, lega
 	assert.equal('readingProgress' in briefNotesJson.state, false);
 
 	// 2. Three completely independent clears
-	store.clearWorkspaceLayout();
+	assert.equal(await store.clearWorkspaceLayout(), true);
 	assert.equal(store.state.groups.length, 0);
 	assert.equal(store.state.readingProgress['item:808'].readSeconds, 90);
 	assert.equal(store.state.remarks['item:808'], 'Important insight');
 
 	store.createGroup('Keep Group');
-	store.clearReadingProgress();
+	assert.equal(await store.clearReadingProgress(), true);
 	assert.equal(store.state.groups.length, 1);
 	assert.deepEqual(store.state.readingProgress, {});
 	assert.equal(store.state.remarks['item:808'], 'Important insight');

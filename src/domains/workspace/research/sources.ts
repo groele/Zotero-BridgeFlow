@@ -1,10 +1,13 @@
+import { openEvidenceReader } from '../../../services/host/evidence-reader.ts';
+import { tLocale } from '../../../kernel/locale.ts';
 import { itemRef, type Evidence } from '../store/research-data.ts';
-import { openAttachmentReaderTab, resolveActivePaneLibraryID } from '../../../services/host/host-queries.ts';
+import { resolveActivePaneLibraryID } from '../../../services/host/host-queries.ts';
 import type { WorkspaceStateStore } from '../store/state-store.ts';
 
 export interface Paper {
 	id:number; itemType?:string; key:string; libraryID:number; parentItemID?:number; deleted?:boolean;
-	attachmentFilename?:string; annotationType?:string; annotationText?:string; annotationComment?:string; annotationPosition?:string;
+	attachmentFilename?:string; annotationPageLabel?:string; annotationType?:string;
+	fileExists?():Promise<boolean>; getFilePathAsync?():Promise<string | false>; annotationText?:string; annotationComment?:string; annotationPosition?:string;
 	getField?(key:string):string; getAttachments?():number[]; getAnnotations?():Paper[];
 	isPDFAttachment?():boolean; isRegularItem?():boolean;
 }
@@ -18,6 +21,7 @@ export function sources(win:Window) {
 	const pane=host.ZoteroPane;
 	const items=host.Zotero?.Items ?? (globalThis as unknown as Partial<Host>).Zotero?.Items;
 	function find(ref:string) {
+		if (!/^\d+:[a-zA-Z0-9_]+$/.test(ref)) return;
 		const [lib,key]=ref.split(':');
 		if (!key || !Number(lib) || !items?.getByLibraryAndKey) return;
 		const item=items.getByLibraryAndKey(Number(lib),key);
@@ -43,28 +47,87 @@ export function sources(win:Window) {
 			if (!signal.aborted) yield regular(batch);
 		}
 	}
-	async function jump(row:Evidence) {
-		const pdf=find(row.attachment);
-		const parent=pdf ? items?.get?.(pdf.parentItemID || 0) : undefined;
-		if (!pdf || !parent || parent.deleted || itemRef(parent)!==row.item) throw new Error('PDF unavailable');
-		const ann=find(row.annotation);
-		const loc=ann?.parentItemID===pdf.id ? {annotationID:ann.key} : {};
-		if (!await openAttachmentReaderTab(pdf.id,{pageIndex:Math.max(0,Number(row.page)-1),...loc})) throw new Error('Cannot open PDF');
+	async function jump(row: Evidence, valid: () => boolean = () => true) {
+		const t = (zh: string, en: string) => tLocale(zh, en, win.document);
+		const status = await checkEvidenceSource(row, { find });
+		if (!valid()) return;
+		const pdf = find(row.attachment);
+		if (!pdf || status === 'invalid' || status === 'missing-file') {
+			throw new Error(t('原附件缺失或已变化，已保留摘录。', 'The original PDF is unavailable or changed. Your snapshot is preserved.'));
+		}
+		if (status === 'missing-annotation' || status === 'changed') {
+			const reason = status === 'changed'
+				? t('批注已变化，打开当前批注与快照对照？', 'The annotation has changed. Open it to compare with the saved snapshot?')
+				: t('批注已失联，仅打开原附件第 ', 'The annotation is missing. Open the original PDF on page ') + row.page + '?';
+			if (!win.confirm(reason)) throw new Error(t('已取消定位', 'Location cancelled'));
+		}
+		if (!valid()) return;
+		const failed = t('无法定位原文', 'Cannot locate the source');
+		const pageIndex = Number(row.page) - 1;
+		if (row.annotation) {
+			const ann = status === 'missing-annotation' ? undefined : find(row.annotation);
+			if (status !== 'missing-annotation' && ann?.parentItemID !== pdf.id) throw new Error(failed);
+			if (!await openEvidenceReader(pdf.id, ann ? { annotationID: ann.key } : { pageIndex })) throw new Error(failed);
+		} else if (!await openEvidenceReader(pdf.id, { pageIndex })) throw new Error(failed);
 	}
 	return {selected:regular(pane?.getSelectedItems?.() ?? []),find,pdfs,jump,library,byId:(id:number)=>items?.get?.(id),
 		collection:()=>regular(pane?.getSelectedCollections?.()?.[0]?.getChildItems?.() ?? [])};
 }
 export type Sources=ReturnType<typeof sources>;
 export function title(item:Paper) {return item.getField?.('title') || item.attachmentFilename || item.key;}
-export function makeEvidence(project:string,item:Paper,pdf?:Paper,ann?:Paper):Evidence {
-	let page='';
+function physicalPage(ann?: Paper): string {
 	try {
-		const idx=JSON.parse(ann?.annotationPosition || '{}').pageIndex;
-		if (Number.isInteger(idx) && idx>=0) page=String(idx+1);
-	} catch { /* unknown physical page */ }
-	return {project,item:itemRef(item),title:title(item),attachment:itemRef(pdf),page,annotation:itemRef(ann),
-		field:'',value:'',unit:'',source:'',excerpt:[ann?.annotationText,ann?.annotationComment].filter(Boolean).join(' · '),
+		const idx = JSON.parse(ann?.annotationPosition || '{}').pageIndex;
+		if (Number.isSafeInteger(idx) && idx >= 0) return String(idx + 1);
+	} catch { /* Missing or invalid PDF coordinates do not imply page one. */ }
+	return '';
+}
+
+export async function fileStamp(pdf: Paper): Promise<string> {
+	const io = (globalThis as unknown as { IOUtils?: { stat(path: string): Promise<{ size: number; lastModified: number }> } }).IOUtils;
+	if (!io?.stat || !pdf.getFilePathAsync) return '';
+	const path = await pdf.getFilePathAsync();
+	if (!path) throw new Error('PDF unavailable');
+	const stat = await io.stat(path);
+	return [stat.size, stat.lastModified].join('/');
+}
+
+type SourceState = 'ok' | 'changed' | 'missing-annotation' | 'missing-file' | 'invalid';
+export async function checkEvidenceSource(row: Evidence, api: { find(ref: string): Paper | undefined }): Promise<SourceState> {
+	try {
+		const pdf = api.find(row.attachment);
+		const parent = api.find(row.item);
+		if (!pdf?.isPDFAttachment?.() || pdf.deleted || !parent || parent.deleted || parent.isRegularItem?.() === false ||
+			pdf.libraryID !== parent.libraryID || pdf.parentItemID !== parent.id || itemRef(parent) !== row.item ||
+			itemRef(pdf) !== row.attachment || row.filename && row.filename !== pdf.attachmentFilename ||
+			!/^([1-9]\d*)$/.test(row.page) || !Number.isSafeInteger(Number(row.page))) return 'invalid';
+		if (pdf.fileExists && !await pdf.fileExists()) return 'missing-file';
+		if (row.fileStamp && await fileStamp(pdf) !== row.fileStamp) return 'invalid';
+		if (!row.annotation) return 'ok';
+		if (!row.annotation.startsWith(pdf.libraryID + ':')) return 'invalid';
+		const ann = api.find(row.annotation);
+		if (!ann || ann.deleted) return 'missing-annotation';
+		if (ann.parentItemID !== pdf.id || itemRef(ann) !== row.annotation) return 'invalid';
+		if (row.interpretation !== undefined && (ann.annotationText !== row.excerpt || physicalPage(ann) !== row.page)) return 'changed';
+		return 'ok';
+	} catch { return 'missing-file'; }
+}
+
+export function makeEvidence(project:string,item:Paper,pdf?:Paper,ann?:Paper):Evidence {
+	const figure = ann?.annotationType === 'image' || ann?.annotationType === 'ink';
+	const row: Evidence = {project,item:itemRef(item),title:title(item),attachment:itemRef(pdf),page:physicalPage(ann),annotation:itemRef(ann),
+		field:'',value:'',unit:'',source:'',excerpt:ann?.annotationText || '',
 		figure:'',claim:'',relation:'',reviewer:'',section:'',document:''};
+	if (ann && !figure) {
+		row.interpretation = ann.annotationComment || '';
+		row.filename = pdf?.attachmentFilename || '';
+		row.pageLabel = ann.annotationPageLabel || '';
+		row.capturedAt = new Date().toISOString();
+	} else if (figure) {
+		row.figureNote = 'figure';
+		row.excerpt = [ann?.annotationText, ann?.annotationComment].filter(Boolean).join(' · ');
+	}
+	return row;
 }
 type Cached = { rows:Evidence[]; size:number };
 export class AnnotationIndex {
@@ -94,8 +157,8 @@ export class AnnotationIndex {
 				if (ann.deleted) continue;
 				refs.push(ann.id);
 				const row=makeEvidence('',paper,pdf,ann);
-				if(!row.excerpt)continue;
-				size+=row.excerpt.length+256;
+				if(!row.excerpt && !row.interpretation)continue;
+				size+=row.excerpt.length+(row.interpretation?.length || 0)+256;
 				rows.push(row);
 			}
 		}
@@ -133,15 +196,10 @@ export async function searchPapers(papers:Paper[]|AsyncIterable<Paper[]>,api:Sou
 				};
 				const note=store.getItemRemark(paper.id);
 				if(match(note))out.push({...makeEvidence('',paper),excerpt:note});
-				for(const row of index.read(paper,api)) if(match(row.excerpt))out.push(row);
+				for(const row of index.read(paper,api)) if(match([row.excerpt, row.interpretation].join(' ').trim()))out.push(row);
 			} catch {skipped++;}
 		}
 	}
 	return {out,skipped,scanned};
 }
-export function csv(rows:Evidence[]) {
-	const escape=(text:string)=>'"'+(/^(?:[\s\t\r]*[=+@-]|[\t\r])/.test(text)?"'":'')+text.replace(/"/g,'""')+'"';
-	if (!rows.length) return '';
-	const keys=Object.keys(rows[0]) as (keyof Evidence)[];
-	return [keys.join(','),...rows.map(row=>keys.map(k=>escape(row[k])).join(','))].join('\r\n');
-}
+export { csv } from './evidence-export.ts';

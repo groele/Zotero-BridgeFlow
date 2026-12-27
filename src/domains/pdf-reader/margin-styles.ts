@@ -1,9 +1,22 @@
 export const MARGIN_STYLE_ID = 'zbf-reader-margin-comments-style';
 
 export const MARGIN_COMMENTS_CSS = `
-.pdfViewer[data-zbf-right]:not(.scrollHorizontal):not(.scrollWrapped) > .page {
-  margin-left: 8px !important; margin-right: 264px !important;
+/* Keep the first rail reachable even if a zoomed page is wider than the viewport. */
+.pdfViewer[data-zbf-margin-side="left"] { --zbf-left-gap: 264px; --zbf-right-gap: 8px; }
+.pdfViewer[data-zbf-margin-side="right"] { --zbf-left-gap: 8px; --zbf-right-gap: 264px; }
+.pdfViewer[data-zbf-margin-side="both"] { --zbf-left-gap: 180px; --zbf-right-gap: 180px; }
+.pdfViewer[data-zbf-margin-side]:not(.scrollHorizontal,.scrollWrapped):not(:has(> .spread)) {
+  padding-left: var(--zbf-left-gap) !important; padding-right: var(--zbf-right-gap) !important;
 }
+.pdfViewer[data-zbf-margin-side="left"]:not(.scrollHorizontal,.scrollWrapped) > .page { margin-right: 0 !important; }
+.pdfViewer[data-zbf-margin-side="right"]:not(.scrollHorizontal,.scrollWrapped) > .page { margin-left: 0 !important; }
+.pdfViewer[data-zbf-margin-side]:is(.scrollHorizontal,.scrollWrapped) > .page,
+.pdfViewer[data-zbf-margin-side] > .spread > .page {
+  margin-left: var(--zbf-left-gap) !important; margin-right: var(--zbf-right-gap) !important;
+}
+/* Between adjacent pages each card must fit inside its own 180px gutter (18px leader + 6px clearance). */
+.pdfViewer[data-zbf-margin-side="both"]:is(.scrollHorizontal,.scrollWrapped) > .page .zbf-margin-rail,
+.pdfViewer[data-zbf-margin-side="both"] > .spread > .page .zbf-margin-rail { max-width: 156px; }
 .page[data-zbf-margins="active"] { overflow: visible !important; }
 .zbf-margin-layer {
   position: absolute; inset: 0; pointer-events: none; z-index: 6; overflow: visible;

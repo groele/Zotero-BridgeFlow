@@ -220,10 +220,14 @@ test('CiteFlow & ViewFlow Parity: URL/SharePoint doc naming, selected Word colle
 	// 5. ViewFlow CitationHistoryStore save failure status & retrySave recovery
 	let shouldFailWrite = true;
 	let statusEvents = 0;
+	const historyFiles = new Map();
 	globalThis.IOUtils = {
 		makeDirectory: async () => {},
-		writeUTF8: async () => {
+		exists: async path => historyFiles.has(path),
+		readUTF8: async path => historyFiles.get(path),
+		writeUTF8: async (path, text) => {
 			if (shouldFailWrite) throw new Error('Disk full');
+			historyFiles.set(path, text);
 		},
 	};
 	const history = new CitationHistoryStore();

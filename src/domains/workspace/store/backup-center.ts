@@ -1,3 +1,4 @@
+import { writeVerifiedBackup } from '../../../services/safe-io.ts';
 import { tLocale } from '../../../kernel/locale.ts';
 import { getActiveRatingsCache } from '../../../services/item-ratings-cache.ts';
 import { pickWorkspaceLayoutState, readBackup, readReadingProgressBackup, readBriefNotesBackup } from './workspace-schema.ts';
@@ -8,9 +9,9 @@ import type { WorkspaceStateStore } from './state-store.ts';
 import { checkBackupSize, encodeBundle, decodeBundle, type Bundle } from './workspace-backup-codec.ts';
 export { encodeBundle, decodeBundle };
 
-function snapshot(store: WorkspaceStateStore): Bundle {
+function snapshot(store: WorkspaceStateStore, research: string): Bundle {
 	return { layout: formatWorkspaceBackupJson(pickWorkspaceLayoutState(store.state)), reading: store.exportReadingJson(), notes: store.exportBriefNotesJson(),
-		ratings: getActiveRatingsCache().exportJson(), research: JSON.stringify(store.research.value) };
+		ratings: getActiveRatingsCache().exportJson(), research };
 }
 
 export async function backupCenter(win: Window, store: WorkspaceStateStore, restore: boolean) {
@@ -18,7 +19,7 @@ export async function backupCenter(win: Window, store: WorkspaceStateStore, rest
 	const host = globalThis as unknown as { ChromeUtils: { importESModule(url: string): {
 		FilePicker: new () => { init(win: Window,title: string,mode: number): void; modeSave: number; modeOpen: number;
 			defaultString: string; show(): Promise<number>; file: string; returnOK: number; returnReplace: number }
-	} }; Zotero: { File: { getContentsAsync(file: string): Promise<string>; putContentsAsync(file: string, content: string): Promise<void> } } };
+	} }; Zotero: { File: { getContentsAsync(file: string): Promise<string> } } };
 	const { FilePicker } = host.ChromeUtils.importESModule('chrome://zotero/content/modules/filePicker.mjs');
 	async function save(name: string, source?: string) {
 		const picker = new FilePicker();
@@ -29,10 +30,12 @@ export async function backupCenter(win: Window, store: WorkspaceStateStore, rest
 		if (source && picker.file.toLowerCase() === source.toLowerCase()) {
 			throw new Error(t('请另选恢复前备份的位置，避免覆盖待导入文件。', 'Choose another location for the recovery copy.'));
 		}
-		const text = await encodeBundle(snapshot(store), win);
+		const research = await store.research.backupSnapshot();
+		if (!research) throw new Error(t('无法安全读取科研记录，未生成备份。请保留原始数据文件。',
+			'Research records could not be read safely. No backup was created. Keep the original files.'));
+		const text = await encodeBundle(snapshot(store, research), win);
 		await decodeBundle(text, win);
-		await host.Zotero.File.putContentsAsync(picker.file, text);
-		if (await host.Zotero.File.getContentsAsync(picker.file) !== text) throw new Error('Backup verification failed');
+		await writeVerifiedBackup(picker.file, text);
 		return true;
 	}
 	if (!restore) {
@@ -60,25 +63,14 @@ export async function backupCenter(win: Window, store: WorkspaceStateStore, rest
 	if (choice.includes('3') && (!store.importBriefNotesJson(data.notes) || !await store.notesCache.flushNow(store.state))) fail();
 	if (choice.includes('4') && !await getActiveRatingsCache().mergeBackup(data.ratings)) fail();
 	if (choice.includes('5')) {
-		const previous = store.research.value;
-		const unique = new Map([...previous.rows, ...incoming.rows].map(row => [JSON.stringify(row), row]));
-		const nextRevisions: typeof previous.revisions = { ...previous.revisions };
-		for (const [key, entries] of Object.entries(incoming.revisions)) {
-			nextRevisions[key] = [...new Map([...(nextRevisions[key] ?? []), ...entries].map(e => [`${e.at}|${e.text}`, e])).values()]
-				.sort((a, b) => b.at - a.at)
-				.slice(0, 30);
-		}
-		store.research.value = {
-			...previous,
-			rows: [...unique.values()],
-			manuscriptTargets: [...new Map([...(previous.manuscriptTargets ?? []), ...(incoming.manuscriptTargets ?? [])]
-				.map(row => [JSON.stringify([row.project, row.item]), row])).values()],
-			views: { ...incoming.views, ...previous.views },
-			revisions: nextRevisions,
-		};
-		if (!await store.research.save()) {
-			store.research.value = previous;
-			fail();
+		const result = await store.research.mergeBackup(incoming, () => !store.readOnlyGuard && !store.legacyMigrationPending);
+		if (!result) return fail();
+		const { added, duplicates, conflicts, viewConflicts, skippedRevisions } = result;
+		if (conflicts || viewConflicts || skippedRevisions) {
+			win.alert(t(
+				`恢复完成，保留了本机记录。新增证据 ${added} 条，相同记录 ${duplicates} 条。\n跳过了 ${conflicts} 条同项目同批注的冲突快照、${viewConflicts} 个同名视图和 ${skippedRevisions} 条超出历史容量的简记。请保留导入文件以供核对。`,
+				`Restore completed with local records preserved. Added ${added} evidence records, with ${duplicates} duplicates.\nSkipped ${conflicts} conflicting annotation snapshots, ${viewConflicts} conflicting views and ${skippedRevisions} note revisions over capacity. Keep the import file for review.`));
+			return;
 		}
 	}
 	win.alert(t('所选模块已恢复','Selected modules restored'));

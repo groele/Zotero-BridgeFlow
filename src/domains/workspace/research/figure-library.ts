@@ -2,6 +2,7 @@ import type { FigureLibrarySeed } from '../../../kernel/domain-ports.ts';
 import { isChineseLocale } from '../../../kernel/locale.ts';
 import type { Evidence } from '../store/research-data.ts';
 import type { Panel } from './panel.ts';
+import { personalOption } from './evidence-export.ts';
 import { csv, makeEvidence, type Paper, type Sources } from './sources.ts';
 
 export const UNCATEGORIZED_FILTER = '__uncategorized__';
@@ -104,7 +105,7 @@ function buildOpenPdfUri(row: Evidence): string {
 	return 'zotero://open-pdf/library/items/' + encodeURIComponent(attKey) + (params.length ? '?' + params.join('&') : '');
 }
 
-export function exportFiguresMarkdown(rows: Evidence[], api: Sources, zh: boolean): string {
+export function exportFiguresMarkdown(rows: Evidence[], api: Sources, zh: boolean, personal = false): string {
 	const groups = new Map<string, Evidence[]>();
 	const uncategorized = zh ? '未分类' : 'Uncategorized';
 	for (const row of rows) {
@@ -130,12 +131,20 @@ export function exportFiguresMarkdown(rows: Evidence[], api: Sources, zh: boolea
 				buildOpenPdfUri(row),
 			].filter(Boolean);
 			if (sourceParts.length) lines.push('- ' + (zh ? '来源：' : 'Source: ') + sourceParts.join(' | '));
-			const metric = [cleanLine(row.value), cleanLine(row.unit), cleanLine(row.source)].filter(Boolean).join(' ');
-			if (metric) lines.push('- ' + (zh ? '关键指标：' : 'Metric: ') + metric);
-			if (row.excerpt.trim()) lines.push('- ' + (zh ? '解读：' : 'Interpretation: ') + cleanLine(row.excerpt));
-			const claim = [cleanLine(row.relation), cleanLine(row.claim), cleanLine(row.section)].filter(Boolean).join(' · ');
-			if (claim) lines.push('- ' + (zh ? '论点：' : 'Claim: ') + claim);
-			if (row.reviewer.trim()) lines.push('- ' + (zh ? '审稿意见：' : 'Review: ') + cleanLine(row.reviewer));
+			if (row.interpretation !== undefined) {
+				if (row.excerpt.trim()) lines.push('> ' + cleanLine(row.excerpt));
+				if (personal && row.interpretation) lines.push('- ' + (zh ? '我的解读 · ' : 'My interpretation · ') + cleanLine(row.interpretation));
+			} else if (row.figureNote) {
+				if (row.excerpt.trim()) lines.push('- ' + (zh ? '图表评注 · ' : 'Figure notes · ') + cleanLine(row.excerpt));
+			} else if (row.excerpt.trim()) {
+				lines.push((zh ? '历史摘录与评注 · ' : 'Legacy mixed excerpt and notes · ') + (personal ? cleanLine(row.excerpt) : zh ? '已省略' : 'Omitted'));
+			}
+			if (!personal) continue;
+			const metric = [row.value, row.unit, row.source].map(cleanLine).filter(Boolean).join(' ');
+			if (metric) lines.push('- ' + (zh ? '关键指标 · ' : 'Metric · ') + metric);
+			const claim = [row.relation, row.claim, row.section].map(cleanLine).filter(Boolean).join(' · ');
+			if (claim) lines.push('- ' + (zh ? '论点 · ' : 'Claim · ') + claim);
+			if (row.reviewer.trim()) lines.push('- ' + (zh ? '审稿意见 · ' : 'Review · ') + cleanLine(row.reviewer));
 		}
 	}
 	return lines.join('\n') + '\n';
@@ -230,11 +239,12 @@ export function figureLibrary(ui: Panel, api: Sources, opts: FigureLibraryOption
 		}
 		if (stored && canExport && hits.length) {
 			const exportRows = selected.size ? [...selected] : hits;
+			const personal = personalOption(ui, paging);
 			button(paging, t('导出 CSV', 'Export CSV'), () => {
-				downloadText(ui, paging, 'BridgeFlow-figures.csv', '\uFEFF' + csv(exportRows), 'text/csv;charset=utf-8');
+				downloadText(ui, paging, 'BridgeFlow-figures.csv', '\uFEFF' + csv(exportRows, personal.checked), 'text/csv;charset=utf-8');
 			});
 			button(paging, t('导出 Markdown', 'Export Markdown'), () => {
-				const md = exportFiguresMarkdown(exportRows, api, isChineseLocale(ui.dialog.ownerDocument));
+				const md = exportFiguresMarkdown(exportRows, api, isChineseLocale(ui.dialog.ownerDocument), personal.checked);
 				downloadText(ui, paging, 'BridgeFlow-figures.md', md, 'text/markdown;charset=utf-8');
 			});
 		}

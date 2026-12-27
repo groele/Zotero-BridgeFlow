@@ -1,6 +1,8 @@
 import type { FigureLibrarySeed } from '../../kernel/domain-ports.ts';
 import { tLocale } from '../../kernel/locale.ts';
 import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
+import type { Evidence } from './store/research-data.ts';
+import { evidenceCapture } from './research/evidence-capture.ts';
 import { openDesk } from './research/desk.ts';
 import { backupCenter, restoreRevision } from './store/backup-center.ts';
 import type { WorkspaceStateStore } from './store/state-store.ts';
@@ -9,10 +11,14 @@ interface OpenDeskHandle {
 	close(): void;
 	signal: AbortSignal;
 	openSeed(seed?: FigureLibrarySeed): void;
+	openEvidence(row: Evidence): void;
 }
 
 export function createResearchController(kernel: PluginKernel, store: WorkspaceStateStore) {
 	const panels = new Map<Window, OpenDeskHandle>();
+	const capture = evidenceCapture(kernel, store, (win, row) => {
+		if (showDesk(win, false)) panels.get(win)?.openEvidence(row);
+	});
 
 	function showDesk(win: Window, search: boolean, figures = false, seed?: FigureLibrarySeed): boolean {
 		const existing = panels.get(win);
@@ -37,12 +43,17 @@ export function createResearchController(kernel: PluginKernel, store: WorkspaceS
 	}
 
 	function closeWindow(win: Window): void {
+		capture.closeWindow(win);
 		const desk = panels.get(win);
 		if (desk) {
 			panels.delete(win);
 			desk.close();
 		}
 	}
+
+	const stopCapture = kernel.prefs.observeKeys([
+		'workspace.research.enable', 'workspace.research.capture', 'modules.workspace.enable', 'modules.pdfReader.enable',
+	], capture.reset);
 
 	const unwatch = kernel.prefs.observeKeys([
 		'workspace.research.enable', 'workspace.research.search', 'workspace.research.views', 'workspace.research.export',
@@ -75,8 +86,12 @@ export function createResearchController(kernel: PluginKernel, store: WorkspaceS
 	});
 	return {
 		openResearchDesk,
+		captureAnnotation: capture.captureAnnotation,
+		getEvidenceProject: capture.getEvidenceProject,
 		closeWindow,
 		dispose: () => {
+			stopCapture();
+			capture.dispose();
 			unwatch();
 			unregister();
 			for (const panel of [...panels.values()]) panel.close();

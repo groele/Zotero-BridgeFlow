@@ -35,11 +35,13 @@ export function normalizeCitationKey(text: string): string {
  */
 export class CitationHistoryStore {
 	private readonly records = new Map<string, CitationHistoryRecord>();
+	private readonly pendingCopies = new WeakSet<CitationHistoryRecord>();
 	private config: CitationHistoryConfig = { maxEntries: 2000, ttlDays: 90 };
 	private initialized = false;
 	private dirty = false;
 	private file?: DurableCacheFile;
 	private writes = Promise.resolve(true);
+	whenIdle() { return this.writes; }
 	private clearRevision = 0;
 	private savedClearRevision = 0;
 	private saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -51,15 +53,9 @@ export class CitationHistoryStore {
 		return () => this.statusListeners.delete(listener);
 	}
 
-	async retrySave(): Promise<boolean> {
-		if (this.saveFailed) {
-			await this.writes;
-			await this.loadFromDisk();
-			this.pruneExpired();
-			this.enforceEviction();
-		}
+	retrySave(): Promise<boolean> {
 		this.dirty = true;
-		return this.flushToDisk();
+		return this.flushToDisk(true);
 	}
 
 	configure(partial: Partial<CitationHistoryConfig>): void {
@@ -103,6 +99,7 @@ export class CitationHistoryStore {
 		};
 		this.records.delete(id);
 		this.records.set(id, record);
+		this.pendingCopies.add(record);
 		this.dirty = true;
 		this.enforceEviction();
 		this.scheduleSave();
@@ -188,16 +185,25 @@ export class CitationHistoryStore {
 		return this.flushToDisk();
 	}
 
-	private async loadFromDisk(): Promise<void> {
+	private async loadFromDisk(retry = false): Promise<boolean> {
 		const dataDir = (globalThis as any).Zotero?.DataDirectory?.dir;
 		const legacy = dataDir ? [cacheFile(cacheFile(dataDir, 'viewflow-cache'), 'viewflow-history.json')] : [];
-		const diskRecords = await this.disk.load(text => {
+		// Never advance a pending clear's baseline, even if it arrives during a retry read.
+		const revision = this.clearRevision;
+		const disk = retry ? new DurableCacheFile('citations', 'citation-history', this.config.customDir) : this.disk;
+		const diskRecords = await disk.load(text => {
 			const parsed = JSON.parse(text);
 			const list = Array.isArray(parsed) ? parsed : parsed?.records;
 			if (!Array.isArray(list)) throw new Error('Invalid citation cache');
 			return list;
 		}, legacy);
-		if (!this.clearRevision) {
+		if (retry && (disk.lastError || revision !== this.clearRevision)) return false;
+		if (this.clearRevision === this.savedClearRevision) {
+			this.file = disk;
+			// Another instance may have cleared or evicted the old persisted rows.
+			// Reapply only explicit unsaved copies, never the entire stale in-memory history.
+			const pending = [...this.records].filter(([, row]) => this.pendingCopies.has(row));
+			this.records.clear();
 			for (const raw of diskRecords || []) {
 				const itemID = Number(raw?.itemID);
 				const libraryID = Number(raw?.libraryID ?? 1);
@@ -216,11 +222,16 @@ export class CitationHistoryStore {
 					hitCount: Number(raw.hitCount) || 1,
 				});
 			}
+			for (const [id, row] of pending) {
+				this.records.delete(id);
+				this.records.set(id, row);
+			}
 		}
-		if (this.disk.needsMigration) {
+		if (!retry && this.disk.needsMigration) {
 			this.dirty = true;
 			this.scheduleSave();
 		}
+		return true;
 	}
 
 	async init(): Promise<void> {
@@ -268,22 +279,31 @@ export class CitationHistoryStore {
 		}, delayMs);
 	}
 
-	private flushToDisk(): Promise<boolean> {
-		this.writes = this.writes.then(() => this.writeRecords());
+	private flushToDisk(retry = false): Promise<boolean> {
+		this.writes = this.writes.then(() => this.writeRecords(retry));
 		return this.writes;
 	}
 
-	private async writeRecords(): Promise<boolean> {
+	private async writeRecords(retry: boolean): Promise<boolean> {
 		if (!this.dirty) return true;
+		if (retry && this.saveFailed && this.clearRevision === this.savedClearRevision) {
+			if (!await this.loadFromDisk(true)) return false;
+			this.pruneExpired();
+			this.enforceEviction();
+		}
 		this.dirty = false;
 		const revision = this.clearRevision;
+		const records = [...this.records.values()];
 		const ok = await this.disk.write(
-			() => `${JSON.stringify({ version: 1, records: [...this.records.values()] }, null, 2)}\n`,
+			() => `${JSON.stringify({ version: 1, records }, null, 2)}\n`,
 			600_000,
 			revision !== this.savedClearRevision,
 		);
 		if (!ok) this.dirty = true;
-		else this.savedClearRevision = revision;
+		else {
+			this.savedClearRevision = revision;
+			for (const row of records) this.pendingCopies.delete(row);
+		}
 		if (this.saveFailed === ok) {
 			this.saveFailed = !ok;
 			for (const fn of this.statusListeners) { try { fn(); } catch { /* ignore */ } }

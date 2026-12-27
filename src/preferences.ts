@@ -119,6 +119,11 @@ const BridgeFlowPreferences = {
 			prefs.dispose();
 		};
 
+		const reflectCheck = (el: Element, checked: boolean) => {
+			try { (el as Element & { checked: boolean }).checked = checked; } catch { /* attribute fallback */ }
+			if (checked) el.setAttribute('checked', 'true');
+			else el.removeAttribute('checked');
+		};
 		const syncAll = (): void => {
 			if (disposed) return;
 			try {
@@ -127,10 +132,7 @@ const BridgeFlowPreferences = {
 				for (const cb of checkboxes) {
 					const key = keyOf(cb);
 					if (!key) continue;
-					const checked = Boolean(prefs.get(key));
-					try { (cb as any).checked = checked; } catch { /* ignore */ }
-					if (checked) cb.setAttribute('checked', 'true');
-					else cb.removeAttribute('checked');
+					reflectCheck(cb, Boolean(prefs.get(key)));
 				}
 				for (const ml of menulists) {
 					const key = keyOf(ml);
@@ -180,8 +182,7 @@ const BridgeFlowPreferences = {
 				const hostCb = cb as unknown as { checked?: boolean };
 				const next = Boolean(hostCb.checked ?? cb.hasAttribute('checked'));
 				if (!trySet(key, next).ok) {
-					try { hostCb.checked = prev; } catch { /* ignore */ }
-					if (prev) cb.setAttribute('checked', 'true'); else cb.removeAttribute('checked');
+					reflectCheck(cb, prev);
 					return;
 				}
 				updatePreferenceDependencies(doc, prefs);
@@ -263,7 +264,6 @@ const BridgeFlowPreferences = {
 		}
 
 		unbindBackup = bindPreferenceActions(doc, targetWin, prefs, syncAll);
-		syncAnnotationColorInputs(doc, String(prefs.get('inspector.annotations.colorLabels') || ''), String(prefs.get('inspector.annotations.enabledColors') || ''));
 		let stylesRequested = false;
 		const ensureStyles = () => {
 			if (stylesRequested) return;

@@ -40,13 +40,14 @@ export interface VisualFigureItem {
 	readonly albumIds: readonly string[];
 	readonly isSubfigure: boolean;
 	readonly bookmark?: FigureBookmarkRecord;
-	readonly evidence?: Evidence;
+	evidence?: Evidence;
 	readonly hasEvidenceFields: boolean;
 }
 
 export function hasResearchEvidenceFields(row: Evidence): boolean {
 	return Boolean(
-		row.value.trim()
+		row.interpretation !== undefined
+		|| row.value.trim()
 		|| row.unit.trim()
 		|| row.source.trim()
 		|| row.claim.trim()
@@ -123,19 +124,19 @@ export function buildVisualFigureItems(store: WorkspaceStateStore, api?: Sources
 			sourceKey: key,
 			figure: row.figure.trim(),
 			kind: inferFigureKind(row.figure, Boolean(row.annotation)),
-			caption: row.excerpt.trim(),
+			caption: row.interpretation !== undefined ? row.excerpt : '',
 			category: row.field.trim(),
-			note: row.excerpt.trim(),
+			note: row.interpretation ?? row.excerpt.trim(),
 			title: row.title.trim(),
 			item: row.item,
 			attachment: row.attachment,
 			annotation: row.annotation,
 			page: pageNum,
-			pageLabel: '',
+			pageLabel: row.pageLabel || '',
 			imageFile: '',
 			width: 0,
 			height: 0,
-			collectedAt: 0,
+			collectedAt: row.capturedAt ? Date.parse(row.capturedAt) : 0,
 			albumIds: [],
 			isSubfigure: false,
 			evidence: row,
@@ -244,6 +245,10 @@ export async function jumpToVisualFigure(
 	kernel: PluginKernel,
 	api: Sources,
 ): Promise<boolean> {
+	if (item.evidence?.interpretation !== undefined) {
+		try { await api.jump(item.evidence); return true; }
+		catch { return false; }
+	}
 	const pdf = item.attachment ? api.find(item.attachment) : undefined;
 	const parent = pdf?.parentItemID ? api.byId(pdf.parentItemID) : undefined;
 	const validPdf = Boolean(pdf && !pdf.deleted && (!parent || !parent.deleted));

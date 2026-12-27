@@ -3,7 +3,7 @@ import { createWorkspaceElement } from '../workspace-elements.ts';
 import { createWorkspaceIcon, type WorkspaceIconName } from '../workspace-icons.ts';
 
 function pickSpotlightIcon(item: SpotlightItemResult): WorkspaceIconName {
-	if (item.id.startsWith('library-page:')) return 'folder';
+	if (item.id.startsWith('library-page:') || item.id.startsWith('evidence-project:')) return 'folder';
 	if (item.id.startsWith('session:')) return 'workspace';
 	if (item.id.startsWith('group:')) return 'folder';
 	if (item.id.startsWith('closed:')) return 'clock';
@@ -15,7 +15,8 @@ function pickSpotlightIcon(item: SpotlightItemResult): WorkspaceIconName {
 }
 
 export function extractSpotlightHighlightTokens(rawQuery: string): string[] {
-	const cleaned = String(rawQuery || '').trim().replace(/^[>@#\/]\s*/, '').toLowerCase();
+	const raw = String(rawQuery || '').trim();
+	const cleaned = raw.startsWith('?') ? raw.replace(/^\?\??\s*/, '') : raw.replace(/^[>@#\/]\s*/, '').toLowerCase();
 	if (!cleaned) return [];
 	return cleaned
 		.split(/\s+/)
@@ -28,13 +29,14 @@ export function appendHighlightedSpotlightText(
 	container: HTMLElement,
 	text: string,
 	tokens: readonly string[],
+	matchCase = false,
 ): void {
 	if (!tokens.length || typeof doc.createTextNode !== 'function') {
 		container.textContent = text;
 		return;
 	}
 	const escaped = tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-	const re = new RegExp(`(${escaped.join('|')})`, 'gi');
+	const re = new RegExp(`(${escaped.join('|')})`, matchCase ? 'g' : 'gi');
 	let last = 0;
 	for (const match of text.matchAll(re)) {
 		const idx = match.index ?? 0;
@@ -57,6 +59,7 @@ export function renderSpotlightOptionRow(opts: {
 	readonly onSelect: (item: SpotlightItemResult) => void;
 }): HTMLElement {
 	const { doc, item, idx, tokens, onHover, onSelect } = opts;
+	const evidence = item.id.startsWith('evidence:');
 	const row = createWorkspaceElement(doc, 'div');
 	row.id = 'zbf-spot-option-' + idx;
 	row.setAttribute('role', 'option');
@@ -71,7 +74,8 @@ export function renderSpotlightOptionRow(opts: {
 
 	const titleEl = createWorkspaceElement(doc, 'span');
 	titleEl.className = 'zbf-spot-main';
-	appendHighlightedSpotlightText(doc, titleEl, item.title.replace(/^>\s*/, ''), tokens);
+	const title = item.category === 'command' ? item.title.replace(/^>\s*/, '') : item.title;
+	appendHighlightedSpotlightText(doc, titleEl, title, tokens, evidence);
 	topLine.appendChild(titleEl);
 
 	if (item.badge) {
@@ -85,7 +89,7 @@ export function renderSpotlightOptionRow(opts: {
 	if (item.subtitle) {
 		const subEl = createWorkspaceElement(doc, 'div');
 		subEl.className = 'zbf-spot-sub';
-		appendHighlightedSpotlightText(doc, subEl, item.subtitle, tokens);
+		appendHighlightedSpotlightText(doc, subEl, item.subtitle, tokens, evidence);
 		row.appendChild(subEl);
 	}
 	return row;

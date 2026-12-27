@@ -11,6 +11,7 @@ import {
 	computeResponsivePageLayout, hideLinkPeekPopover, renderPageLeaderLines, type MarginRoutingMode,
 } from './margin-peek-and-leaders.ts';
 import { collectThreeTierLinkCandidates, SLASH_PICKER_ID, type MarginLinkCandidate } from './margin-link-picker.ts';
+import { canCaptureEvidence } from './evidence-actions.ts';
 import { buildMarginCardElement } from './margin-card-view.ts';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
@@ -151,8 +152,10 @@ export class ReaderMarginSession {
 		const avoidRight = surface.isWidenedMarginPdf && Boolean(this.kernel.prefs.get('visualNotes.marginNotes.avoidWidenedRight'));
 
 		const viewer = surface.primaryDoc.querySelector('.pdfViewer');
-		const reserve = !viewer?.matches('.scrollHorizontal,.scrollWrapped') && !avoidRight && allItems.length > 0 && Boolean(this.kernel.prefs.get('visualNotes.marginComments.reserveRight'));
-		viewer?.toggleAttribute('data-zbf-right', reserve);
+		const pref = this.kernel.prefs.get('visualNotes.marginComments.side');
+		const side = avoidRight || pref === 'left' ? 'left' : pref === 'right' ? 'right' : 'both';
+		if (!allItems.length) viewer?.removeAttribute('data-zbf-margin-side');
+		else if (viewer && viewer.getAttribute('data-zbf-margin-side') !== side) viewer.setAttribute('data-zbf-margin-side', side);
 		pages.forEach((pageNode) => {
 			const pageEl = pageNode as HTMLElement;
 			const pageNum = Number(pageEl.getAttribute('data-page-number') || 0);
@@ -165,7 +168,7 @@ export class ReaderMarginSession {
 				if (!items.length || !inBand) this.removePageLayer(pageEl);
 				return;
 			}
-			this.renderPageLayer(surface, pageEl, items, allItems, getLinkCandidates, avoidRight, rect, viewRect);
+			this.renderPageLayer(surface, pageEl, items, allItems, getLinkCandidates, side, rect, viewRect);
 		});
 		this.hooks.onRendered?.(allItems, pages.length);
 	}
@@ -234,7 +237,7 @@ export class ReaderMarginSession {
 		pageItems: readonly MarginAnnotationItem[],
 	): string {
 		const linkIndex = getAnnotationLinkIndex();
-		const flags = `${this.kernel.prefs.get('visualNotes.marginComments.cleanDisplayText') ? 1 : 0}${this.kernel.prefs.get('visualNotes.annotationLinks.enable') ? 1 : 0}${this.kernel.prefs.get('visualNotes.figurePin.enable') ? 1 : 0}`;
+		const flags = `${canCaptureEvidence(this.kernel) ? 1 : 0}${this.kernel.prefs.get('visualNotes.marginComments.cleanDisplayText') ? 1 : 0}${this.kernel.prefs.get('visualNotes.annotationLinks.enable') ? 1 : 0}${this.kernel.prefs.get('visualNotes.figurePin.enable') ? 1 : 0}`;
 		const itemPart = pageItems.map((it) => {
 			const bl = linkIndex.getBacklinks(it.key).map((e) => e.fromKey).join(',');
 			return `${it.key}:${it.color}:${it.comment}:${it.tags.join(',')}:${bl}:${it.rect.x1.toFixed(3)},${it.rect.y1.toFixed(3)}`;
@@ -244,14 +247,13 @@ export class ReaderMarginSession {
 	private renderPageLayer(
 		surface: ReaderPdfSurface, pageEl: HTMLElement, pageItems: readonly MarginAnnotationItem[],
 		allItems: readonly MarginAnnotationItem[], getLinkCandidates: () => readonly MarginLinkCandidate[],
-		avoidRight: boolean, pageRect: DOMRect, viewRect?: DOMRect,
+		side: 'left' | 'right' | 'both', pageRect: DOMRect, viewRect?: DOMRect,
 	): void {
 		const doc = surface.primaryDoc;
 		const pageW = pageEl.clientWidth;
 		const pageH = pageEl.clientHeight;
 		const { routing, leftRailW, rightRailW, layout } = computeResponsivePageLayout({
-			forceRight: Boolean(pageEl.closest('.pdfViewer[data-zbf-right]') && pageEl.parentElement?.classList.contains('pdfViewer')),
-			pageItems, pageHeight: pageH, scale: surface.scale, avoidRight, pageRect, viewRect,
+			pageItems, pageHeight: pageH, scale: surface.scale, side, pageRect, viewRect,
 		});
 
 		const sig = this.computePageSignature(pageW, pageH, surface.scale, routing, leftRailW, rightRailW, pageItems);
@@ -327,7 +329,7 @@ export class ReaderMarginSession {
 	}
 	private clearLayers(): void {
 		if (!this.mountedDoc) return;
-		this.mountedDoc.querySelector('.pdfViewer[data-zbf-right]')?.removeAttribute('data-zbf-right');
+		this.mountedDoc.querySelector('.pdfViewer[data-zbf-margin-side]')?.removeAttribute('data-zbf-margin-side');
 		hideLinkPeekPopover(this.mountedDoc);
 		this.mountedDoc.getElementById(SLASH_PICKER_ID)?.remove();
 		this.mountedDoc.querySelectorAll('.page[data-zbf-margins]').forEach((p) => this.removePageLayer(p as HTMLElement));

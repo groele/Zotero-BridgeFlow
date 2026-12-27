@@ -3,8 +3,10 @@ import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
 import type { WorkspaceStateStore } from '../store/state-store.ts';
 import { itemRef, type Evidence } from '../store/research-data.ts';
 import { buildSeedEvidence, figureLibrary, renderFigureThumbnail } from './figure-library.ts';
+import { prepareSnapshotEditor } from './snapshot-editor.ts';
 import { createPanel } from './panel.ts';
-import { sources, title, makeEvidence, csv, searchPapers, AnnotationIndex } from './sources.ts';
+import { sources, title, makeEvidence, searchPapers, AnnotationIndex, checkEvidenceSource, fileStamp } from './sources.ts';
+import { legacy, matrixExports } from './evidence-export.ts';
 import { evidenceFilter } from './evidence-filter.ts';
 import { manuscriptPanel } from './manuscript-panel.ts';
 import { writingTools } from './writing.ts';
@@ -23,6 +25,8 @@ export function openDesk(
 	const ui = createPanel(win);
 	const { t, el, body, button, input, select, head, nav, status, clear, table } = ui;
 	const db = store.research.value;
+	const writeError = t('未能保存，请检查存储位置后重试。', 'Not saved. Check the storage location and retry.');
+	const stale = t('记录已修改或移除，请重新打开。', 'Record changed or removed. Reopen it.');
 	const index = new AnnotationIndex();
 	const off = kernel.notifier.subscribe(['item'], ({ event, ids }) => {
 		if (event === 'modify' && ids.length) {
@@ -37,7 +41,7 @@ export function openDesk(
 		} else index.clear();
 	});
 	ui.signal.addEventListener('abort', off, { once: true });
-	const project = input(head, t('项目', 'Project'), db.rows.at(-1)?.project || t('默认项目', 'Default'));
+	const project = input(head, t('项目', 'Project'), t('默认项目', 'Default'));
 	const projects = select(head, [['', t('切换项目', 'Switch project')], ...[...new Set([...db.rows, ...db.manuscriptTargets ?? []].map((r) => r.project))].map((p): [string, string] => [p, p])]);
 	let activeView: 'matrix' | 'library' | 'compare' | 'browse' | 'other' = 'matrix';
 	const current = () => db.rows.filter((row) => row.project === project.value.trim());
@@ -52,7 +56,7 @@ export function openDesk(
 	views.hidden = !kernel.prefs.get('workspace.research.views');
 	views.onchange = () => { filter.value = db.views[views.value] ?? ''; matrix(); };
 	const save = async () => {
-		if (!await store.research.save()) throw new Error(t('写入失败，修改仅在内存中', 'Write failed, changes only in memory'));
+		if (store.research.value !== db || !await store.research.save()) throw new Error(writeError);
 	};
 	button(filters, t('筛选', 'Filter'), () => matrix());
 	if (!views.hidden) button(filters, t('保存视图', 'Save view'), async () => {
@@ -74,6 +78,8 @@ export function openDesk(
 	function edit(row: Evidence, original?: Evidence, fromLibrary = false) {
 		activeView = fromLibrary ? 'library' : 'other';
 		const signal = clear();
+		const snapshot = original && JSON.stringify(original);
+		const captured = row.interpretation !== undefined;
 		el('h3', body, row.title);
 		const paper = api.find(row.item);
 		const pdfs = paper ? api.pdfs(paper) : [];
@@ -84,6 +90,7 @@ export function openDesk(
 		}
 		const files = select(body, [['', t('无附件', 'No attachment')], ...pdfs.map((p): [string, string] => [itemRef(p), p.attachmentFilename || title(p)])]);
 		files.value = row.attachment;
+		if (captured) files.remove();
 		const form = el('article', body);
 		const catListId = 'zbf-figure-categories';
 		if (fromLibrary) {
@@ -91,68 +98,73 @@ export function openDesk(
 			dl.id = catListId;
 			for (const cat of new Set(current().map((r) => r.field.trim()).filter(Boolean))) el('option', dl).value = cat;
 		}
-		const fields: [keyof Evidence, string][] = [
+		const fields: [Exclude<keyof Evidence, 'figureNote'>, string][] = [
 			['project', t('项目', 'Project')], ['page', t('PDF 物理页码（从 1 开始）', 'Physical PDF page (1-based)')],
 			['field', fromLibrary ? t('分类 / 类别', 'Category / field') : t('自定义字段', 'Field')],
 			['value', t('数值或说明', 'Value')], ['unit', t('单位', 'Unit')],
 			['source', t('来源类型（原文报告 / 自行推导）', 'Origin (reported / derived)')],
 			['figure', fromLibrary ? t('图表编号或 SI 标记（必填）', 'Figure, table or SI reference (required)') : t('图表编号或 SI 标记', 'Figure, table or SI reference')],
-			['excerpt', fromLibrary ? t('图表解读与评注', 'Figure interpretation and notes') : t('摘录与评注', 'Excerpt and notes')],
+			['excerpt', captured ? t('原文快照', 'Source snapshot') : legacy(row) ? t('历史摘录与评注', 'Legacy mixed excerpt and notes') :
+				fromLibrary ? t('图表解读与评注', 'Figure interpretation and notes') : t('摘录与评注', 'Excerpt and notes')],
 			['claim', t('论点', 'Claim')], ['relation', t('证据关系（支持 / 反对 / 待核实）', 'Relation (support / oppose / verify)')],
 			['reviewer', t('审稿意见与回复思路', 'Reviewer comment and response notes')], ['section', t('手稿章节', 'Section')],
 			['document', t('关联 Word 文档', 'Word document')],
 		];
+		if (captured) fields.splice(2, 0, ...fields.splice(7, 1), ['interpretation', t('我的解读', 'My interpretation')]);
 		const draft = { ...row };
+		const editor = captured ? prepareSnapshotEditor(ui, form, draft, api, signal) : undefined;
 		for (const [key, label] of fields) {
-			const wrap = el('label', form, label);
-			const control = key === 'excerpt' || key === 'reviewer' ? el('textarea', wrap) : input(wrap, label);
+			if (editor && key === 'page') continue;
+			const main = !editor || ['excerpt', 'interpretation', 'project'].includes(key);
+			const wrap = el('label', main ? form : editor.fields, label);
+			const control = key === 'excerpt' || key === 'interpretation' || key === 'reviewer' ? el('textarea', wrap) : input(wrap, label);
 			if (fromLibrary && key === 'field') control.setAttribute('list', catListId);
-			control.value = row[key];
-			control.oninput = () => { draft[key] = control.value; };
+			control.value = row[key] ?? '';
+			control.dataset.evidence = key;
+			control.readOnly = captured && key === 'excerpt';
+			if (!control.readOnly) control.oninput = () => { draft[key] = control.value; };
 		}
-		button(body, t('保存证据', 'Save evidence'), async () => {
+		button(editor?.actions ?? body, t('保存证据', 'Save evidence'), async () => {
 			draft.project = draft.project.trim();
 			if (fromLibrary && !draft.figure.trim()) throw new Error(t('请填写图表编号', 'Enter a figure label'));
-			if (fromLibrary && draft.annotation && db.rows.some((r) => r !== original && r.project === draft.project && r.figure.trim() && r.annotation === draft.annotation)) {
-				throw new Error(t('该项目已收藏此批注', 'Already saved in this project'));
+			const attachment = captured ? row.attachment : files.value;
+			if (!draft.project || (attachment && !/^[1-9]\d*$/.test(draft.page))) throw new Error(t('请填写项目和有效页码', 'Enter a project and valid page'));
+			if (!captured && (attachment !== row.attachment || row.page !== draft.page)) draft.annotation = '';
+			if (editor?.changed() && await checkEvidenceSource(draft, api) !== 'ok') throw new Error(stale);
+			draft.attachment = attachment;
+			if (captured && !original) {
+				const pdf = api.find(attachment);
+				if (!pdf || await checkEvidenceSource(row, api) !== 'ok') throw new Error(t('请重新检索原批注。', 'Search for the annotation again.'));
+				draft.capturedAt = new Date().toISOString();
+				draft.fileStamp = await fileStamp(pdf);
 			}
-			if (!draft.project || (files.value && !/^[1-9]\d*$/.test(draft.page))) throw new Error(t('请填写项目和有效页码', 'Enter a project and valid page'));
-			if (files.value !== row.attachment || row.page !== draft.page) draft.annotation = '';
-			draft.attachment = files.value;
-			const snapshot = original ? { ...original } : undefined;
-			if (original) Object.assign(original, draft);
-			else db.rows.push(draft);
-			try {
-				await save();
-			} catch (err) {
-				if (original && snapshot) Object.assign(original, snapshot);
-				else {
-					const idx = db.rows.indexOf(draft);
-					if (idx >= 0) db.rows.splice(idx, 1);
+			const next = { ...draft };
+			const ok = await store.research.changeRows(rows => {
+				if (db !== store.research.value || (original && (!rows.includes(original) || snapshot !== JSON.stringify(original)))) throw new Error(stale);
+				if ((captured || fromLibrary) && next.annotation && rows.some(r => r !== original && r.project === next.project && r.annotation === next.annotation)) {
+					throw new Error(t('该项目已收藏此批注', 'Already saved in this project'));
 				}
-				throw err;
-			}
+				return original ? rows.map(r => r === original ? next : r) : [...rows, next];
+			}, () => !signal.aborted);
+			if (!ok) throw new Error(writeError);
+			if (signal.aborted) return;
 			project.value = draft.project;
 			if (![...projects.options].some((o) => o.value === draft.project)) el('option', projects, draft.project).value = draft.project;
 			filter.value = '';
 			if (fromLibrary) library();
 			else matrix();
 		});
-		button(body, t('取消', 'Cancel'), () => (fromLibrary ? library() : matrix()));
+		button(editor?.actions ?? body, t('取消', 'Cancel'), () => (fromLibrary ? library() : matrix()));
 	}
 	async function removeRow(row: Evidence, fromLibrary = false) {
 		const msg = fromLibrary
 			? t('移除这条图表记录？', 'Remove this figure record?')
 			: t('移除这条证据记录？', 'Remove this evidence record?');
 		if (!win.confirm(msg)) return;
-		const idx = db.rows.indexOf(row);
-		if (idx >= 0) db.rows.splice(idx, 1);
-		try {
-			await save();
-		} catch (err) {
-			if (idx >= 0) db.rows.splice(idx, 0, row);
-			throw err;
-		}
+		if (!await store.research.changeRows(rows => {
+			if (db !== store.research.value || !rows.includes(row)) throw new Error(stale);
+			return rows.filter(r => r !== row);
+		})) throw new Error(writeError);
 		if (fromLibrary) library();
 		else matrix();
 	}
@@ -173,16 +185,11 @@ export function openDesk(
 		el('span', bar, (rows.length ? offset + 1 : 0) + '–' + Math.min(rows.length, offset + 40) + ' / ' + rows.length);
 		if (offset > 0) button(bar, t('上一页', 'Previous'), () => matrix(rows, hits, offset - 40));
 		if (offset + 40 < rows.length) button(bar, t('下一页', 'Next'), () => matrix(rows, hits, offset + 40));
-		if (rows.length && kernel.prefs.get('workspace.research.export')) button(bar, t('导出 CSV', 'Export CSV'), () => {
-			const host = win as Window & typeof globalThis;
-			const url = host.URL.createObjectURL(new host.Blob(['\uFEFF' + csv(rows)], { type: 'text/csv;charset=utf-8' }));
-			const a = el('a', bar); a.href = url; a.download = 'BridgeFlow-evidence.csv'; a.click(); a.remove();
-			win.setTimeout(() => host.URL.revokeObjectURL(url), 30000);
-		});
+		if (rows.length && kernel.prefs.get('workspace.research.export')) matrixExports(ui, bar, rows);
 		if (!rows.length) { el('p', body, t('没有匹配记录。先在文库中选择文献，或检索批注后添加证据。', 'Select papers in Zotero or search annotations to add evidence.')); return; }
-		const add = table([t('文献 / 来源', 'Paper / source'), t('字段与数据', 'Field and value'), t('原文 / 评注', 'Excerpt / notes'), t('论点 / 关系', 'Claim / relation'), t('操作', 'Actions')]);
+		const add = table([t('文献 / 来源', 'Paper / source'), t('字段与数据', 'Field and value'), t('原文 / 历史摘录', 'Source / legacy excerpts'), t('我的解读', 'My interpretation'), t('论点 / 关系', 'Claim / relation'), t('操作', 'Actions')]);
 		for (const r of rows.slice(offset, offset + 40)) {
-			const actions = add([[r.title, r.figure, r.page && 'p. ' + r.page].join(' '), [r.field, r.value, r.unit, r.source].join(' '), r.excerpt, [r.claim, r.relation, r.section, r.reviewer].join('\n')]);
+			const actions = add([[r.title, r.filename, r.figure, r.page && 'p. ' + r.page, r.pageLabel].filter(Boolean).join(' · '), [r.field, r.value, r.unit, r.source].join(' '), (legacy(r) ? t('历史摘录与评注\n', 'Legacy mixed excerpt and notes\n') : '') + r.excerpt, r.interpretation || '', [r.claim, r.relation, r.section, r.reviewer].join('\n')]);
 			button(actions, t('定位', 'Locate'), () => jump(r));
 			button(actions, hits ? t('采集', 'Capture') : t('编辑', 'Edit'), () => edit(hits ? { ...r, project: project.value } : r, hits ? undefined : r));
 			if (!hits) button(actions, t('移除', 'Remove'), () => removeRow(r, false));
@@ -305,7 +312,7 @@ export function openDesk(
 	const offReader = kernel.bus.on('pdf-reader:availability', syncComparison);
 	const offCompare = kernel.prefs.observeKeys(['workspace.research.compare'], syncComparison);
 	ui.signal.addEventListener('abort', () => { offReader(); offCompare(); }, { once: true });
-	writingTools(ui, kernel, api, current, save, jump);
+	writingTools(ui, kernel, api, current, store.research, jump);
 	manuscriptPanel(ui, kernel, api, db, () => project.value.trim(), save);
 	const enabled = kernel.prefs.get('workspace.research.figures');
 	if (enabled) button(nav, t('图表素材库', 'Figure library'), () => {
@@ -316,5 +323,12 @@ export function openDesk(
 	else if (enabled && figures) library();
 	else if (search || !db.rows.length) browse();
 	else matrix();
-	return { close: ui.close, signal: ui.signal, openSeed };
+	function openEvidence(row: Evidence) {
+		if (!db.rows.includes(row)) { status.textContent = stale; return; }
+		project.value = row.project;
+		filter.value = '';
+		edit(row, row);
+	}
+	if (store.research.isReadOnly?.()) status.textContent = t('科研记录格式无法识别，已禁止写入。', 'Unrecognized research format. Writes are disabled.');
+	return { close: ui.close, signal: ui.signal, openSeed, openEvidence };
 }

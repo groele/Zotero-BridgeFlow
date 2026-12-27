@@ -36,7 +36,8 @@ export function computeResponsivePageLayout(opts: {
 	readonly pageItems: readonly MarginAnnotationItem[];
 	readonly pageHeight: number;
 	readonly scale: number;
-	readonly avoidRight: boolean;
+	readonly avoidRight?: boolean;
+	readonly side?: 'left' | 'right' | 'both';
 	readonly forceRight?: boolean;
 	readonly pageRect: Pick<DOMRect, 'left' | 'right'>;
 	readonly viewRect?: Pick<DOMRect, 'left' | 'right'> | null;
@@ -47,9 +48,12 @@ export function computeResponsivePageLayout(opts: {
 	const rightRailW = Math.max(156, Math.min(236, Math.floor(availRight - 24)));
 
 	let routing: MarginRoutingMode = 'both';
-	if (opts.avoidRight) routing = 'force-left';
-	else if (opts.forceRight || (availLeft < 148 && availRight >= 170)) routing = 'force-right';
-	else if (availRight < 148 && availLeft >= 170) routing = 'force-left';
+	if (opts.avoidRight || opts.side === 'left') routing = 'force-left';
+	else if (opts.side === 'right') routing = 'force-right';
+	else if (!opts.side) {
+		if (opts.forceRight || (availLeft < 148 && availRight >= 170)) routing = 'force-right';
+		else if (availRight < 148 && availLeft >= 170) routing = 'force-left';
+	}
 
 	const layoutOpts: MarginLayoutOptions = {
 		pageHeight: opts.pageHeight,

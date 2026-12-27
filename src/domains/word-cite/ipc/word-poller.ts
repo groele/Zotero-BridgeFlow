@@ -1,5 +1,7 @@
+import { makeAbortController } from '../../../kernel/abort-controller.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
-import type { RawWordSession } from './session-types.ts';
+import type { RawWordSession, WordSessionRecord } from './session-types.ts';
+import { confirmedEmpty, isWordSession, pollFrame, WordPollReader, type PollSession } from './word-poll-reader.ts';
 import type { Win32BridgeService } from '../../../services/win32-bridge.ts';
 import { extractSessionCitationsWithOrphans } from '../orphan/orphan-extraction.ts';
 import type { WordSessionTracker } from './session-tracker.ts';
@@ -28,8 +30,9 @@ export class WordIntegrationPoller {
 	private readonly emptyStreakBySession = new Map<string, number>();
 	private readonly docPathBySession = new Map<string, string>();
 	private readonly lastWinProbeAt = new Map<string, number>();
-	private readonly updating = new WeakSet<object>();
-	private readonly orphanOnlySyncedCount = new WeakMap<object, number>();
+	private readonly reader = new WordPollReader();
+	private cycle = makeAbortController();
+	private queuedRefresh: Promise<boolean> | null = null;
 	private pendingCmdDocHint = '';
 
 	private readonly kernel: PluginKernel;
@@ -45,6 +48,7 @@ export class WordIntegrationPoller {
 	start(): void {
 		if (this.running) return;
 		this.running = true;
+		if (this.cycle.signal.aborted) this.cycle = makeAbortController();
 		this.idleRounds = 0;
 		this.emptyStreakBySession.clear();
 		this.installHooks();
@@ -55,6 +59,9 @@ export class WordIntegrationPoller {
 	stop(): void {
 		this.running = false;
 		this.stopEpoch++;
+		this.cycle.abort();
+		this.reader.reset();
+		this.queuedRefresh = null;
 		this.activePoll = null;
 		this.committedTail = null;
 		if (this.timer !== null) { clearTimeout(this.timer); this.timer = null; }
@@ -71,7 +78,11 @@ export class WordIntegrationPoller {
 		this.lastWinProbeAt.clear();
 	}
 
-	notifyCommittedSession(session?: any): Promise<boolean> {
+	notifyCommittedSession(raw?: unknown): Promise<boolean> {
+		let session = raw && typeof raw === 'object' ? raw as PollSession : undefined;
+		if (this.cycle.signal.aborted) return Promise.resolve(false);
+		if (!session && this.queuedRefresh) return this.queuedRefresh;
+		if (session) this.queuedRefresh = null;
 		// A confirmed insert supplies its own snapshot. Keep the timer for external commands.
 		if (session && this.postExecTimer !== null && !this.execDepth) {
 			clearTimeout(this.postExecTimer);
@@ -81,31 +92,35 @@ export class WordIntegrationPoller {
 		// A verified write already carries its Word session. Do not wait on unrelated COM reads.
 		let direct = false;
 		try {
-			direct = !!(this.running && session?.sessionID && session.citationsByIndex
-				&& Object.keys(session.citationsByIndex).length && !this.updating.has(session)
-				&& (typeof session.updateFromDocument !== 'function' || Object.keys(session.citationsByItemID ?? {}).length));
+			direct = !!(this.running && session && this.reader.canCommit(session));
 		} catch (error) {
 			this.kernel.logger.error('word-cite:commit-snapshot', error);
 			session = undefined;
 		}
 		if (direct) {
 			this.commitRevision++;
+			this.cycle.abort();
+			this.cycle = makeAbortController();
 			return this.runPoll(true, session, true);
 		}
 		const revision = this.commitRevision;
 		const previous = this.committedTail ?? this.activePoll;
 		const task = Promise.resolve(previous).catch(() => false).then(() => {
+			// Drop the coalescing slot as soon as the read starts. A later
+			// request during IO must get one trailing read of the newest state.
+			if (this.queuedRefresh === task) this.queuedRefresh = null;
 			return this.stopEpoch === epoch && revision === this.commitRevision ? this.runPoll(true, session) : false;
 		});
 		this.committedTail = task;
+		if (!session) this.queuedRefresh = task;
 		const release = () => { if (this.committedTail === task) this.committedTail = null; };
 		void task.then(release, release);
 		return task;
 	}
 
-	pollOnce(allowDuringExec = false, committedSession?: any): Promise<boolean> {
+	pollOnce(allowDuringExec = false, committedSession?: PollSession): Promise<boolean> {
 		if (allowDuringExec) return this.notifyCommittedSession(committedSession);
-		if (this.activePoll || this.committedTail) return Promise.resolve(false);
+		if (this.cycle.signal.aborted || this.activePoll || this.committedTail) return Promise.resolve(false);
 		const task = this.runPoll(false);
 		this.activePoll = task;
 		const release = () => { if (this.activePoll === task) this.activePoll = null; };
@@ -113,62 +128,63 @@ export class WordIntegrationPoller {
 		return task;
 	}
 
-	private async runPoll(allowDuringExec: boolean, committedSession?: any, direct = false): Promise<boolean> {
-		if (!allowDuringExec && this.execDepth > 0) return false;
+	private async runPoll(allowDuringExec: boolean, committedSession?: PollSession, direct = false): Promise<boolean> {
 		const integration = (globalThis as any).Zotero?.Integration;
-		if (!allowDuringExec && integration?.currentDoc) return false;
-		const revision = this.commitRevision;
+		const { signal } = this.cycle;
+		const stale = () => signal.aborted || integration !== (globalThis as any).Zotero?.Integration
+			|| (!allowDuringExec && (this.execDepth > 0 || !!integration?.currentDoc));
+		if (stale()) return false;
 		const registry = integration?.sessions;
-		const sessionsMap = direct ? undefined : registry;
-		const existing = direct ? this.tracker.getAllSessions() : [];
-		const positions = new Map(existing.map((s, i) => [s.sessionID, i]));
-		const knownCount = direct ? Math.max(positions.size + Number(!positions.has(String(committedSession.sessionID))),
-			registry instanceof Map ? registry.size : Object.keys(registry ?? {}).length) : 0;
-		if (!sessionsMap && !committedSession) {
+		if (!registry && (!committedSession || (this.running && !direct))) {
 			this.idleRounds = Math.min(20, this.idleRounds + 1);
 			return false;
 		}
-
-		const epoch = this.stopEpoch;
-		const merged = new Map<string, any>();
-		if (sessionsMap) {
-			const rawEntries: Array<[string, any]> = sessionsMap instanceof Map
-				? [...sessionsMap.entries()]
-				: Object.entries(sessionsMap);
-			for (const [sid, s] of rawEntries) merged.set(String(sid), s);
+		let frame = pollFrame(direct ? undefined : registry, committedSession, this.running && !direct);
+		let unread = new Set<string>();
+		if (!direct) {
+			for (let attempt = 0; ; attempt++) {
+				unread = await this.reader.prepare(frame.entries, signal, stale,
+					error => this.kernel.logger.error('word-cite:read-session', error));
+				if (stale()) return false;
+				const current = integration?.sessions;
+				if (frame.current(current)) break;
+				// A standalone catch-up may complete after a detached registry.
+				// A live poll, in contrast, cannot publish a closed Word session.
+				if (!current && !this.running && this.committedTail) break;
+				if (attempt || !current) return false;
+				frame = pollFrame(current, committedSession, this.running);
+			}
 		}
-		if (committedSession && typeof committedSession === 'object') {
-			const sid = String(committedSession.sessionID || 'word-active');
-			merged.set(sid, committedSession);
-		}
-		const entries = [...merged.entries()];
+		const existing = direct ? this.tracker.getAllSessions() : [];
+		const positions = new Map(existing.map((s, i) => [s.sessionID, i]));
+		const knownCount = direct ? Math.max(positions.size + Number(!positions.has(String(committedSession?.sessionID))),
+			registry instanceof Map ? registry.size : Object.keys(registry ?? {}).length) : frame.entries.length;
 		const activeIDs = new Set<string>();
-		const rawSessions: RawWordSession[] = [];
-		const stale = () => revision !== this.commitRevision || this.stopEpoch !== epoch
-			|| (!allowDuringExec && (this.execDepth > 0 || integration?.currentDoc));
+		const rawSessions: (RawWordSession | WordSessionRecord)[] = [];
 		const retain = (sessionID: string) => {
 			const previous = this.tracker.getSession(sessionID);
-			if (previous) rawSessions.push({
-				sessionID, documentPath: previous.documentPath,
-				citations: [...previous.itemCitations].map(([itemID, info]) => ({ itemID, ...info })),
-				orphans: previous.orphans, delayCitationUpdates: previous.delayCitationUpdates,
-			});
+			if (previous) rawSessions.push(previous);
 		};
-
-		for (const [sessionID, session] of entries) {
-			if (!session) continue;
+		// All asynchronous repairs finished. No await between the registry
+		// check and publication: an earlier healthy document may have changed
+		// while we waited on a different one.
+		for (const [sessionID, session] of frame.entries) {
 			try {
-				if (!/(WinWord|MacWord|Word)/i.test(String(session.agent || 'WinWord'))) continue;
-				activeIDs.add(sessionID);
-				const ready = direct || await this.ensureConsistentSnapshot(session);
-				if (stale()) return false;
-				if (!ready) {
+				if (unread.has(sessionID)) {
+					activeIDs.add(sessionID);
 					this.emptyStreakBySession.delete(sessionID);
 					retain(sessionID);
 					continue;
 				}
-				const { citations, orphans } = extractSessionCitationsWithOrphans(session);
-				if (!citations.length && !orphans.length) {
+				if (!isWordSession(session)) continue;
+				activeIDs.add(sessionID);
+				const { citations, orphans, incomplete } = extractSessionCitationsWithOrphans(session, true);
+				if (incomplete || (!citations.length && !orphans.length)) {
+					if (incomplete || !confirmedEmpty(session)) {
+						this.emptyStreakBySession.delete(sessionID);
+						retain(sessionID);
+						continue;
+					}
 					const streak = (this.emptyStreakBySession.get(sessionID) ?? 0) + 1;
 					this.emptyStreakBySession.set(sessionID, streak);
 					if (streak < 2 && this.tracker.getSession(sessionID)) {
@@ -176,8 +192,8 @@ export class WordIntegrationPoller {
 						continue;
 					}
 				} else this.emptyStreakBySession.delete(sessionID);
-				const documentPath = this.resolveSessionDocumentPath(sessionID, session, knownCount || entries.length);
-				const delayCitationUpdates = Boolean(session?.data?.prefs?.delayCitationUpdates);
+				const documentPath = this.resolveSessionDocumentPath(sessionID, session, knownCount);
+				const delayCitationUpdates = Boolean(session.data?.prefs?.delayCitationUpdates);
 				rawSessions.push({ sessionID, documentPath, citations, orphans, delayCitationUpdates });
 			} catch (error) {
 				if (stale()) return false;
@@ -187,8 +203,7 @@ export class WordIntegrationPoller {
 				this.kernel.logger.error('word-cite:read-session', error);
 			}
 		}
-
-		if (!sessionsMap) {
+		if (direct || !integration?.sessions) {
 			for (const tracked of this.tracker.getAllSessions()) {
 				if (!activeIDs.has(tracked.sessionID)) retain(tracked.sessionID);
 			}
@@ -197,59 +212,19 @@ export class WordIntegrationPoller {
 			for (const key of this.docPathBySession.keys()) if (!activeIDs.has(key)) this.docPathBySession.delete(key);
 			for (const key of this.lastWinProbeAt.keys()) if (!activeIDs.has(key)) this.lastWinProbeAt.delete(key);
 		}
-
 		if (stale()) return false;
 		if (direct) rawSessions.sort((a, b) => (positions.get(a.sessionID) ?? positions.size) - (positions.get(b.sessionID) ?? positions.size));
-		const changed = this.tracker.syncSessions(rawSessions, committedSession?.sessionID);
+		const changed = this.tracker.syncSessions(rawSessions, frame.committedID);
 		if (changed) {
 			this.idleRounds = 0;
 			if (this.running && !allowDuringExec) this.scheduleItemsViewRefresh();
-		}
-		else { this.idleRounds = Math.min(20, this.idleRounds + 1); }
-		if (this.running && allowDuringExec && (changed || committedSession)) {
+		} else this.idleRounds = Math.min(20, this.idleRounds + 1);
+		if (this.running && allowDuringExec && (changed || frame.committedID)) {
 			if (this.viewRefreshTimer !== null) clearTimeout(this.viewRefreshTimer);
 			this.viewRefreshTimer = null;
 			if (this.kernel.prefs.get('wordCite.column.enable')) refreshAllMainItemsViews();
 		}
 		return changed;
-	}
-
-	private async ensureConsistentSnapshot(session: any): Promise<boolean> {
-		if (this.updating.has(session)) return false;
-		if (typeof session.updateFromDocument !== 'function') return true;
-		const byIdx = session.citationsByIndex;
-		const byItem = session.citationsByItemID;
-		const missingObj = !byIdx || typeof byIdx !== 'object' || !byItem || typeof byItem !== 'object';
-		const idxCount = missingObj ? 0 : Object.keys(byIdx).length;
-		const itemCount = missingObj ? 0 : Object.keys(byItem).length;
-		const mismatch = !missingObj && ((idxCount === 0) !== (itemCount === 0));
-		if (!missingObj && !mismatch) {
-			this.orphanOnlySyncedCount.delete(session);
-			return true;
-		}
-		if (!missingObj && idxCount > 0 && itemCount === 0 && this.orphanOnlySyncedCount.get(session) === idxCount) {
-			return true;
-		}
-		let guard: ReturnType<typeof setTimeout> | undefined;
-		try {
-			this.updating.add(session);
-			const epoch = this.stopEpoch;
-			const updatePromise = Promise.resolve().then(() => {
-				if (epoch !== this.stopEpoch) throw new Error('Word polling stopped');
-				return session.updateFromDocument(0);
-			})
-				.then(() => true, () => false).finally(() => this.updating.delete(session));
-			const ok = await Promise.race([
-				updatePromise,
-				new Promise<boolean>((resolve) => { guard = setTimeout(() => resolve(false), 4000); }),
-			]);
-			if (ok && idxCount > 0 && Object.keys(session.citationsByItemID || {}).length === 0) {
-				this.orphanOnlySyncedCount.set(session, Object.keys(session.citationsByIndex || {}).length);
-			}
-			return ok;
-		} finally {
-			if (guard !== undefined) clearTimeout(guard);
-		}
 	}
 
 	private resolveSessionDocumentPath(sessionID: string, session: any, totalSessions: number): string {
@@ -266,9 +241,11 @@ export class WordIntegrationPoller {
 	}
 
 	scheduleItemsViewRefresh(): void {
-		if (this.viewRefreshTimer !== null || !this.kernel.prefs.get('wordCite.column.enable')) return;
+		if (this.cycle.signal.aborted || this.viewRefreshTimer !== null || !this.kernel.prefs.get('wordCite.column.enable')) return;
 		const delay = this.kernel.prefs.get('wordCite.itemsViewRefreshDebounceMs');
+		const epoch = this.stopEpoch;
 		this.viewRefreshTimer = setTimeout(() => {
+			if (epoch !== this.stopEpoch) return;
 			this.viewRefreshTimer = null;
 			if (!this.kernel.prefs.get('wordCite.column.enable')) return;
 			refreshAllMainItemsViews();
@@ -319,7 +296,11 @@ export class WordIntegrationPoller {
 							this.pendingCmdDocHint = '';
 							this.idleRounds = 0;
 							if (this.postExecTimer !== null) clearTimeout(this.postExecTimer);
-							this.postExecTimer = setTimeout(() => { this.postExecTimer = null; if (this.running) void this.pollOnce().catch((err) => this.kernel.logger.error('word-cite:poll', err)); }, 150) as unknown as number;
+							this.postExecTimer = setTimeout(() => {
+								if (!this.running || epoch !== this.stopEpoch) return;
+								this.postExecTimer = null;
+								void this.pollOnce().catch(err => this.kernel.logger.error('word-cite:poll', err));
+							}, 150);
 						}
 					}
 				},
@@ -335,8 +316,8 @@ export class WordIntegrationPoller {
 			? 12_000
 			: this.idleRounds >= 10 ? 5000 : this.idleRounds >= 4 ? 3000 : 1200;
 		this.timer = setTimeout(() => {
+			if (!this.running || epoch !== this.stopEpoch) return;
 			this.timer = null;
-			if (!this.running) return;
 			void this.pollOnce().catch((err) => this.kernel.logger.error('word-cite:poll', err)).finally(() => { if (this.running && this.stopEpoch === epoch) this.scheduleNext(); });
 		}, delay);
 	}

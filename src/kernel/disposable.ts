@@ -1,50 +1,46 @@
 import type { Disposable } from './types.ts';
 
-/**
- * LIFO resource disposer stack.
- * Guarantees idempotent cleanup and isolates per-disposer failures.
- */
+/** Ordered Set gives constant-time early release and one linear LIFO drain. */
 export class DisposableStack {
-	private readonly items: Disposable[] = [];
+	private readonly items = new Set<Disposable>();
 	private disposed = false;
+	private draining = false;
 
 	add(disposer: Disposable | null | undefined): Disposable {
 		if (!disposer) return () => {};
 		if (this.disposed) {
-			try { disposer(); } catch { /* ignore late dispose error */ }
+			try { disposer(); } catch { /* late release */ }
 			return () => {};
 		}
-		let active = true;
-		const wrapped: Disposable = () => {
-			if (!active) return;
-			active = false;
-			const idx = this.items.indexOf(wrapped);
-			if (idx >= 0) this.items.splice(idx, 1);
-			disposer();
+		let release: Disposable | undefined = disposer;
+		const wrapped = () => {
+			if (!release) return;
+			const fn = release;
+			release = undefined;
+			this.items.delete(wrapped);
+			fn();
 		};
-		this.items.push(wrapped);
+		this.items.add(wrapped);
 		return wrapped;
 	}
 
-	get size(): number {
-		return this.items.length;
-	}
+	get size() { return this.items.size; }
 
 	disposeAll(onError?: (error: unknown) => void): void {
 		if (this.disposed) return;
-		this.disposed = true;
-		while (this.items.length > 0) {
-			const fn = this.items.pop();
-			if (!fn) continue;
-			try {
-				fn();
-			} catch (error) {
-				onError?.(error);
+		this.disposed = this.draining = true;
+		try {
+			for (const release of [...this.items].reverse()) {
+				try { release(); }
+				catch (error) {
+					try { onError?.(error); } catch { /* keep draining */ }
+				}
 			}
-		}
+		} finally { this.draining = false; }
 	}
 
 	reset(): void {
+		if (this.draining) return;
 		this.disposeAll();
 		this.disposed = false;
 	}

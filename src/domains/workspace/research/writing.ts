@@ -1,7 +1,7 @@
 import type { CitationSessionSummary } from '../../../kernel/types.ts';
 import type { PluginKernel } from '../../../kernel/plugin-kernel.ts';
-import type { Evidence } from '../store/research-data.ts';
-import { itemRef } from '../store/research-data.ts';
+import { evidenceMarkdown, legacy, personalOption, sourceLabel } from './evidence-export.ts';
+import type { Evidence, ResearchStore } from '../store/research-data.ts';
 import type { Panel } from './panel.ts';
 import { title, type Sources } from './sources.ts';
 
@@ -47,7 +47,7 @@ export function coverage(rows:Evidence[],api:Sources,session:CitationSessionSumm
 	});
 }
 
-export function writingTools(ui:Panel,kernel:PluginKernel,api:Sources,rows:()=>Evidence[],persist:()=>Promise<void>,jump:(row:Evidence)=>Promise<void>) {
+export function writingTools(ui:Panel,kernel:PluginKernel,api:Sources,rows:()=>Evidence[],store:ResearchStore,jump:(row:Evidence)=>Promise<void>) {
 	const {clear,el,button,nav,body,table,select,status,t}=ui;
 	const names:Record<string,string>={
 		missing:t('条目失联','Missing item'),title:t('缺题名','Missing title'),author:t('缺作者','Missing author'),
@@ -70,8 +70,12 @@ export function writingTools(ui:Panel,kernel:PluginKernel,api:Sources,rows:()=>E
 		const bind=button(bar,t('关联未绑定的项目记录','Link unassigned project records'),async()=>{
 			const pending=rows().filter(row=>!row.document);
 			if(!pending.length || !ui.dialog.ownerDocument.defaultView?.confirm(session.documentName+' · '+pending.length)) return;
-			for(const row of pending)row.document=session.documentName;
-			await persist();audit(session.sessionID);
+			const saved = await store.changeRows(current => {
+				if (!pending.every(row => current.includes(row) && !row.document)) throw new Error(t('记录已变化，请刷新。','Records changed. Refresh and retry.'));
+				return current.map(row => pending.includes(row) ? { ...row, document: session.documentName } : row);
+			});
+			if (!saved) throw new Error(t('关联未保存，请重试。','Links were not saved. Retry.'));
+			audit(session.sessionID);
 		});
 		bind.disabled=ambiguous;
 		if(ambiguous)el('p',body,t('存在同名文档，已禁用按名称关联。','Duplicate document names. Linking by name disabled.'));
@@ -107,18 +111,27 @@ export function writingTools(ui:Panel,kernel:PluginKernel,api:Sources,rows:()=>E
 			list.push(row);groups.set(key,list);
 		}
 		if(!groups.size)el('p',body,t('请在证据记录中填写论点或审稿意见。','Enter a claim or reviewer comment in an evidence record.'));
-		const lines:string[]=[];
+		const exportRows: Evidence[] = [];
 		for(const [label,entries] of groups) {
-			el('h3',body,label);lines.push('## '+label);
+			el('h3',body,label);
 			const add=table([t('关系','Relation'),t('来源','Source'),t('摘录','Excerpt'),t('章节','Section'),t('定位','Locate')]);
 			for(const row of entries){
-				const source=[row.title,row.figure,row.page && 'p. '+row.page,itemRef(api.find(row.item))||row.item].filter(Boolean).join(' · ');
-				lines.push('- '+[row.relation,source,row.excerpt,row.section].join(' / '));
-				button(add([row.relation,source,row.excerpt,row.section]),t('原文','Source'),()=>jump(row));
+				const source = sourceLabel(row);
+				exportRows.push(row);
+				button(add([row.relation,source,(legacy(row) ? t('历史摘录与评注\n', 'Legacy mixed excerpt and notes\n') : '') + row.excerpt,row.section]),t('原文','Source'),()=>jump(row));
 			}
 		}
-		if(lines.length)button(body,t('生成 Markdown 汇总','Prepare Markdown'),()=>{
-			const box=el('textarea',body);box.rows=10;box.style.width='100%';box.value=lines.join('\n');box.select();
+		if (!exportRows.length || !kernel.prefs.get('workspace.research.export')) return;
+		const bar = el('section', body);
+		const option = personalOption(ui, bar);
+		button(bar,t('生成 Markdown 汇总','Prepare Markdown'),()=>{
+			const box=el('textarea',body);
+			box.rows=10;
+			box.style.width='100%';
+			box.value = option.checked
+				? Array.from(groups, ([label, entries]) => '## ' + label.replace(/[\r\n]+/g, ' ') + '\n\n' + evidenceMarkdown(entries, true, t)).join('\n')
+				: evidenceMarkdown(exportRows, false, t);
+			box.select();
 		});
 	}
 	if(kernel.prefs.get('workspace.research.audit')) button(nav,t('写作检查','Writing audit'),()=>audit()).dataset.audit='true';

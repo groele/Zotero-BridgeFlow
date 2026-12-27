@@ -96,7 +96,9 @@ export function createFigureDetailSidebar(opts: {
 	noteInput.placeholder = t('简短记录…', 'Brief note…');
 	const noteField = el(doc, 'label', 'zbf-fl-field');
 	const noteHead = el(doc, 'div', 'zbf-fl-side-note-head');
-	noteHead.append(el(doc, 'span', '', t('备注', 'Note')), opts.captionCopyBtn);
+	const noteTitle = el(doc, 'span', '', t('备注', 'Note'));
+	noteHead.append(noteTitle, opts.captionCopyBtn);
+	const noteValue = (item: VisualFigureItem) => item.evidence?.interpretation !== undefined ? item.note : item.note || item.caption;
 	noteField.append(noteHead, noteInput);
 
 	const statusRow = el(doc, 'div', 'zbf-fl-status-row');
@@ -110,7 +112,7 @@ export function createFigureDetailSidebar(opts: {
 		const cur = opts.getCurrentItem();
 		const dirty = figInput.value.trim() !== cur.figure.trim()
 			|| catInput.value.trim() !== cur.category.trim()
-			|| noteInput.value.trim() !== (cur.note || cur.caption).trim();
+			|| noteInput.value.trim() !== noteValue(cur).trim();
 		if (dirty) saveBtn.setAttribute('data-dirty', 'true');
 		else saveBtn.removeAttribute('data-dirty');
 	};
@@ -224,7 +226,15 @@ export function createFigureDetailSidebar(opts: {
 
 		figInput.value = item.figure;
 		catInput.value = item.category;
-		noteInput.value = item.note || item.caption;
+		const captured = item.evidence?.interpretation !== undefined;
+		noteTitle.textContent = captured ? t('我的解读', 'My interpretation') : item.evidence && !item.evidence.figureNote
+			? t('历史摘录与评注', 'Legacy mixed excerpt and notes') : t('备注', 'Note');
+		if (captured && item.caption) {
+			const quote = el(doc, 'div', 'zbf-fl-side-meta-line', t('原文快照 · ', 'Source snapshot · ') + item.caption);
+			quote.style.cssText = 'max-height:7em;white-space:pre-wrap;overflow:auto;user-select:text';
+			meta.appendChild(quote);
+		}
+		noteInput.value = noteValue(item);
 		saveBtn.removeAttribute('data-dirty');
 		status.textContent = '';
 		createdJumpSlot.replaceChildren();

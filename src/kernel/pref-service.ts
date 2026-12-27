@@ -85,19 +85,26 @@ export class UnifiedPrefService {
 		this.hostObserverByKey.set(key, placeholder);
 		try {
 			const token = adapter.registerObserver(this.fullKey(key), () => {
+				if (this.disposed) return;
 				this.invalidate(key);
 				const listeners = this.keyListeners.get(key);
 				const emitBus = Boolean(this.bus && this.writingKey !== key);
 				if ((listeners && listeners.size > 0) || emitBus) {
-					const next = this.get(key);
+					const next = this.readNormalized(key);
+					// Never publish a default as an external change on a failed host read.
+					if (next === undefined) return;
+					this.cache.set(key, next);
 					if (emitBus) this.bus?.emit('prefs:changed', { key, value: next });
 					if (listeners) {
 						for (const fn of [...listeners]) {
+							if (this.disposed || this.keyListeners.get(key) !== listeners || this.cache.get(key) !== next) break;
+							if (!listeners.has(fn)) continue;
 							try { fn(next); } catch { /* ignore subscriber error */ }
 						}
 					}
 				}
 			}, true);
+			if (this.disposed) { adapter.unregisterObserver?.(token); return; }
 			this.hostObserverByKey.set(key, token);
 			this.observerIDs.push(token);
 		} catch {
@@ -112,10 +119,16 @@ export class UnifiedPrefService {
 	get<K extends PrefKey>(key: K): PrefValue<K> {
 		this.ensureHostObserver(key);
 		if (this.cache.has(key)) return this.cache.get(key) as PrefValue<K>;
-		const raw = this.readRaw(this.fullKey(key));
-		const normalized = normalizePrefValue(key, raw);
+		const normalized = this.readNormalized(key);
+		// Missing values use schema defaults. A transient failure must remain retryable.
+		if (normalized === undefined) return normalizePrefValue(key, undefined);
 		this.cache.set(key, normalized);
 		return normalized;
+	}
+
+	private readNormalized<K extends PrefKey>(key: K): PrefValue<K> | undefined {
+		try { return normalizePrefValue(key, this.adapter?.get(this.fullKey(key), true)); }
+		catch { return undefined; }
 	}
 
 	set<K extends PrefKey>(key: K, value: PrefValue<K>): PrefValue<K> {
@@ -165,9 +178,21 @@ export class UnifiedPrefService {
 	seedDefaults(): void {
 		const adapter = this.adapter;
 		if (!adapter) return;
+		// Older builds stored only the opt-in right rail. Consume it once, after a successful write.
+		const legacy = PREF_PREFIX + 'visualNotes.marginComments.reserveRight';
+		if (this.readRaw(legacy) === true) {
+			try {
+				const side = 'visualNotes.marginComments.side';
+				const current = adapter.get(this.fullKey(side), true);
+				if (normalizePrefValue(side, current) === 'both') this.set(side, 'right');
+				adapter.set(legacy, false, true);
+			} catch { /* a locked preference may become writable on the next startup */ }
+		}
 		for (const key of Object.keys(PREF_SCHEMA) as PrefKey[]) {
 			const full = this.fullKey(key);
-			const existing = this.readRaw(full);
+			let existing: unknown;
+			// A transient read error does not prove that a user preference is missing.
+			try { existing = adapter.get(full, true); } catch { continue; }
 			const desc = PREF_SCHEMA[key] as PrefDescriptor;
 			const normalized = normalizePrefValue(key, existing);
 			if (existing === undefined || existing === 'undefined' || existing === 'null' || existing !== normalized) {
@@ -180,7 +205,8 @@ export class UnifiedPrefService {
 
 	observeKeys(keys: readonly PrefKey[], onChange: (key: PrefKey, value: unknown) => void): Disposable {
 		const entries: Array<[PrefKey, (value: unknown) => void]> = [];
-		for (const key of keys) {
+		if (this.disposed) return () => {};
+		for (const key of new Set(keys)) {
 			const fn = (value: unknown) => onChange(key, value);
 			let set = this.keyListeners.get(key);
 			if (!set) {
@@ -203,6 +229,7 @@ export class UnifiedPrefService {
 	}
 
 	dispose(): void {
+		if (this.disposed) return;
 		this.disposed = true;
 		const adapter = this.adapter;
 		if (adapter?.unregisterObserver) {

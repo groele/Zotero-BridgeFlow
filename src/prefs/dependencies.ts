@@ -91,14 +91,18 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 	const figLibOn = imgOn && ws('research.figures');
 	const pdfPreviewOn = prOn && ins('pdfPreview.enable');
 	const imgExtOn = figInsOn || figLibOn;
+	// Caption search has its own reader and needs neither the inspector nor the gallery.
+	const siAvailable = imgOn && prOn;
+	const siOff = !siAvailable || !on('images.gallery.siNavigation');
+	const galleryOff = !vnOn || !vn('gallery.enable');
 
 	const imageTools = ['health-check','handout','asset-backup','project-view','large-library'];
 	const subtrees: Array<[string, boolean]> = [
 		['sub-reading-heatmap', !vnOn || !ws('readingTitleHeatmap.enable')],
 		['sub-rating-cfg', !vnOn || !vn('ratingColumn.enable')],
-		['card-covers', !vnOn || !vn('gallery.enable')],
-		['sub-gallery-cfg', !vnOn || !vn('gallery.enable')],
-		['sub-toc-online', !vnOn || !vn('gallery.enable') || !vn('gallery.tocOnline')],
+		['card-covers', galleryOff],
+		['sub-gallery-cfg', galleryOff],
+		['sub-toc-online', galleryOff || !vn('gallery.tocOnline')],
 		['card-vn-hub', !vnOn],
 		['sub-hub-cfg', !vnOn || !vn('collectionHub.enable')],
 		['sub-status-cfg', !vnOn || !vn('statusColumn.enable')],
@@ -109,7 +113,7 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 		['sub-margin-comments', !prOn || !vn('marginComments.enable')],
 		['sub-margin-notes', !prOn || !vn('marginNotes.enable')],
 		['sub-fs-palette', !csOn || !vn('colorPalette.enable')],
-		['sub-images-si-navigation', !imgExtOn],
+		['sub-images-si-navigation', !siAvailable],
 		['sub-research-figures-toolbar', !figLibOn],
 		['sub-images-gallery', !figLibOn],
 		['sub-images-view-controls', !figLibOn || !on('images.gallery.viewControls')],
@@ -148,6 +152,7 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 		['research-options', !resOn],
 		['sub-word-panel-card', !wcOn],
 		['sub-word-panel', !wordPanelOn],
+		['sub-wc-required-papers', !wordPanelOn || !wc('versionComparison.enable') || !resOn || !ws('research.manuscripts')],
 		['card-word-reminders', !wordPanelOn],
 		['sub-word-reminders', !remCardOn],
 		['sub-wc-tag-text', !wcOn || !wc('citationTags.enable')],
@@ -173,21 +178,25 @@ export function updatePreferenceDependencies(doc: Document, prefs: UnifiedPrefSe
 		hint(name, !available);
 	}
 
+	const research = 'option-workspace-research-';
 	const controls: Array<[string, boolean]> = [
 		['chk-pdf-neighbor', !pdfPreviewOn || !wsOn],
 		['chk-reader-att-switcher', !prOn],
 		['btn-open-palette-studio', !csOn],
 		['btn-export-palettes', !csOn],
 		['btn-open-figure-library', !figLibOn],
-		['chk-images-si-navigation', !imgExtOn],
-		['chk-images-si-selection', !imgExtOn || !on('images.gallery.siNavigation')],
+		['chk-images-si-navigation', !siAvailable],
+		['chk-images-si-include-local', siOff],
+		['chk-images-si-selection', siOff],
 		['chk-smart-locate', !wsOn],
 		['chk-images-palette-link', !figLibOn || !csOn],
 
 		['btn-open-matrix', !vnOn || !ws('enableAnnotationMatrix')],
 		['btn-open-collection-hub', !vnOn || !vn('collectionHub.enable')],
-		['option-workspace-research-manuscripts', !resOn || !wcOn],
-		['option-workspace-research-compare', !resOn || !prOn],
+		[research + 'capture', !resOn || !prOn],
+		[research + 'quick-find', !resOn || !spotOn],
+		[research + 'manuscripts', !resOn || !wcOn],
+		[research + 'compare', !resOn || !prOn],
 		['option-wordcite-column-scope', !columnOn],
 		['option-inspector-lookup-batchword', !wcOn || !lookupOn || !ins('lookup.batch')],
 		['chk-wc-drag', !wcOn],

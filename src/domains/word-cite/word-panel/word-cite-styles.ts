@@ -47,6 +47,33 @@ item-details:not([pinnedPane]:not([pinnedPane=""])) .zotero-view-item:has(> :nth
 }
 .zbf-wc-card { padding: 8px 10px; }
 
+.zbf-versions { padding: 0; font-size: 13px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.zbf-versions > summary { padding: 8px 10px; font-weight: 600; cursor: pointer; color: var(--zbf-wc-pill-fg); }
+.zbf-versions[open] { padding-bottom: 8px; }
+.zbf-versions > :not(summary) { margin-inline: 10px; }
+.zbf-versions :is(button,select) { font: inherit; color: inherit; min-width: 0; max-width: 100%; border: 1px solid var(--zbf-wc-line-strong);
+	background: var(--zbf-wc-card); border-radius: 6px; line-height: 1.4; padding: 4px 7px; margin: 0; }
+.zbf-versions button { white-space: normal; cursor: pointer; }
+.zbf-versions button:hover:not(:disabled) { border-color: var(--zbf-wc-pill-fg); }
+.zbf-versions :disabled { opacity: .56; cursor: default; }
+.zbf-versions button:is([data-action="compare"],[aria-pressed="true"]) { background: var(--zbf-wc-pill-bg); color: var(--zbf-wc-pill-fg); font-weight: 600; }
+.zbf-version-warning,.zbf-version-change[data-kind="review"] strong { color: var(--zbf-wc-warn-fg); }
+.zbf-version-change[data-kind="added"] strong { color: var(--zbf-wc-ok-fg); }
+.zbf-version-change[data-kind="removed"] strong { color: light-dark(#a1263a,#ff9eac); }
+.zbf-version-head, .zbf-version-bar, .zbf-version-filters { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.zbf-version-head, .zbf-version-bar { justify-content: space-between; }
+.zbf-version-bar:not(:empty), .zbf-version-filters { margin-block: 7px 2px; }
+.zbf-version-filters button { font-size: 12px; padding: 3px 6px; }
+.zbf-version-selects label { display: grid; grid-template-columns: 3.5em minmax(0,1fr); align-items: center; margin-top: 6px; }
+.zbf-version-selects select { width: 100%; text-overflow: ellipsis; }
+.zbf-version-notice:not(:empty), .zbf-version-meta { color: var(--zbf-wc-fg-sec); margin-top: 4px; }
+.zbf-version-results:not(:empty), .zbf-version-change { border-top: 1px solid var(--zbf-wc-line); padding-top: 7px; margin-top: 7px; }
+.zbf-version-totals { font-weight: 600; margin-bottom: 4px; }
+.zbf-version-change[data-required] { border-inline-start: 2px solid var(--zbf-wc-warn-fg); padding-inline-start: 7px; }
+.zbf-version-selects + .zbf-version-warning:not(:empty) { margin-top: 5px; }
+.zbf-version-title { line-height: 1.4; margin-top: 3px; }
+.zbf-version-meta { font-size: 12px; }
+
 /* Connection state lives in the Word icon, document name and status dot. */
 .zbf-wc-doc-card.is-live {
 	--zbf-w-b1: #41a5ee;

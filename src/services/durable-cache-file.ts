@@ -1,13 +1,34 @@
 import { cacheFile, cacheReadPaths, cacheSection } from './cache-directory.ts';
-import { quarantineFile, readTextOutcome } from './safe-io.ts';
+import { serializeCacheOperation } from './cache-transactions.ts';
+import { cacheIO, quarantineFile, readTextOutcome, type CacheIO } from './safe-io.ts';
 
-/** Serialized atomic writes with a validated recovery baseline. */
+interface Baseline {
+	// Only valid primary text can rotate into the backup. Unparseable primary
+	// text may be replaced after quarantine, but must never be rotated.
+	primary?: string;
+	valid: boolean;
+	recovery?: { path: string; text: string };
+}
+
+async function checkContent(io: Partial<CacheIO>, path: string, expected?: string): Promise<void> {
+	// Known files need a single read, not a separate existence roundtrip.
+	// An unexpectedly present file need not be loaded into memory at all.
+	const matches = expected === undefined
+		? await io.exists?.(path) === false
+		: await io.readUTF8?.(path) === expected;
+	if (!matches) {
+		throw new Error('Cache content changed or write unconfirmed. Reload before saving.');
+	}
+}
+
+/** Shared per-path serialization plus an instance-local optimistic read baseline. */
 export class DurableCacheFile {
-	private operations: Promise<unknown> = Promise.resolve();
-	private previous = '';
-	private backedUpAt: number | undefined;
+	private baseline?: Baseline;
+	private backedUpAt?: number;
 	private writeBlocked = false;
-	private replaceBackupPending = false;
+	// Bind a partial clear to its primary content. A failed or abandoned clear
+	// must never make a later unrelated edit overwrite the recovery copy.
+	private pendingReplacement?: string;
 	readonly directory: string;
 	readonly path: string;
 	readonly backup: string;
@@ -16,7 +37,7 @@ export class DurableCacheFile {
 	lastError = '';
 
 	constructor(section: string, name: string, root?: string) {
-		const file = `${name}.json`, backup = `${name}.bak.json`;
+		const file = name + '.json', backup = name + '.bak.json';
 		this.directory = cacheSection(section, root);
 		this.path = cacheFile(this.directory, file);
 		this.backup = cacheFile(this.directory, backup);
@@ -24,38 +45,50 @@ export class DurableCacheFile {
 	}
 
 	load<T>(parse: (text: string, path: string) => T, legacyPaths: readonly string[] = []): Promise<T | null> {
-		const reading = this.operations.then(() => this.read(parse, legacyPaths));
-		this.operations = reading.catch(() => {});
-		return reading;
+		return serializeCacheOperation(this.path, () => this.read(parse, legacyPaths));
+	}
+
+	private block(reason: string) {
+		this.writeBlocked = true;
+		this.lastError = reason;
 	}
 
 	private async read<T>(parse: (text: string, path: string) => T, legacyPaths: readonly string[]): Promise<T | null> {
 		this.writeBlocked = false;
 		this.needsMigration = false;
-		this.previous = '';
 		this.lastError = '';
 		this.backedUpAt = undefined;
+		const baseline: Baseline = { valid: false };
+		this.baseline = baseline;
+		const io = cacheIO();
+		if (!io?.exists || !io.readUTF8) {
+			this.block('Cache reads unavailable');
+			return null;
+		}
 		for (const path of new Set([...this.paths, ...legacyPaths])) {
-			const outcome = await readTextOutcome(path);
+			const outcome = await readTextOutcome(path, io);
 			if (outcome.status === 'missing') continue;
 			if (outcome.status === 'error') {
-				if (path === this.path) {
-					this.writeBlocked = true;
-					this.lastError = 'Cache could not be read';
-				}
+				// A fallback may be safe to display, but not to promote over an
+				// unreadable file, even if the next access no longer fails.
+				this.block('Cache could not be read');
 				continue;
 			}
+			const main = path === this.path;
+			if (main) baseline.primary = outcome.text;
 			try {
 				const value = parse(outcome.text, path);
-				if (path === this.path) this.previous = outcome.text;
-				const unformatted = path === this.path && outcome.text.length > 24 && !outcome.text.trimEnd().includes('\n');
-				this.needsMigration = path !== this.path || unformatted;
-				if (!this.writeBlocked) this.lastError = '';
+				if (value == null) {
+					this.block('Unrecognized cache format');
+					return null;
+				}
+				if (main) baseline.valid = true;
+				else baseline.recovery = { path, text: outcome.text };
+				this.needsMigration = !main || (outcome.text.length > 24 && !outcome.text.trimEnd().includes('\n'));
 				return value;
 			} catch {
-				if (path === this.path && !(await quarantineFile(path))) {
-					this.writeBlocked = true;
-					this.lastError = 'Damaged cache could not be preserved';
+				if ((main || path === this.backup) && !await quarantineFile(path, outcome.text)) {
+					this.block('Damaged cache could not be preserved');
 				}
 			}
 		}
@@ -63,31 +96,51 @@ export class DurableCacheFile {
 	}
 
 	write(serialize: () => string, backupInterval = 0, replaceBackup = false): Promise<boolean> {
-		const run = async () => {
-			this.replaceBackupPending ||= replaceBackup;
-			const replaceRecoveryCopy = this.replaceBackupPending;
-			const io = (globalThis as any).IOUtils;
-			if (!io?.writeUTF8) {
+		return serializeCacheOperation(this.path, async () => {
+			if (this.writeBlocked) return false;
+			const io = cacheIO();
+			if (!io?.writeUTF8 || !io.exists || !io.readUTF8) {
 				this.lastError = 'Cache storage is unavailable';
 				return false;
 			}
-			if (this.writeBlocked) return false;
 			try {
 				const text = serialize();
-				if (text === this.previous && !replaceRecoveryCopy) {
+				if (typeof text !== 'string') throw new Error('Invalid cache serialization');
+				const previous = this.baseline;
+				const valid = previous?.valid ? previous.primary : undefined;
+				const replace = replaceBackup || (valid !== undefined && valid === this.pendingReplacement);
+				if (valid === text && !replace) {
+					await checkContent(io, this.path, text);
 					this.lastError = '';
 					return true;
 				}
 				await io.makeDirectory?.(this.directory, { ignoreExisting: true, createAncestors: true });
-				if (!replaceRecoveryCopy && this.previous && (this.backedUpAt === undefined || Date.now() - this.backedUpAt >= backupInterval)) {
-					await io.writeUTF8(this.backup, this.previous, { tmpPath: this.backup + '.tmp' });
+				if (!previous || (replace && previous.primary === undefined && !previous.recovery)) {
+					// A first-use save must not mask existing data. After a successful load,
+					// restore workflows can stage a new recovery file before committing
+					// the primary. A clear may not overwrite that new file.
+					await Promise.all([...new Set(this.paths)].filter(path => path !== this.path)
+						.map(path => checkContent(io, path)));
+				} else if (previous.recovery) {
+					await checkContent(io, previous.recovery.path, previous.recovery.text);
+				}
+				const rotate = !replace && valid !== undefined
+					&& (this.backedUpAt === undefined || Date.now() - this.backedUpAt >= backupInterval);
+				if (rotate) {
+					await checkContent(io, this.path, valid);
+					await io.writeUTF8(this.backup, valid, { tmpPath: this.backup + '.tmp', flush: true });
+					await checkContent(io, this.backup, valid);
 					this.backedUpAt = Date.now();
 				}
-				await io.writeUTF8(this.path, text, { tmpPath: this.path + '.tmp' });
-				this.previous = text;
-				if (replaceRecoveryCopy) {
-					await io.writeUTF8(this.backup, text, { tmpPath: this.backup + '.tmp' });
-					this.replaceBackupPending = false;
+				await checkContent(io, this.path, previous?.primary);
+				await io.writeUTF8(this.path, text, { tmpPath: this.path + '.tmp', flush: true });
+				this.pendingReplacement = replace ? text : undefined;
+				await checkContent(io, this.path, text);
+				this.baseline = { primary: text, valid: true };
+				if (replace) {
+					await io.writeUTF8(this.backup, text, { tmpPath: this.backup + '.tmp', flush: true });
+					await checkContent(io, this.backup, text);
+					this.pendingReplacement = undefined;
 					this.backedUpAt = Date.now();
 				}
 				this.needsMigration = false;
@@ -97,9 +150,6 @@ export class DurableCacheFile {
 				this.lastError = String(err);
 				return false;
 			}
-		};
-		const writing = this.operations.then(run);
-		this.operations = writing.catch(() => {});
-		return writing;
+		});
 	}
 }

@@ -35,7 +35,7 @@ test('unreadable workspace preference stays read-only and is not replaced by an 
 	assert.equal(store.readOnlyGuard, true);
 	assert.equal(map.get(DOC), corrupt);
 
-	assert.equal(store.clearWorkspaceLayout(), false);
+	assert.equal(await store.clearWorkspaceLayout(), false);
 	assert.equal(store.readOnlyGuard, true);
 	assert.equal(store.persistenceStatus, 'read-only');
 	assert.equal(store.state.groups[0].name, 'Kept in memory');

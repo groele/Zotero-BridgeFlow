@@ -13,42 +13,50 @@ export interface ItemPaneSectionSpec {
 	readonly onToggle?: (props: any) => void;
 }
 
-/**
- * Unified coordinator for all 4 BridgeFlow right-hand ItemPane sections:
- * 1. CSL Citation Preview
- * 2. Compact Citation Reverse Lookup
- * 3. Side-by-Side PDF Preview & Compare
- * 4. One-Click PDF Folder Jump
- */
+interface ItemPaneManager {
+	registerSection(spec: ItemPaneSectionSpec): string | false;
+	unregisterSection?(sectionID: string): void;
+}
+
+interface Registration {
+	readonly manager: ItemPaneManager;
+	readonly sectionID: string;
+	leases: number;
+}
+
+/** One registration per pane, with an independent, single-use release for each consumer. */
 export class ItemPaneRegistryService {
-	private readonly registered = new Map<string, string>();
+	private readonly registered = new Map<string, Registration>();
 
 	register(spec: ItemPaneSectionSpec): { sectionID: string | false; dispose: Disposable } {
-		if (this.registered.has(spec.paneID)) {
-			const existing = this.registered.get(spec.paneID) || false;
-			return { sectionID: existing, dispose: () => this.unregister(spec.paneID) };
+		const { paneID } = spec;
+		let entry = this.registered.get(paneID);
+		if (!entry) {
+			const manager = (globalThis as { Zotero?: { ItemPaneManager?: ItemPaneManager } }).Zotero?.ItemPaneManager;
+			const id = manager?.registerSection?.(spec);
+			if (!manager || !id) return { sectionID: false, dispose: () => {} };
+			entry = { manager, sectionID: String(id), leases: 0 };
+			this.registered.set(paneID, entry);
 		}
-		const manager = (globalThis as any).Zotero?.ItemPaneManager;
-		if (!manager?.registerSection) {
-			return { sectionID: false, dispose: () => {} };
-		}
-		const sectionID = manager.registerSection(spec);
-		if (sectionID) {
-			this.registered.set(spec.paneID, String(sectionID));
-		}
+		const registration = entry;
+		registration.leases++;
+		let released = false;
 		return {
-			sectionID: sectionID ? String(sectionID) : false,
-			dispose: () => this.unregister(spec.paneID),
+			sectionID: registration.sectionID,
+			dispose: () => {
+				if (released) return;
+				released = true;
+				if (this.registered.get(paneID) !== registration) return;
+				if (--registration.leases === 0) this.unregister(paneID);
+			},
 		};
 	}
 
 	unregister(paneID: string): void {
-		const sectionID = this.registered.get(paneID);
-		if (!sectionID) return;
+		const entry = this.registered.get(paneID);
+		if (!entry) return;
 		this.registered.delete(paneID);
-		try {
-			(globalThis as any).Zotero?.ItemPaneManager?.unregisterSection?.(sectionID);
-		} catch { /* ignore */ }
+		try { entry.manager.unregisterSection?.(entry.sectionID); } catch { /* manager is shutting down */ }
 	}
 
 	isRegistered(paneID: string): boolean {
@@ -60,8 +68,6 @@ export class ItemPaneRegistryService {
 	}
 
 	unregisterAll(): void {
-		for (const paneID of [...this.registered.keys()].reverse()) {
-			this.unregister(paneID);
-		}
+		for (const paneID of [...this.registered.keys()].reverse()) this.unregister(paneID);
 	}
 }

@@ -45,18 +45,20 @@ export function patchCollectionsViewHooks(
 		);
 	};
 
-	bindHook('_getIcon', hooks.getIcon);
-	bindHook('_expandRow', hooks.expandRow);
-	bindHook('_addSortedRow', hooks.addSortedRow);
-
-	let disposed = false;
-	return () => {
-		if (disposed) return;
-		disposed = true;
-		for (const dispose of disposers.reverse()) {
-			try { dispose(); } catch { /* ignore */ }
+	const release = () => {
+		while (disposers.length) {
+			try { disposers.pop()?.(); } catch { /* continue releasing earlier hooks */ }
 		}
 	};
+	try {
+		bindHook('_getIcon', hooks.getIcon);
+		bindHook('_expandRow', hooks.expandRow);
+		bindHook('_addSortedRow', hooks.addSortedRow);
+		return release;
+	} catch (error) {
+		release();
+		throw error;
+	}
 }
 
 /**
@@ -65,21 +67,23 @@ export function patchCollectionsViewHooks(
  */
 export function refreshItemTreeRows(itemIDs?: Iterable<number>): boolean {
 	const zotero = (globalThis as { Zotero?: { getMainWindows?: () => Window[] } }).Zotero;
-	const wins: Window[] = typeof zotero?.getMainWindows === 'function' ? (zotero.getMainWindows() || []) : [];
+	let wins: Window[];
+	try { wins = zotero?.getMainWindows?.() ?? []; } catch { return false; }
 	const ids = itemIDs ? [...new Set(Array.from(itemIDs, (n) => Number(n)).filter((n) => n > 0))] : null;
 	let handled = false;
 	for (const win of wins) {
-		const view = (win as {
-			ZoteroPane?: {
-				itemsView?: {
-					invalidateRowCache?: (targets: number[] | true) => void;
-					getRowIndexByID?: (id: number) => number;
-					tree?: { invalidateRow?: (row: number) => void; invalidate?: () => void };
-				};
-			};
-		})?.ZoteroPane?.itemsView;
-		if (!view || typeof view.invalidateRowCache !== 'function') continue;
 		try {
+			if (win.closed) continue;
+			const view = (win as {
+				ZoteroPane?: {
+					itemsView?: {
+						invalidateRowCache?: (targets: number[] | true) => void;
+						getRowIndexByID?: (id: number) => number;
+						tree?: { invalidateRow?: (row: number) => void; invalidate?: () => void };
+					};
+				};
+			})?.ZoteroPane?.itemsView;
+			if (!view || typeof view.invalidateRowCache !== 'function') continue;
 			if (ids && ids.length > 0) {
 				view.invalidateRowCache(ids);
 				if (typeof view.getRowIndexByID === 'function' && typeof view.tree?.invalidateRow === 'function') {

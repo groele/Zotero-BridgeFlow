@@ -1,3 +1,4 @@
+import { validCitationItem } from './citation-item-validation.ts';
 import type { OrphanCitationInfo } from '../../../kernel/types.ts';
 import {
 	buildOrphanIdentity,
@@ -25,6 +26,7 @@ export interface ExtractedCitationEntry {
 export interface ExtractedSessionCitations {
 	citations: ExtractedCitationEntry[];
 	orphans: OrphanCitationInfo[];
+	incomplete?: boolean;
 }
 
 /**
@@ -33,7 +35,7 @@ export interface ExtractedSessionCitations {
  * 2) Falls back to document appearance order with URI/DOI/title+author+year deduplication across repeated missing citations.
  * 3) Resolves trashed items via `uris`/`uri` even after Word refresh replaces numeric IDs with `<sessionID>/<randomID>`.
  */
-export function extractSessionCitationsWithOrphans(session: any): ExtractedSessionCitations {
+export function extractSessionCitationsWithOrphans(session: any, requireComplete = false): ExtractedSessionCitations {
 	const zoteroObj = (globalThis as any).Zotero;
 	const hostItems = zoteroObj?.Items;
 	const hasItemLookup = typeof hostItems?.get === 'function';
@@ -152,8 +154,10 @@ export function extractSessionCitationsWithOrphans(session: any): ExtractedSessi
 		for (const key of sortedKeys) {
 			const cit = byIndex[key];
 			const cItems: any[] = Array.isArray(cit?.citationItems) ? cit.citationItems : [];
+			if (requireComplete && !cItems.length) throw new Error('Incomplete Word citation field');
 			const cleanedShort = cleanCitationText(cit?.properties?.plainCitation ?? cit?.properties?.formattedCitation ?? cit?.text ?? '');
 			for (const ci of cItems) {
+				if (requireComplete && !validCitationItem(ci)) throw new Error('Invalid Word citation item');
 				if (!ci || typeof ci !== 'object') continue;
 				const uris = extractCitationItemUris(ci);
 				const rawData = ci?.itemData && typeof ci.itemData === 'object' ? (ci.itemData as Record<string, unknown>) : undefined;
@@ -194,9 +198,20 @@ export function extractSessionCitationsWithOrphans(session: any): ExtractedSessi
 
 	const byItem = session?.citationsByItemID;
 	if (byItem && typeof byItem === 'object') {
+		const delayed = session.data?.prefs?.delayCitationUpdates;
 		for (const [rawID, list] of Object.entries(byItem)) {
 			const itemID = Number(rawID);
 			if (conflictingIDs.has(itemID)) continue;
+			// Normal Zotero sessions index each citation in both directions.
+			// A reverse-only ID can otherwise turn a torn read into a plausible,
+			// shorter manuscript. Deferred inserts carry their own field instead.
+			if (requireComplete && Number.isSafeInteger(itemID) && itemID > 0
+				&& !validMap.has(itemID) && !orphanItemIDs.has(itemID)) {
+				const supported = delayed && Array.isArray(list) && list.some(entry =>
+					Array.isArray(entry?.citationItems) && entry.citationItems.some((ci: Record<string, unknown>) =>
+						validCitationItem(ci) && Number(ci.id ?? ci.itemID) === itemID));
+				if (!supported) return { citations: [], orphans: [], incomplete: true };
+			}
 			const knownOrdinal = lookupKnownOrdinal({ id: rawID }, citeprocOrdinals, itemID, undefined);
 			for (const entry of Array.isArray(list) ? list : [list]) {
 				if (!entry) continue;

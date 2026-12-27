@@ -1,31 +1,5 @@
-export function makeAbortController(win?: any): AbortController {
-	const Ctor = (globalThis as any).AbortController
-		|| win?.AbortController
-		|| (globalThis as any).Zotero?.getMainWindow?.()?.AbortController;
-	if (typeof Ctor === 'function') return new Ctor();
-	const listeners = new Set<() => void>();
-	const signal: any = {
-		aborted: false,
-		addEventListener(_type: string, fn: () => void) {
-			if (signal.aborted) fn();
-			else listeners.add(fn);
-		},
-		removeEventListener(_type: string, fn: () => void) {
-			listeners.delete(fn);
-		},
-	};
-	return {
-		signal,
-		abort() {
-			if (signal.aborted) return;
-			signal.aborted = true;
-			for (const fn of [...listeners]) {
-				listeners.delete(fn);
-				try { fn(); } catch { /* ignore */ }
-			}
-		},
-	} as AbortController;
-}
+import { makeAbortController } from '../kernel/abort-controller.ts';
+export { makeAbortController };
 
 export interface GalleryScrollIdle {
 	touch(): void;

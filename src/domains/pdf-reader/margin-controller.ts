@@ -7,6 +7,7 @@ import {
 	formatAnnotationLinkMarkdown,
 } from '../../services/annotations/annotation-link-parser.ts';
 import { getLastOpenedAttachmentStore } from '../../services/annotations/pdf-margin-generator.ts';
+import { appendEvidenceActions } from './evidence-actions.ts';
 import { scanPendingReaders } from '../../services/host/host-queries.ts';
 import {
 	extractAnnotationNormalizedRect, getReaderPdfSurface, installLastOpenedPdfHook,
@@ -120,7 +121,6 @@ export class ReaderMarginController {
 		this.toolbar.setVisible(reader, next);
 		return next;
 	}
-
 	private registerReaderEvents(): void {
 		const readerApi = (globalThis as any).Zotero?.Reader;
 		if (typeof readerApi?.registerEventListener !== 'function') return;
@@ -141,7 +141,7 @@ export class ReaderMarginController {
 			if (!ann || ann.deleted) return;
 			const annID = Number(ann.id);
 			const zh = isChineseLocale();
-
+			appendEvidenceActions(this.kernel, event, ann, zh);
 			if (this.isEnabled()) {
 				event.append({
 					label: zh ? '在页边显示 / 编辑评注' : 'Show / Edit Comment in Margin',

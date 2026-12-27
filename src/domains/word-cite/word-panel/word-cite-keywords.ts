@@ -1,3 +1,4 @@
+import { setPanelText } from './panel-text.ts';
 import { isItemWritable, isRegularValidItem } from '../../../services/item-resolution.ts';
 
 interface KeywordItem {
@@ -72,21 +73,25 @@ export function createCitationKeywords(doc: Document, signal: AbortSignal) {
 	root.append(chips, more, open, edit, status);
 	root.hidden = edit.hidden = status.hidden = true;
 	let current: KeywordItem | undefined;
+	let displayed: string[] = [];
 	let managed = '', expanded = false, zh = true, generation = 0, busy = false;
 	const t = (cn: string, en: string) => zh ? cn : en;
 	function draw() {
 		if (!current) return;
 		const tags = current.getTags().filter(o => !o.type && norm(o.tag) !== norm(managed) && norm(o.tag) !== '/citations');
 		const visible = expanded ? tags : tags.slice(0, 3);
-		open.textContent = tags.length ? '＋' : t('＋ 添加关键词', '+ Add keyword');
+		setPanelText(open, tags.length ? '＋' : t('＋ 添加关键词', '+ Add keyword'));
 		open.setAttribute('aria-label', t('添加关键词', 'Add keyword'));
-		chips.replaceChildren(...visible.map(({ tag }) => {
-			const label = make('span', 'chip');
-			label.textContent = label.title = tag;
-			return label;
-		}));
+		if (visible.length !== displayed.length || visible.some(({ tag }, i) => displayed[i] !== tag)) {
+			displayed = visible.map(({ tag }) => tag);
+			chips.replaceChildren(...displayed.map(tag => {
+				const label = make('span', 'chip');
+				label.textContent = label.title = tag;
+				return label;
+			}));
+		}
 		more.hidden = tags.length <= 3;
-		more.textContent = expanded ? t('收起', 'Less') : '+' + (tags.length - 3);
+		setPanelText(more, expanded ? t('收起', 'Less') : '+' + (tags.length - 3));
 		more.setAttribute('aria-expanded', String(expanded));
 		more.title = expanded ? t('收起关键词', 'Collapse keywords') : t('展开全部关键词', 'Show all keywords');
 		open.hidden = !edit.hidden || !writable(current);
@@ -107,11 +112,15 @@ export function createCitationKeywords(doc: Document, signal: AbortSignal) {
 			close();
 		}
 		current = item;
-		if (!item) { root.hidden = true; chips.replaceChildren?.(); return; }
+		if (!item) {
+			root.hidden = true;
+			if (displayed.length) { displayed = []; chips.replaceChildren?.(); }
+			return;
+		}
 		open.title = t('保存为当前文献的 Zotero 标签', 'Save as Zotero tags on this item');
 		input.placeholder = t('多个关键词用逗号分隔', 'Separate keywords with commas');
 		input.setAttribute('aria-label', open.title);
-		save.textContent = t('添加', 'Add');
+		setPanelText(save, t('添加', 'Add'));
 		draw();
 	}
 	async function submit() {

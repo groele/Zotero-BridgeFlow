@@ -194,6 +194,7 @@ export function assembleWordCiteViewModel(params: {
 	orphanState: OrphanSelectionState;
 	reminderState: ReminderUiState;
 	ignoreRevision?: number;
+	onReviewUpdate?: () => void;
 	isReminderIgnored: (item: any) => boolean;
 	retire?: (prefix: string, remaining: string[], protectedCodes: string[]) => void;
 	receipt: ReceiptState;
@@ -236,9 +237,10 @@ export function assembleWordCiteViewModel(params: {
 	const preReminders = buildMetadataRemindersModel({
 		zh, snap, selectedItems: items, isIgnored: isReminderIgnored, ignoreRevision: params.ignoreRevision,
 		byIssue: getPref('inspector.wordCite.ignoreByIssue') !== false, retire: params.retire,
+		defer: params.onReviewUpdate ? { scan: reminderState.scan, notify: params.onReviewUpdate } : undefined,
 		expanded: reminderState.expanded, filter: reminderState.filter, rules: reminderRules,
 	});
-	reminderState.syncAutoExpand(Boolean(getPref('inspector.wordCite.reminderAutoExpand')), preReminders.activeSig);
+	if (!preReminders.working) reminderState.syncAutoExpand(Boolean(getPref('inspector.wordCite.reminderAutoExpand')), preReminders.activeSig);
 	const reminders = preReminders.expanded === reminderState.expanded
 		? preReminders
 		: { ...preReminders, expanded: reminderState.expanded };
@@ -316,13 +318,4 @@ export function resolveWordCiteTargetItems(win: Window | null, item: any): any[]
 		return deduplicateRegularItems(paneItems).items;
 	}
 	return deduplicateRegularItems([reg]).items;
-}
-
-export function preloadUnloadedCitedItems(citedIDs: readonly number[] | undefined, enabled: boolean, onLoaded: () => void): void {
-	if (!citedIDs?.length || !enabled) return;
-	const hostItems = (globalThis as any).Zotero?.Items;
-	if (typeof hostItems?.get !== 'function' || typeof hostItems?.getAsync !== 'function') return;
-	const missing = citedIDs.filter((id) => Number.isSafeInteger(id) && id > 0 && !hostItems.get(id));
-	if (!missing.length) return;
-	void Promise.resolve(hostItems.getAsync(missing)).then(onLoaded).catch(() => {});
 }

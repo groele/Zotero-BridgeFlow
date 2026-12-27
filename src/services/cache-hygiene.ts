@@ -27,7 +27,7 @@ function jsonContents(text: string): string {
 }
 
 /** Only discard redundant migration copies and temporary files owned by BridgeFlow. */
-export async function sweepBridgeFlowCacheDirectory(customDir = ''): Promise<number> {
+export async function sweepBridgeFlowCacheDirectory(customDir = '', signal?: AbortSignal): Promise<number> {
 	const ioUtils = (globalThis as any).IOUtils || (globalThis as any).Zotero?.getMainWindow?.()?.IOUtils;
 	if (!ioUtils?.exists || !ioUtils?.readUTF8 || typeof ioUtils.remove !== 'function') return 0;
 
@@ -47,6 +47,7 @@ export async function sweepBridgeFlowCacheDirectory(customDir = ''): Promise<num
 
 	for (const root of roots) {
 		for (const [legacyName, sec, targetName] of LEGACY_ROOT_MIGRATION_PAIRS) {
+			if (signal?.aborted) return removedCount;
 			const legacyPath = cacheFile(root, legacyName);
 			try {
 				if (!(await ioUtils.exists(legacyPath))) continue;
@@ -54,6 +55,7 @@ export async function sweepBridgeFlowCacheDirectory(customDir = ''): Promise<num
 				if (!(await ioUtils.exists(targetPath))) continue;
 				const target = jsonContents(await ioUtils.readUTF8(targetPath));
 				if (target === jsonContents(await ioUtils.readUTF8(legacyPath))) {
+					if (signal?.aborted) return removedCount;
 					await ioUtils.remove(legacyPath, { ignoreAbsent: true });
 					removedCount += 1;
 				}
@@ -64,13 +66,16 @@ export async function sweepBridgeFlowCacheDirectory(customDir = ''): Promise<num
 			const now = Date.now();
 			const dirs = [root, ...[...sections].map((s) => cacheFile(root, s))];
 			for (const dir of dirs) {
+				if (signal?.aborted) return removedCount;
 				const children: string[] = await ioUtils.getChildren(dir).catch(() => []);
 				for (const childPath of children) {
+					if (signal?.aborted) return removedCount;
 					const fileName = childPath.split(/[\\/]/).pop() || '';
 					if (!temporaryFiles.has(childPath) && !EXTRA_TMP_FILE_RE.test(fileName)) continue;
 					try {
 						const st = await ioUtils.stat(childPath);
 						if (st?.type === 'regular' && st.lastModified > 0 && now - st.lastModified > STALE_TMP_AGE_MS) {
+							if (signal?.aborted) return removedCount;
 							await ioUtils.remove(childPath, { ignoreAbsent: true });
 							removedCount += 1;
 						}
@@ -80,6 +85,6 @@ export async function sweepBridgeFlowCacheDirectory(customDir = ''): Promise<num
 		}
 	}
 
-	triggerCoverCacheSweep(true);
+	if (!signal?.aborted) triggerCoverCacheSweep(true);
 	return removedCount;
 }

@@ -31,6 +31,7 @@ function scoreLineForItem(line: string, normalized: string, doi: string | undefi
  */
 export class CopyHistoryBridge implements BridgeModule {
 	public readonly id = 'copy-history-bridge';
+	public readonly requires = ['inspector'] as const;
 	private readonly disposables = new DisposableStack();
 
 	private readonly kernel: PluginKernel;
@@ -45,6 +46,7 @@ export class CopyHistoryBridge implements BridgeModule {
 		this.disposables.reset();
 		this.disposables.add(
 			this.kernel.bus.on('citation:copied', (ev) => {
+				if (!this.kernel.prefs.get('modules.inspector.enable')) return;
 				if (!this.kernel.prefs.get('fusion.copyToLookupHistory')) return;
 				if (!this.kernel.prefs.get('inspector.lookup.historyEnable')) return;
 				if (!ev.text || !ev.itemIDs.length) return;

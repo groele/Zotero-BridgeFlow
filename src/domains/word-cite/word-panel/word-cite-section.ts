@@ -1,3 +1,4 @@
+import { CitedItemLoader } from './cited-item-loader.ts';
 import { setPanelText, setPanelProperty } from './panel-text.ts';
 import { DisposableStack } from '../../../kernel/disposable.ts';
 import { isChineseLocale } from '../../../kernel/locale.ts';
@@ -7,12 +8,13 @@ import { normalizePanePosition } from '../../../services/pane-positioner.ts';
 import type { ServiceContainer } from '../../../services/service-container.ts';
 import {
 	assembleWordCiteViewModel, formatInsertReceipt,
-	formatPendingReceipt, formatRefreshReceipt, preloadUnloadedCitedItems, resolveWordCiteTargetItems,
+	formatPendingReceipt, formatRefreshReceipt, resolveWordCiteTargetItems,
 } from './word-cite-panel-model.ts';
 import {
 	createWordCiteBodyState, formatRecoverReceipt, OrphanSelectionState, renderWordCitePanel,
 	type OrphanDomCallbacks, type ReceiptState, type WordCiteBodyState,
 } from './word-cite-panel-ui.ts';
+import { CitationVersionPanels } from './citation-version-panel.ts';
 import { CitationOverviewTabs } from './citation-overview-tabs.ts';
 import { clearReminderFieldsCache, ReminderUiState } from './word-cite-reminders-model.ts';
 import {
@@ -20,13 +22,13 @@ import {
 	handleWordCiteReceiptAction, openWordCiteGroupMatrix, openWordCiteItemInWorkspace, openWordCiteLookup,
 	requestWordCiteRecoverOrphans, requestWordCiteRefresh, selectWordCiteCollection, type WordCiteActionHost,
 } from './word-cite-requests.ts';
-
 const WORD_CITE_ICON = 'item-pane-sidenav .btn[data-l10n-id="zbf-pane-word-cite-sidenav"]';
-
 export class WordCiteSectionController {
 	private readonly kernel: PluginKernel;
 	private readonly services: ServiceContainer;
 	private readonly disposables = new DisposableStack();
+	private readonly loader: CitedItemLoader;
+	private readonly versions: CitationVersionPanels;
 	private readonly overviews = new CitationOverviewTabs();
 	private readonly states = new Map<HTMLElement, WordCiteBodyState>();
 	private readonly buttonListeners = new Map<HTMLElement, AbortController>();
@@ -45,6 +47,8 @@ export class WordCiteSectionController {
 	constructor(kernel: PluginKernel, services: ServiceContainer) {
 		this.kernel = kernel;
 		this.services = services;
+		this.versions = new CitationVersionPanels(kernel, services.research);
+		this.loader = new CitedItemLoader(kernel.prefs, () => { this.reminderState.scan.cancel(); this.renderAllBodies(); });
 	}
 	register(): void {
 		if (this.unregisterFn) return;
@@ -115,7 +119,7 @@ export class WordCiteSectionController {
 			}
 		}
 		this.renderAllBodies();
-		this.hydrateUnloadedCitedItems(snap.citedItemIDs);
+		this.loader.load(snap.citedItemIDs);
 	}
 	private pullSnapshotAndGroups(): void {
 		const wordPort = this.kernel.ports.get('word-cite');
@@ -133,12 +137,14 @@ export class WordCiteSectionController {
 			this.kernel.bus.emit('workspace:groups-query', { requester: 'word-cite' });
 		}
 	}
-
 	refreshAll(): void {
 		if (!this.kernel.prefs.get('inspector.wordCite.showOverview')) this.overviews.closeAll();
 		this.renderAllBodies();
+		this.loader.load(this.snapshot?.citedItemIDs);
 	}
 	unregister(): void {
+		this.loader.cancel();
+		this.snapshot = null;
 		this.overviews.closeAll();
 		this.clearPendingTimer();
 		this.services.panePositions.setTarget('word-cite', null);
@@ -157,7 +163,6 @@ export class WordCiteSectionController {
 		this.pendingRequest = undefined;
 		this.receipt = { text: '', tone: 'none' };
 	}
-
 	citeItemsInWord(itemIDs: readonly number[], win?: Window, owner?: WordCiteBodyState): boolean {
 		const valid = [...new Set(itemIDs.filter((id) => Number.isSafeInteger(id) && id > 0))];
 		if (!valid.length || !this.isSectionEnabled() || this.pendingRequest) return false;
@@ -214,14 +219,13 @@ export class WordCiteSectionController {
 		const win = body.ownerDocument.defaultView;
 		const controller = new (win?.AbortController ?? AbortController)();
 		this.buttonListeners.set(body, controller);
-
 		const st = createWordCiteBodyState(doc, body, {
 			onToggleAccordion: () => { this.reminderState.expanded = !this.reminderState.expanded; this.renderAllBodies(); },
 			onSelectFilter: (f) => { this.reminderState.filter = f; this.renderAllBodies(); },
 		}, controller.signal);
 		st.setSectionSummary = setSectionSummary;
 		this.states.set(body, st);
-
+		this.versions.attach(st.overviewBtn, controller.signal);
 		const click = (button: HTMLButtonElement, action: () => void) => {
 			button.addEventListener('click', () => { if (!button.disabled && !button.hidden) action(); }, { signal: controller.signal });
 		};
@@ -257,7 +261,7 @@ export class WordCiteSectionController {
 		});
 		this.bindDocumentEvents(doc);
 		this.updateState(body, item, setEnabled, setSectionSummary);
-		this.hydrateUnloadedCitedItems(this.snapshot?.citedItemIDs);
+		this.loader.load(this.snapshot?.citedItemIDs);
 	}
 	private get actionHost(): WordCiteActionHost {
 		return {
@@ -303,11 +307,6 @@ export class WordCiteSectionController {
 		}
 	}
 	private renderAllBodies(): void { for (const st of this.states.values()) this.renderBodyState(st); }
-	private hydrateUnloadedCitedItems(citedIDs: readonly number[] | undefined): void {
-		preloadUnloadedCitedItems(citedIDs, Boolean(this.kernel.prefs.get('inspector.wordCite.showMetadataReminders')), () => {
-			if (this.unregisterFn) this.renderAllBodies();
-		});
-	}
 	private updateState(body: HTMLElement, item: any, setEnabled?: (v: boolean) => void, setSectionSummary?: (s: string) => void): void {
 		const st = this.states.get(body);
 		if (!st) return;
@@ -326,10 +325,12 @@ export class WordCiteSectionController {
 			zh, snap: this.snapshot, items, itemIDs: st.lastItemIDs, groups: this.groups,
 			getPref: (k) => this.kernel.prefs.get(k), sectionEnabled: this.isSectionEnabled(), pending: Boolean(this.pendingRequest),
 			orphanState: this.orphanState, reminderState: this.reminderState,
+			onReviewUpdate: () => this.renderAllBodies(),
 			ignoreRevision: this.services.reminders.revision, isReminderIgnored: (it) => this.services.reminders.isIgnored(it),
 			retire: (prefix, keys, keep) => this.services.reminders.retire(prefix, keys, keep),
 			receipt: st === this.receiptOwner ? this.receipt : { text: '', tone: 'none' },
 		});
+		this.versions.sync(st.overviewBtn, this.snapshot, Boolean(this.pendingRequest));
 		const single = items.length === 1 && st.lastItemIDs.length === 1 && Number(items[0].id) === st.lastItemIDs[0];
 		st.keywords.render(single && this.isSectionEnabled() && this.kernel.prefs.get('inspector.wordCite.showKeywords') ? items[0] : undefined,
 			String(this.kernel.prefs.get('wordCite.citationTags.text') || '/Citations'), zh);

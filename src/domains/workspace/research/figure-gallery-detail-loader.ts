@@ -8,7 +8,7 @@ import { copyFigureImageToClipboard } from './figure-gallery-clipboard.ts';
 import type { CreateSubfigurePayload } from './figure-gallery-crop-overlay.ts';
 import type { FigureDetailPatch } from './figure-gallery-detail.ts';
 import { downloadFigureImagePng, sanitizeFigureFilename } from './figure-gallery-export.ts';
-import { buildVisualFigureItems, loadVisualFigureImage, type VisualFigureItem } from './figure-gallery-model.ts';
+import { buildVisualFigureItems, hasResearchEvidenceFields, loadVisualFigureImage, type VisualFigureItem } from './figure-gallery-model.ts';
 import type { Paper, Sources } from './sources.ts';
 
 interface AnnotationCacheHost {
@@ -48,7 +48,7 @@ export function buildFigureDeskSeed(target: VisualFigureItem, api: Sources): Fig
 		itemID: paper?.id,
 		page: target.page || undefined,
 		figure: target.figure,
-		excerpt: target.note || target.caption,
+		excerpt: target.evidence?.interpretation !== undefined ? target.evidence.excerpt : target.note || target.caption,
 	};
 }
 
@@ -245,14 +245,20 @@ export async function saveVisualFigureEdit(
 			note: patch.note,
 		});
 	}
-	if (item.evidence) {
-		const snap = { ...item.evidence };
-		item.evidence.figure = patch.figure;
-		item.evidence.field = patch.category;
-		item.evidence.excerpt = patch.note;
-		if (await store.research.save()) { onResearchSaved(); return true; }
-		Object.assign(item.evidence, snap);
-		return false;
+	const original = item.evidence;
+	if (original) {
+		const next = { ...original, figure: patch.figure, field: patch.category };
+		if (original.interpretation !== undefined) next.interpretation = patch.note;
+		else next.excerpt = patch.note;
+		let matched = false;
+		const ok = await store.research.changeRows(rows => {
+			matched = rows.includes(original);
+			return matched ? rows.map(row => row === original ? next : row) : undefined;
+		});
+		if (!ok || !matched) return false;
+		item.evidence = next;
+		onResearchSaved();
+		return true;
 	}
 	return false;
 }
@@ -332,13 +338,16 @@ export async function removeVisualFigureItem(
 	onResearchSaved: () => void,
 ): Promise<boolean> {
 	if (item.origin === 'bookmark' && item.bookmark) return store.figureBookmarks.remove(item.bookmark.id);
-	if (item.evidence && !item.hasEvidenceFields) {
-		const idx = store.research.value.rows.indexOf(item.evidence);
-		if (idx < 0) return false;
-		store.research.value.rows.splice(idx, 1);
-		if (await store.research.save()) { onResearchSaved(); return true; }
-		store.research.value.rows.splice(idx, 0, item.evidence);
-		return false;
+	const original = item.evidence;
+	if (original && !item.hasEvidenceFields) {
+		let matched = false;
+		const ok = await store.research.changeRows(rows => {
+			matched = rows.includes(original) && !hasResearchEvidenceFields(original);
+			return matched ? rows.filter(row => row !== original) : undefined;
+		});
+		if (!ok || !matched) return false;
+		onResearchSaved();
+		return true;
 	}
 	return false;
 }
