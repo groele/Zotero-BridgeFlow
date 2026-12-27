@@ -321,14 +321,14 @@ BridgeFlow 整合了 [TabFlow](https://github.com/groele/Zotero-TabFlow) 的标�
 
 ## 开发与验证
 
-源码版本 **6.0.2** · [变更日志](CHANGELOG.md) · [正式版验证范围](docs/releases/v6.0.0.md) · [提交问题](https://github.com/groele/Zotero-BridgeFlow/issues)
+插件版本 **6.0.0** · 文档修订 **6.0.2** · [变更日志](CHANGELOG.md) · [正式版验证范围](docs/releases/v6.0.0.md) · [提交问题](https://github.com/groele/Zotero-BridgeFlow/issues)
 
 [内核](src/kernel/)、[共享服务](src/services/)、[业务模块](src/domains/) 和[跨模块联动](src/bridges/) 通过命令、端口和事件协作。启停模块时先断开依赖，退出时等待排队的写入完成。
 
-本次文档修订基于正式版 6.0.0 的插件功能。
+本次只更新使用指南和配图，已安装 6.0.0 的用户无需重新安装。
 
 <details>
-<summary>构建、测试与源码对应的安装包</summary>
+<summary>构建、测试与安装包校验</summary>
 
 需要 Node.js 22.14 或更高版本、PowerShell 7 和本机 Zotero。宿主契约检查读取 Zotero 的 `omni.ja`，完整的 Word 操作和各平台界面还需分别实测。
 
@@ -339,16 +339,9 @@ npm run build
 pwsh -NoProfile -File scripts/build.ps1 -VerifyOnly
 ```
 
-### 本地构建校验 (`v6.0.2`)
+### 本地构建校验 (`v6.0.0`)
 
-以下校验值仅对应本地候选包。安装正式版请使用[页面上方的链接](#installation)。
-
-`Zotero-BridgeFlow-6.0.2.xpi` · 758,299 字节 · 19 个运行时文件
-
-```text
-SHA-256  62165B9762AD80FDF2C8040A466AE96ADF13BEBEDA7FF4C4AC20C5CC7A191265
-SHA-512  1D93214B087B1FE481BB06FD81AD94EB434E0D32B062EA8927DA3B4873B69A3774476BAB9F74C921B9CC35A6E5F4866BC074ECADBB51675A1613475CF7CE550E
-```
+将 `dist/Zotero-BridgeFlow-6.0.0.xpi` 的 SHA-256 与[正式版校验值](#installation)比对。`-VerifyOnly` 会核对安装包与 `update.json` 中的 SHA-512。
 
 </details>
 

@@ -333,14 +333,14 @@ Before downgrading, close Zotero, copy the entire `reading` folder and restore t
 
 ## Development and verification
 
-Source version **6.0.2** · [Changelog](CHANGELOG.md) · [Stable release tests](docs/releases/v6.0.0.md) · [Report an issue](https://github.com/groele/Zotero-BridgeFlow/issues)
+Plugin version **6.0.0** · Documentation revision **6.0.2** · [Changelog](CHANGELOG.md) · [Stable release tests](docs/releases/v6.0.0.md) · [Report an issue](https://github.com/groele/Zotero-BridgeFlow/issues)
 
 The [kernel](src/kernel/), [shared services](src/services/), [domains](src/domains/) and [bridges](src/bridges/) communicate through commands, ports and events. Dependent features disconnect before module shutdown. Queued writes are awaited on exit.
 
-This documentation revision describes the plugin features in the stable 6.0.0 release.
+This revision updates the guides and screenshots. If you already have 6.0.0 installed, no action is needed.
 
 <details>
-<summary>Build, tests and the installer for this source tree</summary>
+<summary>Build, test and verify the installer</summary>
 
 Use Node.js 22.14 or later, PowerShell 7 and a local Zotero installation. The host contract check reads Zotero’s `omni.ja`. Word interactions and each platform’s UI require separate testing.
 
@@ -351,16 +351,9 @@ npm run build
 pwsh -NoProfile -File scripts/build.ps1 -VerifyOnly
 ```
 
-### Local build verification (`v6.0.2`)
+### Local build verification (`v6.0.0`)
 
-These hashes apply only to the local candidate. Use the [stable installer above](#installation) for normal installation.
-
-`Zotero-BridgeFlow-6.0.2.xpi` · 758,299 bytes · 19 runtime files
-
-```text
-SHA-256  62165B9762AD80FDF2C8040A466AE96ADF13BEBEDA7FF4C4AC20C5CC7A191265
-SHA-512  1D93214B087B1FE481BB06FD81AD94EB434E0D32B062EA8927DA3B4873B69A3774476BAB9F74C921B9CC35A6E5F4866BC074ECADBB51675A1613475CF7CE550E
-```
+Compare the SHA-256 of `dist/Zotero-BridgeFlow-6.0.0.xpi` with the [published checksum](#installation). The `-VerifyOnly` option checks the installer against the SHA-512 in `update.json`.
 
 </details>
 

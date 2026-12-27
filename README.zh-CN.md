@@ -51,4 +51,4 @@
 
 迁移前分别保留 **Zotero 文库与附件、Word 稿件、BridgeFlow 快照和图表素材库备份**。若保存过稿件版本，关闭 Zotero 后另存 `citations/word-versions.json`。快照中可选的引文复制历史不包含此文件。
 
-[联网与备份](README.md#storage) · [常见问题](README.md#faq) · [反馈问题](https://github.com/groele/Zotero-BridgeFlow/issues) · [源码版本 **6.0.2**](README.md#development)
+[联网与备份](README.md#storage) · [常见问题](README.md#faq) · [反馈问题](https://github.com/groele/Zotero-BridgeFlow/issues) · [插件版本 **6.0.0** · 文档修订 **6.0.2**](README.md#development)
