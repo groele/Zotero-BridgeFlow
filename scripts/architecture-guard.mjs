@@ -20,28 +20,21 @@ function check(name, fn) {
 	}
 }
 
-function walkFiles(dir, extFilter) {
-	const results = [];
-	if (!fs.existsSync(dir)) return results;
-	for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-		const full = path.join(dir, entry.name);
-		if (entry.isDirectory()) {
-			results.push(...walkFiles(full, extFilter));
-		} else if (!extFilter || extFilter(full)) {
-			results.push(full);
-		}
-	}
-	return results;
-}
-
-const srcFiles = walkFiles(path.join(root, 'src'), (f) => f.endsWith('.ts') || f.endsWith('.tsx'));
+// This command only inspects the finished build. Discard its in-memory
+// source snapshot on exit so a new invocation always observes fresh edits.
+const files = fs.readdirSync(path.join(root, 'src'), { recursive: true, withFileTypes: true })
+	.filter(entry => !entry.isDirectory())
+	.map(entry => path.join(entry.parentPath, entry.name));
+const srcFiles = files.filter(file => file.endsWith('.ts') || file.endsWith('.tsx'));
+const sources = new Map(srcFiles.map(file => [file, fs.readFileSync(file, 'utf8')]));
+const readSource = file => sources.get(file) ?? fs.readFileSync(file, 'utf8');
 
 // 1. 360-line ceiling
 check('Single-file <= 360 lines ceiling', () => {
 	const maxLines = baseline.maxFileLines || 360;
 	const violations = [];
 	for (const f of srcFiles) {
-		const lines = fs.readFileSync(f, 'utf8').split(/\r?\n/).length;
+		const lines = readSource(f).split(/\r?\n/).length;
 		if (lines > maxLines) {
 			violations.push(`${path.relative(root, f)} (${lines} lines)`);
 		}
@@ -51,11 +44,11 @@ check('Single-file <= 360 lines ceiling', () => {
 
 // 2. TypeScript purity & zero @ts-nocheck / @ts-ignore
 check('TypeScript purity & zero ts-nocheck/ts-ignore', () => {
-	const jsInSrc = walkFiles(path.join(root, 'src'), (f) => f.endsWith('.js') || f.endsWith('.mjs'));
+	const jsInSrc = files.filter((f) => f.endsWith('.js') || f.endsWith('.mjs'));
 	if (jsInSrc.length) throw new Error(`Non-TS files in src/: ${jsInSrc.map((f) => path.relative(root, f)).join(', ')}`);
 	const bad = [];
 	for (const f of srcFiles) {
-		const text = fs.readFileSync(f, 'utf8');
+		const text = readSource(f);
 		if (/@ts-nocheck|@ts-ignore/.test(text)) bad.push(path.relative(root, f));
 	}
 	if (bad.length) throw new Error(`Forbidden TS suppression in: ${bad.join(', ')}`);
@@ -97,7 +90,7 @@ check('Strict 5-layer dependency boundaries (static & dynamic import)', () => {
 	};
 	for (const f of srcFiles) {
 		const rel = path.relative(path.join(root, 'src'), f).replace(/\\/g, '/');
-		const text = fs.readFileSync(f, 'utf8');
+		const text = readSource(f);
 		const stripped = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
 		let match;
 		while ((match = importRe.exec(stripped)) !== null) {
@@ -120,7 +113,7 @@ check('Strict 5-layer dependency boundaries (static & dynamic import)', () => {
 check('Deprecated API ban (Cu.import / Components.classes)', () => {
 	const bad = [];
 	for (const f of srcFiles) {
-		const text = fs.readFileSync(f, 'utf8');
+		const text = readSource(f);
 		if (/\bCu\.import\s*\(|\bComponents\.classes\b|\bComponents\.interfaces\b/.test(text)) {
 			bad.push(path.relative(root, f));
 		}
@@ -183,7 +176,7 @@ check('Valid CSS font shorthands across all src modules', () => {
 	const bad = [];
 	const badFontRe = /(?<![-\w])font\s*:(?!\s*inherit(?:\s+!important)?\s*(?:[;'"`}]|$))[^;'"`{}]+\binherit\b/;
 	for (const f of srcFiles) {
-		if (badFontRe.test(fs.readFileSync(f, 'utf8'))) {
+		if (badFontRe.test(readSource(f))) {
 			bad.push(path.relative(root, f));
 		}
 	}
@@ -225,7 +218,7 @@ check('Fluent FTL symmetry (en-US <-> zh-CN) & zero duplicates', () => {
 		if (!enKeys.has(m[1])) missingRefs.push(`prefs.xhtml:${m[1]}`);
 	}
 	for (const f of srcFiles) {
-		const txt = fs.readFileSync(f, 'utf8');
+		const txt = readSource(f);
 		for (const m of txt.matchAll(/setStatusFeedback\([^,]+,\s*['"](zbf-[^'"]+)['"]/g)) {
 			if (!enKeys.has(m[1])) missingRefs.push(`${path.relative(root, f)}:${m[1]}`);
 		}
@@ -261,7 +254,7 @@ check('Debt baseline stays cleared', () => {
 });
 check('Workspace and Images HTML controls use the XHTML namespace', () => {
 	for (const f of srcFiles.filter(f => /[\\/]domains[\\/](?:workspace|images)[\\/]/.test(f))) {
-		if (/\.createElement\(/.test(fs.readFileSync(f, 'utf8'))) throw Error(path.relative(root, f));
+		if (/\.createElement\(/.test(readSource(f))) throw Error(path.relative(root, f));
 	}
 });
 check('Workspace 16px content and 24px subordinate indent', () => {
@@ -270,7 +263,7 @@ check('Workspace 16px content and 24px subordinate indent', () => {
 });
 check('Current Gecko APIs', () => {
 	for (const f of srcFiles) {
-		const txt = fs.readFileSync(f, 'utf8');
+		const txt = readSource(f);
 		if (/\.ownerGlobal\b|\.jsm["']|Components\.utils|(?<![.\w$])performance\.now\s*\(|(?<![.\w$])queueMicrotask\s*\(/.test(txt)) {
 			throw Error(path.basename(f));
 		}
@@ -286,7 +279,7 @@ check('Bridge isolation (Port-only constructors, zero domains/* imports or .stor
 	const violations = [];
 	const bridgeFiles = srcFiles.filter((f) => /[\\/]bridges[\\/]/.test(f));
 	for (const f of bridgeFiles) {
-		const txt = fs.readFileSync(f, 'utf8');
+		const txt = readSource(f);
 		if (/(?:from\s+|import\s*\(\s*)['"][^'"]*domains\//.test(txt)) {
 			violations.push(`${path.relative(root, f)} (imports concrete domains/* instead of kernel/services Port types)`);
 		}
@@ -303,7 +296,7 @@ check('Host runtime.patch fence (host adapters & Word IPC only)', () => {
 	for (const f of srcFiles) {
 		const rel = path.relative(path.join(root, 'src'), f).replace(/\\/g, '/');
 		if (rel.startsWith('services/host/') || rel.startsWith('domains/word-cite/ipc/')) continue;
-		const txt = fs.readFileSync(f, 'utf8');
+		const txt = readSource(f);
 		if (/\bruntime\.patch\s*\(/.test(txt)) violations.push(rel);
 	}
 	if (violations.length) throw new Error(`Unfenced runtime.patch outside host adapters: ${violations.join(', ')}`);
@@ -311,14 +304,14 @@ check('Host runtime.patch fence (host adapters & Word IPC only)', () => {
 
 // 17. EventBus closure: zero dead or half-open event definitions in BridgeFlowEventMap
 check('EventBus zero dead/half-open event definitions', () => {
-	const typesTxt = fs.readFileSync(path.join(root, 'src/kernel/types.ts'), 'utf8');
+	const typesTxt = readSource(path.join(root, 'src/kernel/types.ts'));
 	const mapMatch = typesTxt.match(/export interface BridgeFlowEventMap \{([\s\S]*?)\n\}/);
 	if (!mapMatch) throw new Error('BridgeFlowEventMap not found');
 	const eventNames = [...mapMatch[1].matchAll(/'([a-z0-9:-]+)'\s*:/g)].map((m) => m[1]);
 	const oneWayAllowlist = new Set(['prefs:changed']);
 	const corpus = srcFiles
 		.filter((f) => !f.endsWith(`${path.sep}types.ts`))
-		.map((f) => fs.readFileSync(f, 'utf8'))
+		.map((f) => readSource(f))
 		.join('\n');
 	const broken = eventNames.filter((ev) => {
 		const esc = ev.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -334,7 +327,7 @@ check('EventBus zero dead/half-open event definitions', () => {
 check('Forbid singular ZoteroPane.getSelectedLibraryID / getSelectedCollection', () => {
 	const hits = [];
 	for (const f of srcFiles) {
-		const txt = fs.readFileSync(f, 'utf8');
+		const txt = readSource(f);
 		if (/\bgetSelectedLibraryID\s*\(|\bgetSelectedCollection\s*\(/.test(txt)) {
 			hits.push(path.relative(root, f));
 		}
@@ -349,7 +342,7 @@ check('Host private property fence (reader/tab internals only in src/services/ho
 	for (const f of srcFiles) {
 		const rel = path.relative(path.join(root, 'src'), f).replace(/\\/g, '/');
 		if (rel.startsWith('services/host/')) continue;
-		const txt = fs.readFileSync(f, 'utf8');
+		const txt = readSource(f);
 		if (privateHostRe.test(txt)) hits.push(rel);
 	}
 	if (hits.length) throw new Error(`Direct reader/tab private host access outside src/services/host/: ${hits.join(', ')}`);
@@ -375,7 +368,7 @@ check('Zero direct DOM CJK assignments in hardened UI modules', () => {
 	for (const f of srcFiles) {
 		const rel = path.relative(path.join(root, 'src'), f).replace(/\\/g, '/');
 		if (!guardedPrefixes.some((p) => rel.startsWith(p))) continue;
-		const lines = fs.readFileSync(f, 'utf8').split(/\r?\n/);
+		const lines = readSource(f).split(/\r?\n/);
 		lines.forEach((line, idx) => {
 			if (/\.(?:textContent|title|placeholder|label)\s*=\s*['"][^'"]*[\u4e00-\u9fff]/.test(line)) {
 				hits.push(`${rel}:${idx + 1}`);
@@ -391,7 +384,7 @@ check('Type-safety as-any budget in src/domains and src/prefs', () => {
 	let prefsAny = 0;
 	for (const f of srcFiles) {
 		const rel = path.relative(path.join(root, 'src'), f).replace(/\\/g, '/');
-		const m = fs.readFileSync(f, 'utf8').match(/\bas\s+any\b/g);
+		const m = readSource(f).match(/\bas\s+any\b/g);
 		const count = m ? m.length : 0;
 		if (rel.startsWith('domains/')) domainsAny += count;
 		if (rel.startsWith('prefs/') || rel === 'preferences.ts') prefsAny += count;
@@ -410,7 +403,7 @@ check('Images domain decoupling in PDF reader figure library hooks', () => {
 	];
 	const hits = [];
 	for (const rel of targets) {
-		const txt = fs.readFileSync(path.join(root, rel), 'utf8');
+		const txt = readSource(path.join(root, rel));
 		if (/ports\??\.get\??\(['"]workspace['"]\)|modules\.workspace\.enable|workspace\.research\.enable/.test(txt)) {
 			hits.push(rel);
 		}

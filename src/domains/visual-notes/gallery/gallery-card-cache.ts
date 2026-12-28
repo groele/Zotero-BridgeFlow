@@ -30,7 +30,17 @@ const ITEM_TYPE_ZH: Readonly<Record<string, string>> = {
 const CARD_STATIC_CACHE_LIMIT = 5000;
 const cardStaticCache = new Map<number, { signature: string; fields: CachedCardStaticFields }>();
 
+let cacheRevision = 0;
+export function galleryCacheRevision(): number { return cacheRevision; }
+
+export function cardIdentity(ref: any): string {
+	const version = ref?.version ?? '';
+	const modified = ref?.dateModified ?? '';
+	return version === '' && !modified ? '' : `${ref.libraryID ?? ''}:${ref.key ?? ''}:${ref.id}:${version}:${modified}`;
+}
+
 export function clearGalleryCardCache(itemIDs?: Iterable<number>): void {
+	cacheRevision++;
 	if (!itemIDs) {
 		cardStaticCache.clear();
 		return;
@@ -92,7 +102,7 @@ function extractCleanTags(item: any, excludedStatusTag: string): string[] {
 }
 
 export function resolveCachedCardStatic(ref: any, itemID: number, zh: boolean, excludedStatusTag: string): CachedCardStaticFields {
-	const stamp = String(ref.version ?? ref.dateModified ?? '');
+	const stamp = cardIdentity(ref);
 	const signature = `${stamp}:${excludedStatusTag}:${zh ? 1 : 0}`;
 	if (stamp) {
 		const cached = cardStaticCache.get(itemID);

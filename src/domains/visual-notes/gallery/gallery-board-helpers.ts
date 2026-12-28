@@ -8,7 +8,7 @@ import {
 	type StatusOption,
 } from '../../../services/item-status-rating.ts';
 import { formatReadingProgress, type TabReadingProgress } from '../../../services/reading-stats.ts';
-import { clearGalleryCardCache, resolveCachedCardStatic } from './gallery-card-cache.ts';
+import { cardIdentity, clearGalleryCardCache, galleryCacheRevision, resolveCachedCardStatic } from './gallery-card-cache.ts';
 
 export { clearGalleryCardCache };
 
@@ -38,6 +38,7 @@ export interface GalleryCardModel {
 	readonly readText: string;
 	readonly wordOrdinal?: number;
 	readonly searchLower?: string;
+	matchesQuery?(q: string): boolean;
 }
 
 export interface KanbanColumnModel {
@@ -111,6 +112,13 @@ class GalleryCard implements GalleryCardModel {
 	}
 	get readText() { return formatReadingProgress(this.reading ?? undefined).text; }
 	get wordOrdinal() { return this.deps.getWordOrdinal?.(this.itemID); }
+	matchesQuery(q: string): boolean {
+		const base = this.stat.baseSearchLower;
+		if (base.includes(q)) return true;
+		if (!this.briefNote) return false;
+		const note = this.briefNote.toLowerCase();
+		return q.includes(' ') ? (base + ' ' + note).includes(q) : note.includes(q);
+	}
 	get searchLower() { return this.briefNote ? this.stat.baseSearchLower + ' ' + this.briefNote.toLowerCase() : this.stat.baseSearchLower; }
 }
 
@@ -140,15 +148,36 @@ export function extractGalleryCards(win: Window, deps: GalleryDependencies): { c
 	return { cards, rawItems };
 }
 
+/** Per-window misses are valid only while the query narrows in the same data scope.
+ * Walk live rows every time so inserts, moved children and removals stay visible.
+ * Weak keys retain neither host items nor cards after a collection closes. */
+export interface GallerySearchSession {
+	last?: { query: string; scope: readonly unknown[]; revision: number; misses: WeakMap<object, string> };
+}
+
 export function filterAndSortGalleryCards(
 	cards: readonly GalleryCardModel[],
 	query: string,
 	sortField: GallerySortField,
+	session?: GallerySearchSession,
+	scope: readonly unknown[] = [],
 ): GalleryCardModel[] {
 	const q = String(query || '').trim().toLowerCase();
-	const filtered = q
-		? cards.filter((c) => (c.searchLower ?? `${c.title} ${c.creator} ${c.year} ${c.venue} ${c.status?.label || ''} ${c.briefNote} ${c.tags.join(' ')}`.toLowerCase()).includes(q))
-		: [...cards];
+	const last = session?.last;
+	const revision = galleryCacheRevision();
+	const previous = last && q.includes(last.query) && last.revision === revision
+		&& scope.length === last.scope.length && scope.every((value, i) => value === last.scope[i])
+		? last.misses : undefined;
+	const misses = q && session ? new WeakMap<object, string>() : undefined;
+	const filtered = !q ? [...cards] : cards.filter(c => {
+		const stamp = misses ? cardIdentity(c.item) : '';
+		const skip = stamp && previous?.get(c.item) === stamp;
+		const hit = !skip && (c.matchesQuery?.(q) ??
+			(c.searchLower ?? `${c.title} ${c.creator} ${c.year} ${c.venue} ${c.status?.label || ''} ${c.briefNote} ${c.tags.join(' ')}`.toLowerCase()).includes(q));
+		if (!hit && stamp) misses?.set(c.item, stamp);
+		return hit;
+	});
+	if (session) session.last = misses ? { query: q, scope, revision, misses } : undefined;
 
 	filtered.sort((a, b) => {
 		if (sortField === 'year') return (Number(b.year) || 0) - (Number(a.year) || 0) || a.title.localeCompare(b.title);

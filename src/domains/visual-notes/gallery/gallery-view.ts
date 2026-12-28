@@ -8,7 +8,7 @@ import type { TabReadingProgress } from '../../../services/reading-stats.ts';
 import { readItemRemarkWithFallback, type VisualNotesDataSource } from '../data-source.ts';
 import {
 	extractGalleryCards, filterAndSortGalleryCards,
-	type GalleryContentTab, type GalleryGroupBy, type GalleryMode, type GallerySortField,
+	type GallerySearchSession, type GalleryContentTab, type GalleryGroupBy, type GalleryMode, type GallerySortField,
 } from './gallery-board-helpers.ts';
 import {
 	galleryHostElement, createGalleryVisibilityGuard, createZoteroPaneGalleryAdapter,
@@ -26,6 +26,7 @@ interface WindowGalleryState {
 	readingSelection: { itemID: number }; columnOrders: Map<GalleryGroupBy, string[]>; measurements: Map<string, number>;
 	measureSig: string; tbGroup: HTMLElement | null; btnGallery: HTMLButtonElement | null; btnHub: HTMLButtonElement | null;
 	panel: HTMLElement | null; layout: GalleryVirtualLayoutController | null; viewportDispose: (() => void) | null;
+	searchSession: GallerySearchSession;
 	queryTimer: ReturnType<typeof setTimeout> | null;
 	visibilityGuard: ReturnType<typeof createGalleryVisibilityGuard> | null;
 	paneAdapter: ZoteroPaneGalleryAdapter | null;
@@ -78,7 +79,7 @@ export class GalleryBoardController {
 			sortField: this.defaultSort(), query: '', selectedIDs: new Set(), anchorItemID: 0,
 			readingSelection: { itemID: 0 }, columnOrders: new Map(), measurements: new Map(), measureSig: '',
 			tbGroup: null, btnGallery: null, btnHub: null, panel: null, layout: null,
-			viewportDispose: null, queryTimer: null, visibilityGuard: null, paneAdapter: null,
+			viewportDispose: null, searchSession: {}, queryTimer: null, visibilityGuard: null, paneAdapter: null,
 		};
 		this.states.set(win, st);
 		this.syncWindow(st);
@@ -211,6 +212,7 @@ export class GalleryBoardController {
 		st.btnGallery?.setAttribute('aria-pressed', String(nextOpen));
 
 		if (!nextOpen) {
+			st.searchSession = {};
 			if (st.queryTimer !== null) { clearTimeout(st.queryTimer); st.queryTimer = null; }
 			st.paneAdapter?.destroy();
 			st.paneAdapter = null;
@@ -243,7 +245,8 @@ export class GalleryBoardController {
 		}
 	}
 
-	private renderPanel(st: WindowGalleryState, keepTopBar = false): void {
+	private renderPanel(st: WindowGalleryState, keepTopBar = false, typing = false): void {
+		if (!typing) st.searchSession = {};
 		const doc = st.win.document;
 		const panel = st.panel;
 		if (!doc || !panel || !st.open) return;
@@ -283,7 +286,9 @@ export class GalleryBoardController {
 		let activateCovers: (() => void) | undefined;
 
 		if (st.contentTab === 'items') {
-			const sorted = filterAndSortGalleryCards(allCards, st.query, st.sortField);
+			const view = (st.win as Window & { ZoteroPane?: { itemsView?: { collectionTreeRow?: unknown } } }).ZoteroPane?.itemsView;
+			const sorted = filterAndSortGalleryCards(allCards, st.query, st.sortField, st.searchSession,
+				[view, view?.collectionTreeRow, this.dataSource, zh, excludedTag]);
 			displayCount = sorted.length;
 			const makeCard = createGalleryCardElementFactory({
 				doc, win: st.win, kernel: this.kernel, showBrief, showRatingStars, showTags, showReadTime, ratingStorage,
@@ -336,7 +341,7 @@ export class GalleryBoardController {
 			onQueryInput: (q) => {
 				st.query = q;
 				if (st.queryTimer !== null) clearTimeout(st.queryTimer);
-				st.queryTimer = setTimeout(() => { st.queryTimer = null; if (st.open) this.renderPanel(st, true); }, 110);
+				st.queryTimer = setTimeout(() => { st.queryTimer = null; if (st.open && !st.win.closed) this.renderPanel(st, true, true); }, 110);
 			},
 		});
 		st.layout?.refresh();
