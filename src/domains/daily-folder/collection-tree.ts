@@ -67,9 +67,12 @@ function getWindowPane(win: Window): any {
 
 export function isDailyLibraryWritable(win: Window, libraryID: number): boolean {
 	if (!Number.isFinite(libraryID) || libraryID <= 0) return false;
-	const lib = (win as any).Zotero?.Libraries?.get?.(libraryID);
-	if (!lib) return true;
-	return lib.editable !== false && lib.libraryType !== 'feed';
+	const libraries = (win as any).Zotero?.Libraries;
+	if (!libraries?.get) return libraryID === libraries?.userLibraryID;
+	try {
+		const lib = libraries.get(libraryID);
+		return !!lib && lib.editable !== false && lib.libraryType !== 'feed';
+	} catch { return false; }
 }
 
 export function resolveDailyLibraryID(win: Window): number {
@@ -78,6 +81,26 @@ export function resolveDailyLibraryID(win: Window): number {
 	const id = resolveActivePaneLibraryID(pane);
 	if (typeof id === 'number' && id > 0) return id;
 	return Number(z?.Libraries?.userLibraryID || 1);
+}
+
+function availableNode(node: any, libraryID: number): boolean {
+	return !!node && !node.deleted && !node.inTrash && (node.libraryID === undefined || node.libraryID === libraryID);
+}
+
+/** Keep the original route across async saves, even if a collaborator moves or replaces a folder. */
+export function dailyPathGuard(win: Window, libraryID: number, path: any[]) {
+	const expected = path.map(node => ({
+		node, id: node.id, key: node.key, name: node.name, parentID: node.parentID || false,
+	}));
+	return () => {
+		if (win.closed || !isDailyLibraryWritable(win, libraryID)) return false;
+		const collections = (win as any).Zotero?.Collections;
+		return expected.every(entry => {
+			const current = typeof collections?.get === 'function' ? collections.get(entry.id) : entry.node;
+			return availableNode(current, libraryID) && current.id === entry.id && current.key === entry.key
+				&& current.name === entry.name && (current.parentID || false) === entry.parentID;
+		});
+	};
 }
 
 export async function ensureCollection(
@@ -97,7 +120,7 @@ export async function ensureCollection(
 		const list: any[] = parentID
 			? (z.Collections.getByParent?.(parentID) || [])
 			: (z.Collections.getByLibrary?.(libraryID) || []).filter((c: any) => !c.parentID);
-		const existing = [...list].sort((a,b) => a.id-b.id).find((c) => String(c?.name || '').trim() === cleanName);
+		const existing = [...list].sort((a,b) => a.id-b.id).find((c) => availableNode(c, libraryID) && String(c.name || '').trim() === cleanName);
 		if (existing) return existing;
 
 		const coll = new z.Collection();
@@ -173,7 +196,7 @@ export async function ensureDailyCollectionOnly(
 			: (z.Collections.getByLibrary?.(libraryID) || []).filter((c: any) => !c.parentID);
 		const had = list.some((c) => String(c?.name || '').trim() === seg.trim());
 		const node = await ensureCollection(win, seg, parentID, libraryID);
-		if (!node) return null;
+		if (!availableNode(node, libraryID) || !isDailyLibraryWritable(win, libraryID)) return null;
 		if (!had) createdCount++;
 		path.push(node);
 		parentID = node.id;
@@ -211,15 +234,20 @@ export async function fileItemsToDailyCollection(
 	const targetLibID = explicitLibraryID && explicitLibraryID > 0
 		? explicitLibraryID
 		: (Number(topItems[0]?.libraryID || 0) || resolveDailyLibraryID(win));
+	if (!topItems.some(item => (item.libraryID === undefined || item.libraryID === targetLibID)
+		&& !item.deleted && !item.inTrash && item.isEditable?.() !== false))
+		return { failed: topItems.map(item => item.id), added: 0, totalSelected: topItems.length, collection: null };
 	const ensured = await ensureDailyCollectionOnly(win, date, options, targetLibID).catch(() => null);
 	const target = ensured?.target ?? null;
 	if (!target) {
 		win.alert?.(tLocale('无法访问归档目录，未归档条目 ID ','Cannot access folder. Unfiled IDs ',win.document) + topItems.map(i=>i.id).join(', '));
 		return { failed: topItems.map(i => i.id), added: 0, totalSelected: topItems.length, collection: null };
 	}
-	const result = await fileMembers(topItems, target.id, targetLibID);
+	const canWrite = dailyPathGuard(win, targetLibID, ensured!.path);
+	const result = await fileMembers(topItems, target.id, targetLibID, canWrite);
 	if (retryFiling(win, result.failed)) {
-		const retry = await fileMembers(topItems.filter(i => result.failed.includes(i.id)), target.id, targetLibID);
+		const failed = new Set(result.failed);
+		const retry = await fileMembers(topItems.filter(i => failed.has(i.id)), target.id, targetLibID, canWrite);
 		result.added += retry.added;
 		result.failed = retry.failed;
 		if (retry.failed.length) win.alert(retry.failed.join(', '));

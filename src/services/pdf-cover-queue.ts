@@ -79,17 +79,25 @@ export function createGalleryWorkQueue(
 	}
 	const pending = new Set<QueueJob<any>>();
 	const waitingWaiters = new Set<AbortController>();
-	const limit = Math.max(1, Math.floor(concurrency));
+	const limit = Number.isFinite(concurrency) ? Math.max(1, Math.floor(concurrency)) : 1;
 	let running = 0;
+	let dispatched = 0;
 
 	const pickNext = (): QueueJob<any> | undefined => {
 		let best: QueueJob<any> | undefined;
 		let bestScore = -Infinity;
 		for (const job of pending) {
-			const score = job.priority();
+			if (dispatched % 16 === 15) { best = job; break; }
+			let score = 0;
+			try {
+				const value = job.priority();
+				if (Number.isFinite(value)) score = value;
+			} catch { /* A detached viewport can no longer rank this job. */ }
+			if (!pending.has(job)) continue;
 			if (!best || score > bestScore) { best = job; bestScore = score; }
 		}
 		if (!best) return undefined;
+		dispatched++;
 		pending.delete(best);
 		best.signal.removeEventListener('abort', best.abort);
 		if (best.signal.aborted) { best.resolve(undefined); return undefined; }
@@ -125,7 +133,7 @@ export function createGalleryWorkQueue(
 	};
 
 	return <T>(run: () => Promise<T>, signal: AbortSignal, priority: () => number = () => 0): Promise<T | undefined> => {
-		if (signal.aborted) return Promise.resolve(undefined);
+		if (signal.aborted || pending.size >= 512) return Promise.resolve(undefined);
 		return new Promise<T | undefined>((resolve, reject) => {
 			const job: QueueJob<T> = {
 				run,

@@ -314,11 +314,12 @@ export async function insertItemsIntoWord(
 }
 
 export async function refreshActiveWordDocument(kernel: PluginKernel, expectedSessionID?: string, isCurrent: () => boolean = () => true): Promise<boolean> {
+	if (!isCurrent()) return false;
 	let invoked = false;
 	const result = await runWordCommand(kernel, 'refresh', async (invoke, session) => {
 		if (!isCurrent() || (expectedSessionID && session?.sessionID !== expectedSessionID)) return;
 		invoked = true;
 		return invoke();
-	});
+	}, undefined, undefined, { sessionID: expectedSessionID, isCurrent });
 	return invoked && result === 'completed';
 }

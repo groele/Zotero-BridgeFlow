@@ -1,4 +1,5 @@
 import { markedGraphic, normalizeTocDoi, pmcGraphic, pmcMatch, publisherPage, type TocPaper, type TocResult } from './toc-sources.ts';
+import { runFlowNetwork } from './flowNetwork.ts';
 
 type WindowHost = Window & typeof globalThis;
 interface Item {
@@ -34,31 +35,63 @@ export function tocPaper(id: number, snapshots = true): TocPaper | undefined {
 }
 
 const pauses = new Map<string, number>();
+
+// A window closing can strand fetch(), stream.read() and even cancel().
+// Stop waiting inside the shared network permit, not only at the UI boundary.
+export function waitTocOperation<T>(signal: AbortSignal, operation: () => Promise<T>): Promise<T> {
+	return new Promise((resolve, reject) => {
+		const abort = () => reject(Error('Cancelled'));
+		if (signal.aborted) { abort(); return; }
+		signal.addEventListener('abort', abort, { once: true });
+		const cleanup = () => {
+			try { signal.removeEventListener('abort', abort); }
+			catch { /* The owning window may already be gone. Settle the operation anyway. */ }
+		};
+		try {
+			operation().then(value => { cleanup(); resolve(value); }, error => { cleanup(); reject(error); });
+		} catch (error) { cleanup(); reject(error); }
+	});
+}
+
 async function download(win: WindowHost, url: string, signal: AbortSignal, limit: number) {
+	const origin = new win.URL(url).origin;
+	return runFlowNetwork(origin, signal, Date.now() + 15_000, defer => readDownload(win, url, signal, limit, defer));
+}
+async function readDownload(win: WindowHost, url: string, signal: AbortSignal, limit: number, defer: (status: number, ms: number) => void) {
 	const host = new win.URL(url).hostname;
 	if (signal.aborted || Date.now() < (pauses.get(host) ?? 0)) throw Error('Paused');
-	const response = await win.fetch(url, {
+	pauses.delete(host);
+	const response = await waitTocOperation(signal, () => win.fetch(url, {
 		method: 'GET', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
 		cache: 'no-store', signal,
-	});
-	if (response.status === 429 || response.status === 403) pauses.set(host, Date.now() + 15 * 60_000);
-	const stream = response.body?.getReader();
-	if (!response.ok || !stream || Number(response.headers.get('content-length')) > limit) {
-		await stream?.cancel().catch(() => {});
-		throw Error('Unavailable');
+	}));
+	if (signal.aborted) throw Error('Cancelled');
+	if (response.status === 403) pauses.set(host, Date.now() + 15 * 60_000);
+	if (response.status === 429 || response.status === 503) {
+		const header = response.headers.get('retry-after')?.trim();
+		const ms = header && /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header ?? '') - Date.now();
+		const delay = Number.isFinite(ms) && ms >= 0 ? ms : 1000;
+		defer(response.status, delay);
+		if (response.status === 429) {
+			const localDelay = Number.isFinite(ms) && ms >= 0 ? ms : 15 * 60_000;
+			pauses.set(host, Math.max(pauses.get(host) ?? 0, Date.now() + localDelay));
+		}
 	}
+	const stream = response.body?.getReader();
+	if (!stream) throw Error('Unavailable');
 	const chunks: Uint8Array[] = [];
 	let length = 0;
 	try {
+		if (!response.ok || Number(response.headers.get('content-length')) > limit) throw Error('Unavailable');
 		while (!signal.aborted) {
-			const result = await stream.read();
+			const result = await waitTocOperation<ReadableStreamReadResult<Uint8Array>>(signal, () => stream.read());
 			if (result.done) break;
 			length += result.value.length;
 			if (length > limit) throw Error('Oversize');
 			chunks.push(result.value);
 		}
 	} finally {
-		await stream.cancel().catch(() => {});
+		try { void stream.cancel().catch(() => {}); } catch { /* The reader may already be detached. */ }
 	}
 	if (signal.aborted || !length) throw Error('Cancelled');
 	const bytes = new win.Uint8Array(length);
@@ -82,7 +115,7 @@ async function thumbnail(win: WindowHost, bytes: Uint8Array, signal: AbortSignal
 	const src = win.URL.createObjectURL(blob);
 	try {
 		img.src = src;
-		await img.decode();
+		await waitTocOperation(signal, () => img.decode());
 		const w = img.naturalWidth, h = img.naturalHeight;
 		if (signal.aborted || w < 100 || h < 48 || w * h > 24_000_000 || w / h > 9 || h / w > 5) return;
 		const scale = Math.min(1, 720 / Math.max(w,h));
@@ -98,15 +131,16 @@ async function thumbnail(win: WindowHost, bytes: Uint8Array, signal: AbortSignal
 	} finally { win.URL.revokeObjectURL(src); }
 }
 
-export async function snapshotGraphic(doc: Document, paper: TocPaper, signal: AbortSignal): Promise<TocResult | undefined> {
+export async function snapshotGraphic(doc: Document, paper: TocPaper, signal: AbortSignal, unavailable?: () => void): Promise<TocResult | undefined> {
 	const win = doc.defaultView;
 	const io = api().IOUtils || (win as LocalHost | null)?.IOUtils;
-	if (!win || !io) return;
+	if (!win || !io) { unavailable?.(); return; }
 	for (const id of paper.snapshots.slice(0,3)) {
 		if (signal.aborted) return;
 		try {
 			const path = await api().Zotero?.Items?.get(id)?.getFilePathAsync?.();
-			if (!path || (await io.stat(path)).size > 12 * 1024 * 1024 || signal.aborted) continue;
+			if (!path) { unavailable?.(); continue; }
+			if ((await io.stat(path)).size > 12 * 1024 * 1024 || signal.aborted) continue;
 			const html = await io.readUTF8(path);
 			if (signal.aborted) return;
 			const src = markedGraphic(html, paper.doi);
@@ -114,17 +148,22 @@ export async function snapshotGraphic(doc: Document, paper: TocPaper, signal: Ab
 			const bytes = win.Uint8Array.from(win.atob(src.slice(src.indexOf(',')+1)), c => c.charCodeAt(0));
 			const url = await thumbnail(win, bytes, signal);
 			if (url) return { source:'snapshot', url };
-		} catch { /* Try the next local snapshot. */ }
+		} catch { unavailable?.(); }
 	}
 	return;
 }
 
-export async function fetchGraphic(doc: Document, paper: TocPaper, signal: AbortSignal, publisher: boolean): Promise<TocResult | undefined> {
+export async function fetchGraphic(doc: Document, paper: TocPaper, signal: AbortSignal, publisher: boolean, unavailable?: () => void): Promise<TocResult | undefined> {
 	const win = doc.defaultView;
 	const { doi } = paper;
-	if (!win || !doi || normalizeTocDoi(doi) !== doi) return;
+	if (!win || signal.aborted) { unavailable?.(); return; }
+	if (!doi || normalizeTocDoi(doi) !== doi) return;
 	const text = async (url: string, limit = MAX_BYTES) => new win.TextDecoder().decode(await download(win, url, signal, limit));
-	const image = async (url: string) => thumbnail(win, await download(win, url, signal, MAX_BYTES), signal);
+	const image = async (url: string) => {
+		const result = await thumbnail(win, await download(win, url, signal, MAX_BYTES), signal);
+		if (!result) unavailable?.();
+		return result;
+	};
 	try {
 		const q = EPMC + 'search?query=' + encodeURIComponent('DOI:' + doi) + '&format=json&pageSize=3';
 		const id = pmcMatch(await text(q, 128 * 1024), doi);
@@ -133,7 +172,7 @@ export async function fetchGraphic(doc: Document, paper: TocPaper, signal: Abort
 			const url = src && await image(src);
 			if (url) return {source:'pmc', url};
 		}
-	} catch { /* Public full text or its graphic may not be available. */ }
+	} catch { unavailable?.(); }
 	if (!publisher || signal.aborted) return;
 	const page = publisherPage(paper, win.URL);
 	if (!page) return;
@@ -141,6 +180,6 @@ export async function fetchGraphic(doc: Document, paper: TocPaper, signal: Abort
 		const src = markedGraphic(await text(page), doi, page, win.URL);
 		const url = src && await image(src);
 		if (url) return {source:'publisher', url};
-	} catch { /* Never retry a challenge or follow redirects. */ }
+	} catch { unavailable?.(); }
 	return;
 }

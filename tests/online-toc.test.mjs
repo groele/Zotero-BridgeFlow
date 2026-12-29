@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeTocDoi, pmcMatch, pmcGraphic, markedGraphic, publisherPage } from '../src/services/toc-sources.ts';
-import { fetchGraphic, imageKind, tocPaper } from '../src/services/toc-fetch.ts';
+import { fetchGraphic, imageKind, tocPaper, waitTocOperation } from '../src/services/toc-fetch.ts';
+
+test('detached window during listener cleanup preserves the original outcome', {timeout: 3000}, async () => {
+  const signal = {aborted:false, addEventListener(){}, removeEventListener(){throw Error('detached');}};
+  assert.equal(await waitTocOperation(signal, async () => 'done'), 'done');
+  await assert.rejects(waitTocOperation(signal, async () => {throw Error('download failed');}), /download failed/);
+});
 import { resetTocJobs, resolveToc } from '../src/services/toc-service.ts';
 import { clearPdfCoverCache } from '../src/services/pdf-cover-service.ts';
 import { readTocOptions } from '../src/domains/visual-notes/gallery/gallery-toc.ts';

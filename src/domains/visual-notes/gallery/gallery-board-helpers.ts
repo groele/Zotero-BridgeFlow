@@ -8,7 +8,7 @@ import {
 	type StatusOption,
 } from '../../../services/item-status-rating.ts';
 import { formatReadingProgress, type TabReadingProgress } from '../../../services/reading-stats.ts';
-import { cardIdentity, clearGalleryCardCache, galleryCacheRevision, resolveCachedCardStatic } from './gallery-card-cache.ts';
+import { clearGalleryCardCache, exceedsGalleryCardCache, galleryCacheRevision, gallerySearchFields, resolveCachedCardStatic } from './gallery-card-cache.ts';
 
 export { clearGalleryCardCache };
 
@@ -76,12 +76,14 @@ class GalleryCard implements GalleryCardModel {
 	readonly dateModified: string;
 	private readonly deps: GalleryDependencies;
 	private readonly zh: boolean;
+	private readonly largeScan: boolean;
 	private fields?: ReturnType<typeof resolveCachedCardStatic>;
 	private note?: string;
 	private stars?: number;
 	private progress?: TabReadingProgress | null;
 
-	constructor(item: any, id: number, deps: GalleryDependencies, zh: boolean) {
+	constructor(item: any, id: number, deps: GalleryDependencies, zh: boolean, largeScan: boolean) {
+		this.largeScan = largeScan;
 		this.item = item;
 		this.itemID = id;
 		this.dateModified = String(item.dateModified || '');
@@ -113,7 +115,11 @@ class GalleryCard implements GalleryCardModel {
 	get readText() { return formatReadingProgress(this.reading ?? undefined).text; }
 	get wordOrdinal() { return this.deps.getWordOrdinal?.(this.itemID); }
 	matchesQuery(q: string): boolean {
-		const base = this.stat.baseSearchLower;
+		// A scan beyond the LRU capacity would evict every visible card, even
+		// when the query matches almost nothing. Materialize cards only on use.
+		const base = this.largeScan && !this.fields
+			? gallerySearchFields(this.item, this.itemID, this.zh, this.deps.excludedStatusTag).baseSearchLower
+			: this.stat.baseSearchLower;
 		if (base.includes(q)) return true;
 		if (!this.briefNote) return false;
 		const note = this.briefNote.toLowerCase();
@@ -127,6 +133,7 @@ export function extractGalleryCards(win: Window, deps: GalleryDependencies): { c
 	const view = (win as any)?.ZoteroPane?.itemsView;
 	const hostItems = (globalThis as any).Zotero?.Items;
 	const rowCount = Number.isSafeInteger(view?.rowCount) ? view.rowCount : 0;
+	const largeScan = exceedsGalleryCardCache(rowCount);
 	const seen = new Set<number>();
 	const rawItems: any[] = [];
 	const cards: GalleryCardModel[] = [];
@@ -143,7 +150,7 @@ export function extractGalleryCards(win: Window, deps: GalleryDependencies): { c
 		seen.add(itemID);
 		rawItems.push(ref);
 
-		cards.push(new GalleryCard(ref, itemID, deps, zh));
+		cards.push(new GalleryCard(ref, itemID, deps, zh, largeScan));
 	}
 	return { cards, rawItems };
 }
@@ -151,8 +158,16 @@ export function extractGalleryCards(win: Window, deps: GalleryDependencies): { c
 /** Per-window misses are valid only while the query narrows in the same data scope.
  * Walk live rows every time so inserts, moved children and removals stay visible.
  * Weak keys retain neither host items nor cards after a collection closes. */
+interface MissStamp {
+	id: number;
+	libraryID: number;
+	key: string;
+	version: number;
+	modified: string;
+}
+
 export interface GallerySearchSession {
-	last?: { query: string; scope: readonly unknown[]; revision: number; misses: WeakMap<object, string> };
+	last?: { query: string; scope: readonly unknown[]; revision: number; misses: WeakMap<object, MissStamp> };
 }
 
 export function filterAndSortGalleryCards(
@@ -168,13 +183,21 @@ export function filterAndSortGalleryCards(
 	const previous = last && q.includes(last.query) && last.revision === revision
 		&& scope.length === last.scope.length && scope.every((value, i) => value === last.scope[i])
 		? last.misses : undefined;
-	const misses = q && session ? new WeakMap<object, string>() : undefined;
+	// Narrowing preserves prior misses. Reuse the weak map and compare fields in
+	// place instead of allocating a composite string and a new entry per row.
+	const misses = q && session ? previous ?? new WeakMap<object, MissStamp>() : undefined;
+	// If a host getter throws, discard partially updated misses before a retry.
+	if (session) session.last = undefined;
 	const filtered = !q ? [...cards] : cards.filter(c => {
-		const stamp = misses ? cardIdentity(c.item) : '';
-		const skip = stamp && previous?.get(c.item) === stamp;
-		const hit = !skip && (c.matchesQuery?.(q) ??
-			(c.searchLower ?? `${c.title} ${c.creator} ${c.year} ${c.venue} ${c.status?.label || ''} ${c.briefNote} ${c.tags.join(' ')}`.toLowerCase()).includes(q));
-		if (!hit && stamp) misses?.set(c.item, stamp);
+		const item = c.item;
+		const stamp = previous?.get(item);
+		if (stamp && stamp.id === item.id && stamp.libraryID === item.libraryID && stamp.key === item.key
+			&& stamp.version === item.version && stamp.modified === item.dateModified) return false;
+		const hit = c.matchesQuery?.(q) ??
+			(c.searchLower ?? `${c.title} ${c.creator} ${c.year} ${c.venue} ${c.status?.label || ''} ${c.briefNote} ${c.tags.join(' ')}`.toLowerCase()).includes(q);
+		if (misses && !hit && ((item?.version ?? '') !== '' || item?.dateModified)) {
+			misses.set(item, { id: item.id, libraryID: item.libraryID, key: item.key, version: item.version, modified: item.dateModified });
+		} else if (stamp) misses?.delete(item);
 		return hit;
 	});
 	if (session) session.last = misses ? { query: q, scope, revision, misses } : undefined;

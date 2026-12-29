@@ -24,8 +24,60 @@ function fixture(){
  }
  const api=mod.exports.createBackup({host:{Zotero:z,IOUtils:io,PathUtils:{join:path.join,normalize:path.normalize,parent:path.dirname,filename:path.basename}},
   addonId:'test-BridgeFlow',plugin:'BridgeFlow',version:'test',sources:()=>[]})
- return {api,disk,z}
+ return {api,disk,z,io}
 }
+
+for (const phase of ["payload", "manifest", "commit"]) {
+  test("unfinished snapshot is reclaimed and next queued save succeeds after " + phase + " failure", async () => {
+    const { api, disk, io } = fixture();
+    const first = { "backup.json": '{"value":1}' };
+    const dir = await api.save(root, first, "auto", 2);
+    const originalWrite = io.writeUTF8;
+    const originalMove = io.move;
+    let failed = false;
+    io.writeUTF8 = async (file, data) => {
+      if (!failed && file.includes(".pending-") && phase !== "commit" && file.endsWith(phase === "manifest" ? "manifest.json" : "backup.json")) {
+        failed = true;
+        disk.set(file, data.slice(0, 2));
+        throw Object.assign(new Error("simulated ENOSPC"), { code: "ENOSPC" });
+      }
+      return originalWrite(file, data);
+    };
+    io.move = async (a, b) => {
+      if (!failed && phase === "commit" && a.includes(".pending-")) {
+        failed = true;
+        throw new Error("simulated interrupted rename");
+      }
+      return originalMove(a, b);
+    };
+    const broken = api.save(root, { "backup.json": '{"value":2}' }, "auto", 2);
+    const last = { "backup.json": '{"value":3}' };
+    const retry = api.save(root, last, "auto", 2);
+    await assert.rejects(broken, /simulated/);
+    const saved = await retry;
+    assert.equal(failed, true);
+    assert.deepEqual(await api.read(root, path.basename(dir)), first);
+    assert.deepEqual(await api.read(root, path.basename(saved)), last);
+    assert.equal((await api.list(root)).length, 2);
+    assert.deepEqual([...disk.keys()].filter(p => p.includes(".pending-")), []);
+  });
+}
+
+test("failed staging never removes unexpected content", async () => {
+  const { api, disk, io } = fixture();
+  let stranger = "";
+  const originalMove = io.move;
+  io.move = async (src, dest) => {
+    if (!src.includes(".pending-"))
+      return originalMove(src, dest);
+    stranger = path.join(src, "unrecognized.json");
+    disk.set(stranger, '{"keep":true}');
+    throw new Error("interrupted rename");
+  };
+  await assert.rejects(api.save(root, { "backup.json": '{"value":1}' }, "auto", 2), /interrupted rename/);
+  assert.equal(disk.get(stranger), '{"keep":true}');
+  assert.equal((await api.list(root)).length, 0);
+});
 
 
 test('unexpected files block recovery, do not suppress a new copy and survive retention', async () => {

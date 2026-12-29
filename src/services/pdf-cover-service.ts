@@ -8,7 +8,7 @@ import {
 	createGalleryWorkQueue,
 	makeAbortController,
 } from './pdf-cover-queue.ts';
-import { renderAttachmentPreviewCover, renderFallbackPdfJsCover } from './pdf-cover-renderer.ts';
+import { renderAttachmentPreviewCover, renderFallbackPdfJsCover, waitWithSignal } from './pdf-cover-renderer.ts';
 
 export { computeCoverCacheEvictions, createGalleryScrollIdle, createGalleryWorkQueue, makeAbortController };
 
@@ -94,10 +94,13 @@ export async function locateAttachmentPdf(attID: number, width: number): Promise
 const defaultScrollIdle = createGalleryScrollIdle(100);
 const renderQueue = createGalleryWorkQueue((sig) => defaultScrollIdle.wait(sig), 2);
 const ioQueue = createGalleryWorkQueue(async () => {}, 8);
+interface CoverSubscriber {
+	priority(): number;
+	finish(value: string | null): void;
+}
 const activeJobs = new Map<string, {
 	controller: AbortController;
-	subscribers: Set<{ signal: AbortSignal; priority: () => number }>;
-	promise: Promise<string | null>;
+	subscribers: Set<CoverSubscriber>;
 }>();
 
 const draggingViewports = new Set<HTMLElement>();
@@ -136,16 +139,40 @@ export function requestGalleryPdfCover(opts: {
 	let job = activeJobs.get(jobKey);
 	if (!job) {
 		const controller = makeAbortController(doc?.defaultView);
-		const subscribers = new Set<{ signal: AbortSignal; priority: () => number }>();
-		const rank = () => Math.max(0, ...[...subscribers].filter((s) => !s.signal.aborted).map((s) => s.priority()));
+		const subscribers = new Set<CoverSubscriber>();
+		const rank = () => {
+			let best = 0;
+			for (const sub of subscribers) {
+				try {
+					const value = sub.priority();
+					if (Number.isFinite(value) && value > best) best = value;
+				} catch { /* Ignore a detached view, keep the other subscribers. */ }
+			}
+			return best;
+		};
+		const settle = (value: string | null) => {
+			if (activeJobs.get(jobKey)?.controller === controller) activeJobs.delete(jobKey);
+			controller.signal.removeEventListener('abort', cancel);
+			for (const sub of subscribers) sub.finish(value);
+		};
+		const cancel = () => settle(null);
+		controller.signal.addEventListener('abort', cancel, { once: true });
+		job = { controller, subscribers };
+		activeJobs.set(jobKey, job);
 		const jobEpoch = cacheEpoch;
-		const promise = (async (): Promise<string | null> => {
+		void (async (): Promise<string | null> => {
 			const sig = controller.signal;
 			const cached = await ioQueue(async () => {
-				const hint = await locateAttachmentPdf(attID, width);
-				if (hint && variant) hint.key = hint.key.replace(/-(\d+)$/, variant + '-$1');
-				const cover = hint && !sig.aborted && !rejectedDiskCovers.has(jobKey) ? await readDiskEnvelope(hint.key) : null;
-				return { hint, cover };
+				// Native path/stat calls may never settle after a volume disappears.
+				// Release this worker even if the underlying host has no canceller.
+				const timer = setTimeout(() => controller.abort(), 15_000);
+				try {
+					const hint = await waitWithSignal(locateAttachmentPdf(attID, width), sig);
+					if (hint && variant) hint.key = hint.key.replace(/-(\d+)$/, variant + '-$1');
+					const cover = hint && !sig.aborted && !rejectedDiskCovers.has(jobKey)
+						? await waitWithSignal(readDiskEnvelope(hint.key), sig) : null;
+					return { hint, cover };
+				} finally { clearTimeout(timer); }
 			}, sig, rank);
 			if (!cached || sig.aborted) return null;
 			const { hint, cover: cand } = cached;
@@ -174,7 +201,7 @@ export function requestGalleryPdfCover(opts: {
 					sig.removeEventListener('abort', onParentAbort);
 				}
 			}, 1, sig), sig, rank);
-			if (sig.aborted || jobEpoch !== cacheEpoch) return null;
+			if (rendered === undefined || sig.aborted || jobEpoch !== cacheEpoch) return null;
 			if (!isValidJpegDataUrl(rendered)) {
 				setBounded(failedRetryAt, jobKey, Date.now() + FAIL_COOLDOWN_MS);
 				return null;
@@ -184,27 +211,23 @@ export function requestGalleryPdfCover(opts: {
 				void storeCoverEnvelope(hint.key, hint.stamp, rendered);
 			}
 			return rendered;
-		})().catch(() => null).finally(() => {
-			if (activeJobs.get(jobKey)?.controller === controller) activeJobs.delete(jobKey);
-		});
-		job = { controller, subscribers, promise };
-		activeJobs.set(jobKey, job);
+		})().then(settle, cancel);
 	}
 
 	const currentJob = job;
-	const sub = { signal: callerSignal, priority };
-	currentJob.subscribers.add(sub);
-	const onCallerAbort = () => {
-		currentJob.subscribers.delete(sub);
-		if (!currentJob.subscribers.size) {
-			currentJob.controller.abort();
-			if (activeJobs.get(jobKey) === currentJob) activeJobs.delete(jobKey);
-		}
-	};
-	callerSignal.addEventListener('abort', onCallerAbort, { once: true });
-	return currentJob.promise.then((res) => (callerSignal.aborted ? null : res)).finally(() => {
-		callerSignal.removeEventListener('abort', onCallerAbort);
-		currentJob.subscribers.delete(sub);
+	return new Promise(resolve => {
+		const sub: CoverSubscriber = { priority, finish(value) {
+			callerSignal.removeEventListener('abort', onCallerAbort);
+			currentJob.subscribers.delete(sub);
+			resolve(value);
+		} };
+		const onCallerAbort = () => {
+			sub.finish(null);
+			if (!currentJob.subscribers.size) currentJob.controller.abort();
+		};
+		currentJob.subscribers.add(sub);
+		callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+		if (callerSignal.aborted || currentJob.controller.signal.aborted) onCallerAbort();
 	});
 }
 

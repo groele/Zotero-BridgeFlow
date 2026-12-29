@@ -1,6 +1,6 @@
 import { clearing, readDiskEnvelope, storeCoverEnvelope } from './cover-disk-cache.ts';
 import { createGalleryWorkQueue, makeAbortController } from './pdf-cover-queue.ts';
-import { fetchGraphic, snapshotGraphic } from './toc-fetch.ts';
+import { fetchGraphic, snapshotGraphic, waitTocOperation } from './toc-fetch.ts';
 import type { TocPaper, TocResult } from './toc-sources.ts';
 
 export interface TocOptions {
@@ -85,7 +85,7 @@ export async function resolveToc(
 				const hit = memory.get(identity);
 				if (hit && permitted(hit, opts)) return hit;
 				if (!opts.cache) return;
-				const record = await readDiskEnvelope(key);
+				const record = await waitTocOperation(stop, () => readDiskEnvelope(key));
 				if (stop.aborted || record?.stamp !== stamp) return;
 				const source = record.revision;
 				if (snapshot ? source !== 'snapshot' : source !== 'publisher' && source !== 'pmc') return;
@@ -94,11 +94,15 @@ export async function resolveToc(
 				return;
 			};
 			let webMiss = false;
+			let attempted = false;
+			let incomplete = false;
+			const unavailable = () => { incomplete = true; };
 			const local = async () => {
 				if (!opts.snapshots || !paper.snapshots.length || stop.aborted) return;
 				const hit = await cached(localSlot, true);
 				if (hit || cooling) return hit;
-				return snapshotGraphic(doc, paper, stop);
+				attempted = true;
+				return waitTocOperation(stop, () => snapshotGraphic(doc, paper, stop, unavailable));
 			};
 			const remote = async () => {
 				if (!opts.online || !paper.doi || stop.aborted) return;
@@ -114,15 +118,21 @@ export async function resolveToc(
 				stop.addEventListener('abort', abort, {once:true});
 				const timer = setTimeout(abort, 20_000);
 				try {
-					const result = await fetchGraphic(doc, paper, client.signal, opts.publisher);
+					attempted = true;
+					const result = await fetchGraphic(doc, paper, client.signal, opts.publisher, unavailable);
+					if (client.signal.aborted) unavailable();
 					return client.signal.aborted ? undefined : result;
 				} finally { clearTimeout(timer); stop.removeEventListener('abort',abort); }
 			};
 			const found = opts.preferWeb || action === 'refresh' ? await remote() || await local() : await local() || await remote();
 			if (stop.aborted || clearing) return;
 			if (!found || (webMiss && found.source === 'snapshot')) {
-				if (misses.size >= 1000) misses.delete(misses.keys().next().value!);
-				if (action !== 'refresh' && !cooling) misses.set(jobKey, Date.now() + 30 * 60_000);
+				// A busy scheduler, a denied response or a timeout says nothing about
+				// whether a graphical abstract exists. Cache confirmed misses only.
+				if (attempted && !incomplete && action !== 'refresh' && !cooling) {
+					if (misses.size >= 1000) misses.delete(misses.keys().next().value!);
+					misses.set(jobKey, Date.now() + 30 * 60_000);
+				}
 				if (!found) return;
 			}
 			const target = found.source === 'snapshot' ? localSlot : webSlot;
@@ -135,7 +145,7 @@ export async function resolveToc(
 			.catch(() => undefined).finally(() => {
 				if (jobs.get(jobKey)?.ctrl === ctrl) jobs.delete(jobKey);
 			});
-		job = {ctrl, clients:new Set(), work};
+		job = {ctrl, clients:new Set(), work:waitTocOperation(stop, () => work).catch(() => undefined)};
 		jobs.set(jobKey, job);
 	}
 	const current = job;
@@ -150,7 +160,7 @@ export async function resolveToc(
 	};
 	signal.addEventListener('abort',drop,{once:true});
 	try {
-		const result = await current.work;
+		const result = await waitTocOperation(signal, () => current.work).catch(() => undefined);
 		return signal.aborted || current.ctrl.signal.aborted ? undefined : result;
 	} finally { signal.removeEventListener('abort',drop); drop(); }
 }

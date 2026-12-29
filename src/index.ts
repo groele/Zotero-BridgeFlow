@@ -24,6 +24,7 @@ import { sweepBridgeFlowCacheDirectory } from './services/cache-hygiene.ts';
 import { probeHostCapabilities, type HostCapabilitiesSnapshot } from './services/host/host-capabilities.ts';
 import { finishCacheOperations } from './services/cache-transactions.ts';
 import { ServiceContainer } from './services/service-container.ts';
+import { connectFlowNetwork, disconnectFlowNetwork } from './services/flowNetwork.ts';
 
 export class BridgeFlowApp {
 	public readonly kernel: PluginKernel;
@@ -91,6 +92,7 @@ export class BridgeFlowApp {
 
 	private async initialize(): Promise<void> {
 		if (this.kernel.isDisposed) return;
+		if (typeof Zotero !== 'undefined') connectFlowNetwork(Zotero, 'BridgeFlow');
 		if (await this.backup.resumeRestore()) this.workspace.store.load();
 		if (this.kernel.isDisposed) return;
 		await Promise.all([this.services.init(), this.workspace.initPersistence()]);
@@ -125,6 +127,7 @@ export class BridgeFlowApp {
 			await finishCacheOperations();
 		});
 		this.lifetime.abort();
+		disconnectFlowNetwork();
 		for (const stop of [
 			() => this.backup.stop(), () => this.kernel.shutdown(), () => this.workspace.flushPendingNotes(),
 			() => this.services.dispose(), () => this.wordCite.finishPendingWrites(), () => this.services.finishPendingWrites(),

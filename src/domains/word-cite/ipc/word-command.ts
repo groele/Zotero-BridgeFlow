@@ -30,6 +30,7 @@ export async function runWordCommand(
 	run: (original: () => unknown, session: any) => Promise<unknown>,
 	beforeActiveDocument?: () => void,
 	setup?: () => () => void,
+	refreshTarget?: { sessionID?: string; isCurrent: () => boolean },
 ): Promise<WordCommandResult> {
 	const host = (globalThis as any).Zotero;
 	const integration = host?.Integration;
@@ -75,6 +76,34 @@ export async function runWordCommand(
 				return app;
 			},
 		));
+		// execCommand writes document preferences even after an early return or a
+		// cancelled command with a session. Reject stale targets before it acquires one.
+		if (command === 'refresh' && refreshTarget && typeof integration.getSession === 'function') {
+			disposers.push(kernel.runtime.patch(integration, 'getSession', 'Word refresh target', (original) =>
+				async function (this: unknown, ...args: unknown[]) {
+					if (!application || args[0] !== application || args[3] !== command) {
+						return Reflect.apply(original, this, args);
+					}
+					const { sessionID, isCurrent } = refreshTarget;
+					const Cancel = host.Exception?.UserCancelled ?? Error;
+					if (!isCurrent()) throw new Cancel('Word refresh cancelled');
+					if (sessionID) {
+						const doc = args[1] as { getDocumentData(): Promise<string> };
+						let stored: string | undefined;
+						try { stored = new integration.DocumentData(await doc.getDocumentData()).sessionID; }
+						catch { throw new Cancel('Word refresh target unavailable'); }
+						if (!isCurrent() || stored !== sessionID) throw new Cancel('Word document changed');
+					}
+					const pair = await Reflect.apply(original, this, args) as
+						[{ sessionID?: string; progressBar?: { hide(fast: boolean): unknown } }, boolean];
+					if (!isCurrent() || (sessionID && pair[0]?.sessionID !== sessionID)) {
+						await pair[0]?.progressBar?.hide(true);
+						throw new Cancel('Word session changed');
+					}
+					return pair;
+				},
+			));
+		}
 		disposers.push(kernel.runtime.patch(iface, command, 'Word command', (original) =>
 			async function (this: any, ...args: unknown[]) {
 				const invoke = () => Reflect.apply(original, this, args);

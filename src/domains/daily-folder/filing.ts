@@ -3,29 +3,47 @@ import { tLocale } from '../../kernel/locale.ts';
 interface Member {
 	id: number;
 	libraryID?: number;
+	deleted?: boolean;
+	inTrash?: boolean;
+	isEditable?(): boolean;
 	inCollection(id: number): boolean;
 	addToCollection(id: number): void;
 	removeFromCollection?(id: number): void;
 	saveTx(): Promise<unknown>;
 }
 
-export async function fileMembers(items: readonly Member[], target: number, library: number) {
+// A second filing must not treat a first writer's uncommitted membership as
+// durable. Serialize per item, including rollback, across windows and dates.
+const writers = new Map<string, Promise<boolean>>();
+
+async function fileOnce(item: Member, target: number, library: number, canWrite: () => boolean) {
+	if (!canWrite() || item.deleted || item.inTrash || item.isEditable?.() === false ||
+		(item.libraryID !== undefined && item.libraryID !== library)) throw new Error('Item unavailable');
+	if (item.inCollection(target)) return false;
+	item.addToCollection(target);
+	try {
+		await item.saveTx();
+		return true;
+	} catch (error) {
+		item.removeFromCollection?.(target);
+		throw error;
+	}
+}
+
+export async function fileMembers(items: readonly Member[], target: number, library: number, canWrite = () => true) {
 	let added = 0;
 	const failed: number[] = [];
 	for (const item of items) {
-		let changed = false;
+		const key = library + ':' + item.id;
+		const write = () => fileOnce(item, target, library, canWrite);
+		const pending = (writers.get(key) ?? Promise.resolve(false)).then(write, write);
+		writers.set(key, pending);
 		try {
-			if (item.libraryID && item.libraryID !== library) throw new Error('Library mismatch');
-			if (item.inCollection(target)) continue;
-			item.addToCollection(target);
-			changed = true;
-			await item.saveTx();
-			added++;
+			if (await pending) added++;
 		} catch {
-			if (changed) {
-				try { item.removeFromCollection?.(target); } catch { /* report below */ }
-			}
 			failed.push(item.id);
+		} finally {
+			if (writers.get(key) === pending) writers.delete(key);
 		}
 	}
 	return { added, failed };
