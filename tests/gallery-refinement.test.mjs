@@ -43,6 +43,48 @@ test('metadata hits skip notes, while a phrase can still cross into the brief no
 	assert.equal(search('optics graphite', {}).length, 52);
 });
 
+test('large scans keep visible cards cached and preserve status labels in multi-word searches', () => {
+	clearGalleryCardCache();
+	const { search, rows, calls } = fixture(10000);
+	rows[0].getTags = () => [{tag: '/Done'}, {tag: 'optics'}];
+	const visible = fixture(1);
+	visible.rows[0].id = 99999;
+	assert.equal(visible.search('graphene').length, 1);
+	assert.deepEqual(search('done /done optics', {}), [1]);
+	assert.equal(calls.titles, 10000);
+	assert.equal(visible.search('graphene').length, 1);
+	assert.equal(visible.calls.titles, 1);
+});
+
+test('narrowing reuses misses and checks live keys, while wider searches start over', () => {
+	clearGalleryCardCache();
+	const { rows, search } = fixture(10000);
+	const session = {};
+	search('gra', session);
+	const misses = session.last.misses;
+	const saved = misses.get(rows[99]);
+	assert.ok(saved);
+	rows[80].key = 'NEWBOOK';
+	rows[80].title = 'Graphene New';
+	assert.ok(search('graphene', session).includes(81));
+	assert.equal(session.last.misses, misses);
+	assert.equal(misses.get(rows[99]), saved);
+	assert.deepEqual(search('gr', session), search('gr'));
+	assert.notEqual(session.last.misses, misses);
+});
+
+test('an interrupted refinement cannot poison a different query with partial misses', () => {
+	const session = {};
+	const item = { id:1, version:1 };
+	const a = {item, matchesQuery: q=>'abc'.includes(q)};
+	const b = {item:{id:2,version:1}, matchesQuery: q=>{if(q==='az')throw Error('closed');return true}};
+	const search = q=>filterAndSortGalleryCards([a,b],q,'dateModified',session);
+	a.dateModified = b.dateModified = '';
+	assert.equal(search('a').length, 2);
+	assert.throws(()=>search('az'), /closed/);
+	assert.equal(search('ab').length, 2);
+});
+
 test('unrelated queries, deletion, backspace and clearing are equivalent to fresh results', () => {
 	clearGalleryCardCache();
 	const { rows, search } = fixture(35);

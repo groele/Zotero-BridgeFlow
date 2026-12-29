@@ -11,8 +11,11 @@ function unwrapWindow(win: any): any {
 	}
 }
 
-function waitWithSignal<T>(promiseOrVal: Promise<T> | T, signal: AbortSignal): Promise<T> {
-	if (signal.aborted) return Promise.reject(new Error('aborted'));
+export function waitWithSignal<T>(promiseOrVal: Promise<T> | T, signal: AbortSignal): Promise<T> {
+	if (signal.aborted) {
+		void Promise.resolve(promiseOrVal).catch(() => {});
+		return Promise.reject(new Error('aborted'));
+	}
 	return new Promise<T>((resolve, reject) => {
 		const onAbort = () => reject(new Error('aborted'));
 		signal.addEventListener('abort', onAbort, { once: true });
@@ -229,7 +232,7 @@ export async function renderFallbackPdfJsCover(
 	let canvas: HTMLCanvasElement | null = null;
 	const onAbort = () => {
 		try { renderTask?.cancel?.(); } catch { /* ignore */ }
-		try { void loadingTask?.destroy?.(); } catch { /* ignore */ }
+		try { void Promise.resolve(loadingTask?.destroy?.()).catch(() => {}); } catch { /* ignore */ }
 	};
 	signal.addEventListener('abort', onAbort, { once: true });
 	try {
@@ -237,12 +240,12 @@ export async function renderFallbackPdfJsCover(
 		if (!pdfJs) return false;
 		let path = knownPath || '';
 		if (!path) {
-			const att = zoteroHost?.Items?.get?.(attachmentID) || (await zoteroHost?.Items?.getAsync?.(attachmentID));
-			path = (await att?.getFilePathAsync?.().catch(() => null)) || att?.getFilePath?.() || '';
+			const att = zoteroHost?.Items?.get?.(attachmentID) || (await waitWithSignal(zoteroHost?.Items?.getAsync?.(attachmentID), signal));
+			path = (await waitWithSignal(att?.getFilePathAsync?.().catch(() => null), signal)) || att?.getFilePath?.() || '';
 		}
 		const ioUtils = (globalThis as any).IOUtils || zoteroHost?.getMainWindow?.()?.IOUtils;
 		if (!path || !ioUtils?.read || signal.aborted) return false;
-		const raw = await ioUtils.read(path);
+		const raw = await waitWithSignal(ioUtils.read(path), signal);
 		const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
 		if (!bytes.length || signal.aborted) return false;
 		loadingTask = pdfJs.getDocument({
@@ -257,7 +260,7 @@ export async function renderFallbackPdfJsCover(
 			standardFontDataUrl: PDFJS_FONT_URL,
 		});
 		pdfDoc = await waitWithSignal(loadingTask.promise, signal);
-		if (select) return await select(pdfDoc);
+		if (select) return await waitWithSignal(select(pdfDoc), signal);
 		page = await waitWithSignal(pdfDoc.getPage(1), signal);
 		const baseVp = page.getViewport({ scale: 1 });
 		const vp = page.getViewport({ scale: width / Math.max(1, baseVp.width) });
@@ -278,7 +281,7 @@ export async function renderFallbackPdfJsCover(
 		signal.removeEventListener('abort', onAbort);
 		if (canvas) { canvas.width = 0; canvas.height = 0; }
 		try { page?.cleanup?.(); } catch { /* ignore */ }
-		try { await pdfDoc?.destroy?.(); } catch { /* ignore */ }
-		try { await loadingTask?.destroy?.(); } catch { /* ignore */ }
+		try { await waitWithSignal(pdfDoc?.destroy?.(), signal); } catch { /* ignore */ }
+		try { await waitWithSignal(loadingTask?.destroy?.(), signal); } catch { /* ignore */ }
 	}
 }

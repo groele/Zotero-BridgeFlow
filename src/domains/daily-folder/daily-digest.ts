@@ -5,6 +5,7 @@ import { formatReadingProgress } from '../../services/reading-stats.ts';
 import type { SharedReadingNotesFacade } from '../../services/shared-reading-notes.ts';
 import {
 	ensureDailyCollectionOnly,
+	dailyPathGuard,
 	formatIsoDateKey,
 	getDailyCollectionItems,
 	isDailyLibraryWritable,
@@ -62,7 +63,8 @@ export async function backfillDailyCollectionsByDateAdded(
 		const ensured = await ensureDailyCollectionOnly(win, date, options, libraryID).catch(() => null);
 		if (!ensured) { failed.push(...items.map(i => i.id)); continue; }
 		collectionsCreated += ensured.createdCount;
-		const result = await fileMembers(items, ensured.target.id, libraryID);
+		const result = await fileMembers(items, ensured.target.id, libraryID,
+			dailyPathGuard(win, libraryID, ensured.path));
 		filed += result.added;
 		failed.push(...result.failed);
 	}
@@ -75,7 +77,8 @@ export async function backfillDailyCollectionsByDateAdded(
 			const path = await ensureDailyCollectionOnly(win, date, options, libraryID).catch(() => null);
 			if (!path) { failed.push(...retry.map(i => i.id)); continue; }
 			collectionsCreated += path.createdCount;
-			const result = await fileMembers(retry, path.target.id, libraryID);
+			const result = await fileMembers(retry, path.target.id, libraryID,
+				dailyPathGuard(win, libraryID, path.path));
 			filed += result.added;
 			failed.push(...result.failed);
 		}

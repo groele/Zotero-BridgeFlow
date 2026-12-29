@@ -220,14 +220,46 @@ export function createBackup(options: BackupOptions) {
       snapshot: id, createdAt, kind, files: signatures
     }
     await io.makeDirectory(dir, { ignoreExisting: false, permissions: 0o700 })
-    for (const name of names) {
-      const file = child(dir, name, 2)
-      await io.makeDirectory(path.parent(file), { createAncestors: true, ignoreExisting: true, permissions: 0o700 })
-      await io.writeUTF8(file, files[name], { mode: 'create', flush: true })
+    // Schema 2 stages only flat files in a freshly created, private directory.
+    // Never sweep unrelated pending folders or recursively remove unknown entries.
+    const staged = new Map<string, string>();
+    let writing: string | undefined;
+    async function stage(file: string, text: string) {
+      writing = file;
+      staged.set(file, text);
+      await io.writeUTF8(file, text, { mode: "create", flush: true });
+      writing = undefined;
     }
-    await io.writeUTF8(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', { mode: 'create', flush: true })
-    await inspect(dir, profile, id)
-    await io.move(dir, dest, { noOverwrite: true })
+    async function discard() {
+      await inspectTree(dir);
+      await direct(dir, "directory");
+      const entries: string[] = await io.getChildren(dir);
+      for (const file of entries) {
+        const expected = staged.get(file);
+        ensure(expected !== undefined && path.parent(file) === dir);
+        ensure((await direct(file, "regular")).size <= limit);
+        const actual: string = await io.readUTF8(file);
+        ensure(file === writing ? expected.startsWith(actual) : actual === expected);
+      }
+      for (const file of entries) {
+        await inspectTree(dir);
+        await direct(file, "regular");
+        await io.remove(file);
+      }
+      await direct(dir, "directory");
+      await io.remove(dir, { recursive: false });
+    }
+    try {
+      for (const name of names)
+        await stage(child(dir, name, 2), files[name]);
+      await stage(join(dir, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
+      await inspect(dir, profile, id);
+      await io.move(dir, dest, { noOverwrite: true });
+    }
+    catch (error) {
+      await discard().catch(() => {});
+      throw error;
+    }
     await inspect(dest, profile, id)
     if (kind === 'auto') await rotate(snapshots, profile, Math.max(2, keep))
     return dest

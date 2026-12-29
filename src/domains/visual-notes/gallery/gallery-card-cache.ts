@@ -28,6 +28,7 @@ const ITEM_TYPE_ZH: Readonly<Record<string, string>> = {
 };
 
 const CARD_STATIC_CACHE_LIMIT = 5000;
+export function exceedsGalleryCardCache(rows: number): boolean { return rows > CARD_STATIC_CACHE_LIMIT; }
 const cardStaticCache = new Map<number, { signature: string; fields: CachedCardStaticFields }>();
 
 let cacheRevision = 0;
@@ -101,6 +102,21 @@ function extractCleanTags(item: any, excludedStatusTag: string): string[] {
 	return out;
 }
 
+export function gallerySearchFields(ref: any, itemID: number, zh: boolean, excludedStatusTag: string) {
+	const title = safeField(ref, 'title') || String(ref.title || `#${itemID}`);
+	const rawDate = safeField(ref, 'year') || safeField(ref, 'date');
+	const yearMatch = /\b(19\d\d|20\d\d)\b/.exec(rawDate);
+	const year = yearMatch ? yearMatch[1] : rawDate.slice(0, 4);
+	const creator = formatCreatorLine(ref, zh);
+	const venue = resolveVenue(ref);
+	const tags = extractCleanTags(ref, excludedStatusTag);
+	// Managed statuses are slash-prefixed tags. Most items need no second tag
+	// read, registry lookup or insertion of a negative status into the LRU.
+	const status = tags.some(t => t.startsWith('/')) ? getItemStatus(ref, excludedStatusTag) : null;
+	const baseSearchLower = `${title} ${creator} ${year} ${venue} ${status?.label || ''} ${tags.join(' ')}`.toLowerCase();
+	return { title, creator, year, venue, tags, status, baseSearchLower };
+}
+
 export function resolveCachedCardStatic(ref: any, itemID: number, zh: boolean, excludedStatusTag: string): CachedCardStaticFields {
 	const stamp = cardIdentity(ref);
 	const signature = `${stamp}:${excludedStatusTag}:${zh ? 1 : 0}`;
@@ -112,30 +128,17 @@ export function resolveCachedCardStatic(ref: any, itemID: number, zh: boolean, e
 			return cached.fields;
 		}
 	}
-	const title = safeField(ref, 'title') || String(ref.title || `#${itemID}`);
-	const rawDate = safeField(ref, 'year') || safeField(ref, 'date');
-	const yearMatch = /\b(19\d\d|20\d\d)\b/.exec(rawDate);
-	const year = yearMatch ? yearMatch[1] : rawDate.slice(0, 4);
-	const creator = formatCreatorLine(ref, zh);
-	const venue = resolveVenue(ref);
+	const fields = gallerySearchFields(ref, itemID, zh, excludedStatusTag);
 	const itemType = String(ref.itemType || (globalThis as any).Zotero?.ItemTypes?.getName?.(ref.itemTypeID) || 'journalArticle');
-	const tags = extractCleanTags(ref, excludedStatusTag);
-	const status = getItemStatus(ref, excludedStatusTag);
 	let attachmentID: number | undefined;
 	let abstractExcerpt: string | undefined;
 	const built: CachedCardStaticFields = {
-		title,
-		creator,
-		year,
-		venue,
+		...fields,
 		itemType,
 		itemTypeLabel: (zh ? ITEM_TYPE_ZH[itemType] : '') || itemType,
 		dateModified: String(ref.dateModified || ''),
 		get pdfAttachmentID() { return attachmentID ??= resolvePrimaryPdfAttachmentID(ref); },
 		get abstractExcerpt() { return abstractExcerpt ??= safeField(ref, 'abstractNote').replace(/\s+/g, ' ').slice(0, 620); },
-		tags,
-		status,
-		baseSearchLower: `${title} ${creator} ${year} ${venue} ${status?.label || ''} ${tags.join(' ')}`.toLowerCase(),
 	};
 	if (stamp) {
 		cardStaticCache.delete(itemID);

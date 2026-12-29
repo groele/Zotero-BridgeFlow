@@ -16,6 +16,6 @@ export async function openBatch(win: Window, ids: readonly number[], open: (id: 
 	}
 	try {
 		await Promise.all([worker(), worker()]);
-		if (failures.length && !win.closed) win.alert?.(tLocale('未打开的条目 ID ', 'Could not open IDs ', win.document) + failures.join(', '));
+		if (failures.length && !controller.signal.aborted && !win.closed) win.alert?.(tLocale('未打开的条目 ID ', 'Could not open IDs ', win.document) + failures.join(', '));
 	} finally { win.removeEventListener?.('unload', cancel); }
 }
