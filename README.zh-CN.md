@@ -1,6 +1,6 @@
 # Zotero BridgeFlow 中文速查
 
-**[下载稳定版 6.1.1](https://github.com/groele/Zotero-BridgeFlow/releases/download/v6.1.1/Zotero-BridgeFlow-6.1.1.xpi)** · [安装与校验](README.md#installation) · [完整图文指南](README.md) · [English](README.en.md)
+**[下载稳定版 6.1.2](https://github.com/groele/Zotero-BridgeFlow/releases/download/v6.1.2/Zotero-BridgeFlow-6.1.2.xpi)** · [安装与校验](README.md#installation) · [完整图文指南](README.md) · [English](README.en.md)
 
 在 Zotero 选择 **工具 → 插件 → 齿轮 → 从文件安装插件**，打开下载的 `.xpi`。到 **设置 → Zotero BridgeFlow → 总览** 确认所需模块已开启。
 
@@ -51,4 +51,4 @@
 
 迁移前分别保留 **Zotero 文库与附件、Word 稿件、BridgeFlow 快照和图表素材库备份**。若保存过稿件版本，关闭 Zotero 后另存 `citations/word-versions.json`。快照中可选的引文复制历史不包含此文件。
 
-[联网与备份](README.md#storage) · [常见问题](README.md#faq) · [反馈问题](https://github.com/groele/Zotero-BridgeFlow/issues) · [插件版本 **6.1.1**](README.md#development)
+[联网与备份](README.md#storage) · [常见问题](README.md#faq) · [反馈问题](https://github.com/groele/Zotero-BridgeFlow/issues) · [插件版本 **6.1.2**](README.md#development)

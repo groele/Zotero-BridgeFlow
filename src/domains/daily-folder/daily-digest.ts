@@ -64,7 +64,7 @@ export async function backfillDailyCollectionsByDateAdded(
 		if (!ensured) { failed.push(...items.map(i => i.id)); continue; }
 		collectionsCreated += ensured.createdCount;
 		const result = await fileMembers(items, ensured.target.id, libraryID,
-			dailyPathGuard(win, libraryID, ensured.path));
+			dailyPathGuard(win, libraryID, ensured.path), z.DB);
 		filed += result.added;
 		failed.push(...result.failed);
 	}
@@ -78,7 +78,7 @@ export async function backfillDailyCollectionsByDateAdded(
 			if (!path) { failed.push(...retry.map(i => i.id)); continue; }
 			collectionsCreated += path.createdCount;
 			const result = await fileMembers(retry, path.target.id, libraryID,
-				dailyPathGuard(win, libraryID, path.path));
+				dailyPathGuard(win, libraryID, path.path), z.DB);
 			filed += result.added;
 			failed.push(...result.failed);
 		}

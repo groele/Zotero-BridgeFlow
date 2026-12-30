@@ -14,6 +14,14 @@ export function setup(t) {
 	const opened = [], reads = [], released = [], alerts = [], prompts = [], confirms = [];
 	const files = new Map(), items = new Map(), readers = [];
 	const doc = new EventTarget();
+	// A large scan may outlast the progress UI delay on a busy host.
+	const panels = new Set();
+	doc.createElementNS = () => Object.assign(new EventTarget(), {
+		style: {}, children: [], setAttribute() {},
+		append(...nodes) { this.children.push(...nodes); },
+		remove() { panels.delete(this); },
+	});
+	doc.documentElement = { append(panel) { panels.add(panel); } };
 	const win = Object.assign(new EventTarget(), {
 		document: doc, closed: false, AbortController, setTimeout, clearTimeout, setInterval, clearInterval,
 		Zotero_Tabs: { selectedID: 'tab1', select(id) { this.selectedID = id; } },

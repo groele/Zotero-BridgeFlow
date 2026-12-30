@@ -1,4 +1,6 @@
 import { reviewDailyRepair } from './daily-reconcile.ts';
+import { waitForFiling } from './filing.ts';
+import { makeAbortController } from '../../kernel/abort-controller.ts';
 import { DisposableStack } from '../../kernel/disposable.ts';
 import { tLocale } from '../../kernel/locale.ts';
 import type { PluginKernel } from '../../kernel/plugin-kernel.ts';
@@ -31,6 +33,8 @@ export const DAILY_FOLDER_MENUITEM_ID = 'zbf-daily-folder-itemmenu';
 export class DailyFolderDomainModule implements DomainModule {
 	public readonly id = 'daily-folder' as const;
 	public readonly enabledPref = 'modules.dailyFolder.enable';
+	/** Wait for the already queued write before editing the same item. False means that write failed. */
+	public readonly waitForFiling = waitForFiling;
 	private readonly kernel: PluginKernel;
 	private readonly clipboard?: UnifiedClipboardService;
 	private readonly getReadingNotes: () => DailyDigestReadingNotes | undefined;
@@ -178,6 +182,12 @@ export class DailyFolderDomainModule implements DomainModule {
 				for (const entry of this.windows.values()) entry.popup.close();
 			}),
 		);
+		let autoLifetime = makeAbortController();
+		this.life.add(() => autoLifetime.abort());
+		this.life.add(this.kernel.prefs.observeKeys(['dailyFolder.autoFileNewItems'], () => {
+			autoLifetime.abort();
+			autoLifetime = makeAbortController();
+		}));
 		this.life.add(
 			this.kernel.notifier.subscribe(['item'], (payload) => {
 				if (payload.event !== 'add' || !this.kernel.prefs.get('dailyFolder.autoFileNewItems')) return;
@@ -185,6 +195,10 @@ export class DailyFolderDomainModule implements DomainModule {
 				const targetWin = (activeWin && this.windows.has(activeWin) ? activeWin : undefined) || [...this.windows.keys()][0];
 				const z = (targetWin as any)?.Zotero;
 				if (!targetWin || !z?.Items?.get) return;
+				const signal = autoLifetime.signal, owner = this.windows.get(targetWin);
+				const active = (item?: { id: number }) => !signal.aborted && this.active && !this.kernel.isDisposed
+					&& !targetWin.closed && this.windows.get(targetWin) === owner && !!this.kernel.prefs.get('dailyFolder.autoFileNewItems')
+					&& (!item || z.Items.get(item.id) === item);
 				const items = payload.ids.map((id) => z.Items.get(id)).filter(Boolean);
 				if (!items.length) return;
 				const cfg = this.getConfig();
@@ -200,7 +214,10 @@ export class DailyFolderDomainModule implements DomainModule {
 				}
 				void (async () => {
 					for (const b of grouped.values()) {
-						await fileItemsToDailyCollection(targetWin, b.list, b.date, cfg, b.libraryID || undefined);
+						if (!active()) return;
+						const result = await fileItemsToDailyCollection(targetWin, b.list, b.date, cfg, b.libraryID || undefined, { signal, active });
+						if (!active()) return;
+						if (result.failed.length) this.kernel.logger.error('daily-folder:auto-file', `Skipped ${result.failed.length} unavailable items`);
 					}
 					for (const entry of this.windows.values()) {
 						if (entry.popup.isOpen()) entry.popup.refresh(true);

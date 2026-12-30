@@ -6,7 +6,10 @@ export interface CslFormatResult {
 	readonly styleID: string;
 }
 
-export type CslPreviewErrorCode = 'no-style' | 'style-missing' | 'quickcopy-unavailable';
+export type CslPreviewErrorCode = 'no-style' | 'style-missing' | 'quickcopy-unavailable' | 'styles-unavailable';
+
+// Zotero waits for its schema and bundled styles on first launch.
+const STYLE_INITIALIZATION_TIMEOUT_MS = 60_000;
 
 export function createCslPreviewError(code: CslPreviewErrorCode, message: string): Error & { previewCode: CslPreviewErrorCode } {
 	return Object.assign(new Error(message), { previewCode: code });
@@ -49,7 +52,7 @@ export class CslFormattingEngine {
 		items: readonly any[],
 		options: { styleID?: string; asCitation?: boolean } = {},
 	): CslFormatResult | null {
-		if (!items.length) return null;
+		if (!items.length || !this.cache.size) return null;
 		try {
 			const { format, styleID } = this.resolveFormatConfig(items[0], options.styleID);
 			const asCitation = Boolean(options.asCitation);
@@ -164,8 +167,10 @@ export class CslFormattingEngine {
 		try {
 			await Promise.race([
 				Promise.resolve().then(() => styles.init()),
-				new Promise<void>((resolve) => {
-					timer = setTimeout(() => { this.styleInitialization = undefined; resolve(); }, 10_000);
+				new Promise<never>((_, reject) => {
+					timer = setTimeout(() => reject(createCslPreviewError(
+						'styles-unavailable', 'Timed out waiting for citation styles',
+					)), STYLE_INITIALIZATION_TIMEOUT_MS);
 				}),
 			]);
 		} catch (error) {

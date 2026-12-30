@@ -1,5 +1,5 @@
 import { tLocale } from '../../kernel/locale.ts';
-import { fileMembers, retryFiling } from './filing.ts';
+import { fileMembers, retryFiling, type AutomaticFiling } from './filing.ts';
 import { resolveActivePaneLibraryID } from '../../services/host/host-queries.ts';
 
 
@@ -127,7 +127,9 @@ export async function ensureCollection(
 		coll.name = cleanName;
 		coll.libraryID = libraryID;
 		if (parentID) coll.parentID = parentID;
-		await coll.saveTx();
+		// Selecting every new parent rebuilds the main tree during bulk imports.
+		// Explicit navigation is handled once by the caller after the path exists.
+		await coll.saveTx({ skipSelect: true });
 		return coll;
 	})();
 	inFlightCollections.set(key, task);
@@ -181,6 +183,7 @@ export async function ensureDailyCollectionOnly(
 	date: Date,
 	options: DailyCollectionOptions,
 	explicitLibraryID?: number,
+	auto?: AutomaticFiling,
 ): Promise<{ path: any[]; target: any; createdCount: number } | null> {
 	const z = (win as any).Zotero;
 	if (!z?.Collections) return null;
@@ -191,6 +194,7 @@ export async function ensureDailyCollectionOnly(
 	const path: any[] = [];
 	let createdCount = 0;
 	for (const seg of segments) {
+		if (auto && (auto.signal.aborted || !auto.active())) return null;
 		const list: any[] = parentID
 			? (z.Collections.getByParent?.(parentID) || [])
 			: (z.Collections.getByLibrary?.(libraryID) || []).filter((c: any) => !c.parentID);
@@ -223,6 +227,7 @@ export async function fileItemsToDailyCollection(
 	date: Date,
 	options: DailyCollectionOptions,
 	explicitLibraryID?: number,
+	auto?: AutomaticFiling,
 ): Promise<{ failed: number[]; added: number; totalSelected: number; collection: any | null }> {
 	const topItems = items.filter((it) =>
 		it && (typeof it.isRegularItem === 'function' ? it.isRegularItem() : !it.parentItemID && Boolean(it.id))
@@ -237,17 +242,18 @@ export async function fileItemsToDailyCollection(
 	if (!topItems.some(item => (item.libraryID === undefined || item.libraryID === targetLibID)
 		&& !item.deleted && !item.inTrash && item.isEditable?.() !== false))
 		return { failed: topItems.map(item => item.id), added: 0, totalSelected: topItems.length, collection: null };
-	const ensured = await ensureDailyCollectionOnly(win, date, options, targetLibID).catch(() => null);
+	const ensured = await ensureDailyCollectionOnly(win, date, options, targetLibID, auto).catch(() => null);
 	const target = ensured?.target ?? null;
 	if (!target) {
-		win.alert?.(tLocale('无法访问归档目录，未归档条目 ID ','Cannot access folder. Unfiled IDs ',win.document) + topItems.map(i=>i.id).join(', '));
+		if (!auto) win.alert?.(tLocale('无法访问归档目录，未归档条目 ID ','Cannot access folder. Unfiled IDs ',win.document) + topItems.map(i=>i.id).join(', '));
 		return { failed: topItems.map(i => i.id), added: 0, totalSelected: topItems.length, collection: null };
 	}
 	const canWrite = dailyPathGuard(win, targetLibID, ensured!.path);
-	const result = await fileMembers(topItems, target.id, targetLibID, canWrite);
-	if (retryFiling(win, result.failed)) {
+	const db = (win as any).Zotero?.DB;
+	const result = await fileMembers(topItems, target.id, targetLibID, canWrite, db, auto);
+	if (!auto && retryFiling(win, result.failed)) {
 		const failed = new Set(result.failed);
-		const retry = await fileMembers(topItems.filter(i => failed.has(i.id)), target.id, targetLibID, canWrite);
+		const retry = await fileMembers(topItems.filter(i => failed.has(i.id)), target.id, targetLibID, canWrite, db);
 		result.added += retry.added;
 		result.failed = retry.failed;
 		if (retry.failed.length) win.alert(retry.failed.join(', '));

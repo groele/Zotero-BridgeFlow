@@ -118,7 +118,8 @@ test('v1.9.7 Daily-Folder: concurrent ensureDailyCollectionOnly deduplicates col
 			this.parentID = null;
 		}
 		async getChildCollections() { return childrenByParent.get(this.id) || []; }
-		async saveTx() {
+		async saveTx(options) {
+			assert.equal(options?.skipSelect, true, 'Do not switch the active collection during background filing');
 			await new Promise((r) => setTimeout(r, 15));
 			this.id = nextId++;
 			created.push({ id: this.id, name: this.name, parentID: this.parentID });

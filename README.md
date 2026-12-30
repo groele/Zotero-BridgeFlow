@@ -2,7 +2,7 @@
 
 在 Zotero 里对照正文和补充材料，把高亮存成可回查的证据，再从 Word 引文回到论文原页和批注。
 
-**[下载稳定版 XPI](https://github.com/groele/Zotero-BridgeFlow/releases/download/v6.1.1/Zotero-BridgeFlow-6.1.1.xpi)** · [安装与校验](#installation) · [中文速查](README.zh-CN.md) · [English](README.en.md) · [反馈问题](https://github.com/groele/Zotero-BridgeFlow/issues)
+**[下载稳定版 XPI](https://github.com/groele/Zotero-BridgeFlow/releases/download/v6.1.2/Zotero-BridgeFlow-6.1.2.xpi)** · [安装与校验](#installation) · [中文速查](README.zh-CN.md) · [English](README.en.md) · [反馈问题](https://github.com/groele/Zotero-BridgeFlow/issues)
 
 <a id="quick-start"></a>
 
@@ -23,29 +23,29 @@
 
 ## 安装与校验
 
-1. 下载上方的 `Zotero-BridgeFlow-6.1.1.xpi`，保留 `.xpi` 扩展名。
+1. 下载上方的 `Zotero-BridgeFlow-6.1.2.xpi`，保留 `.xpi` 扩展名。
 2. 在 Zotero 中打开 **工具 → 插件**，点击齿轮，选择 **从文件安装插件**，打开已下载的文件。
 3. 打开 **设置 → Zotero BridgeFlow → 总览 → 功能模块**。如果也安装了 TabFlow、ViewFlow 或 CiteFlow，建议先停用功能重叠的独立插件，避免重复入口。
 
-**正式版 [6.1.1](https://github.com/groele/Zotero-BridgeFlow/releases/tag/v6.1.1)** · [最新发布](https://github.com/groele/Zotero-BridgeFlow/releases/latest) · [升级与验证记录](docs/releases/v6.1.1.md) · [变更日志](CHANGELOG.md)
+**正式版 [6.1.2](https://github.com/groele/Zotero-BridgeFlow/releases/tag/v6.1.2)** · [最新发布](https://github.com/groele/Zotero-BridgeFlow/releases/latest) · [升级与验证记录](docs/releases/v6.1.2.md) · [变更日志](CHANGELOG.md)
 
-清单声明支持 Zotero `10.0` 至 `12.*`。本地测试范围见[验证记录](docs/releases/v6.1.1.md#verification)。Word 协同面向 Windows 和 macOS，需要 Microsoft Word 与 Zotero 的 Word 集成。Linux 上不启用该联动。**拖入 Word 正文插引仅支持 Windows**。
+清单声明支持 Zotero `10.0` 至 `12.*`。本地测试范围见[验证记录](docs/releases/v6.1.2.md#verification)。Word 协同面向 Windows 和 macOS，需要 Microsoft Word 与 Zotero 的 Word 集成。Linux 上不启用该联动。**拖入 Word 正文插引仅支持 Windows**。
 
 <details>
-<summary>核对正式版安装包 · v6.1.1</summary>
+<summary>核对正式版安装包 · v6.1.2</summary>
 
-`Zotero-BridgeFlow-6.1.1.xpi` · 763,605 字节 · 19 个运行时文件
+`Zotero-BridgeFlow-6.1.2.xpi` · 764,340 字节 · 19 个运行时文件
 
 ```text
-SHA-256  891C3D066F380D58103B0247DC574A8DA43E300A3AA22B029F04B6E98280DE69
-SHA-512  398C0F1C38354D1AC9ACCC6B50FF7B65051511746BC02460FA9C0AFE53E3B11941429B1F90A24C760E2AC9D92BB94AD59865EE8F8F0B48C0831A1EE6E8C063D0
+SHA-256  4E31AD2532E248652F38BBCC07088F4F32C184B8168C5B42791B0E57B1E16F77
+SHA-512  714B011770284D394D0065F3B901C7B5A4D5E38F8B47A71EF1EE0FAF77370EB09D09CF6BD08FC861FC0D6A997AB5B5D8F9A418C658D32F63423B26090185C01E
 ```
 
-PowerShell · `Get-FileHash ./Zotero-BridgeFlow-6.1.1.xpi -Algorithm SHA256`
+PowerShell · `Get-FileHash ./Zotero-BridgeFlow-6.1.2.xpi -Algorithm SHA256`
 
-macOS · `shasum -a 256 Zotero-BridgeFlow-6.1.1.xpi`
+macOS · `shasum -a 256 Zotero-BridgeFlow-6.1.2.xpi`
 
-Linux · `sha256sum Zotero-BridgeFlow-6.1.1.xpi`
+Linux · `sha256sum Zotero-BridgeFlow-6.1.2.xpi`
 
 </details>
 
@@ -323,11 +323,11 @@ BridgeFlow 整合了 [TabFlow](https://github.com/groele/Zotero-TabFlow) 的标�
 
 ## 开发与验证
 
-插件版本 **6.1.1** · [变更日志](CHANGELOG.md) · [正式版验证范围](docs/releases/v6.1.1.md) · [提交问题](https://github.com/groele/Zotero-BridgeFlow/issues)
+插件版本 **6.1.2** · [变更日志](CHANGELOG.md) · [正式版验证范围](docs/releases/v6.1.2.md) · [提交问题](https://github.com/groele/Zotero-BridgeFlow/issues)
 
 [内核](src/kernel/)、[共享服务](src/services/)、[业务模块](src/domains/) 和[跨模块联动](src/bridges/) 通过命令、端口和事件协作。启停模块时先断开依赖，退出时等待排队的写入完成。
 
-本次更新保护组库归档，修复封面取消后读取名额不能释放的问题。详见[升级说明](docs/releases/v6.1.1.md)。
+本次本地候选版修复首次启动时引文样式尚未就绪导致的预览错误。详见[升级说明](docs/releases/v6.1.2.md)。
 
 <details>
 <summary>构建、测试与安装包校验</summary>
@@ -341,9 +341,9 @@ npm run build
 pwsh -NoProfile -File scripts/build.ps1 -VerifyOnly
 ```
 
-### 本地构建校验 (`v6.1.1`)
+### 本地构建校验 (`v6.1.2`)
 
-将 `dist/Zotero-BridgeFlow-6.1.1.xpi` 的 SHA-256 与[正式版校验值](#installation)比对。`-VerifyOnly` 会核对安装包与 `update.json` 中的 SHA-512。
+将 `dist/Zotero-BridgeFlow-6.1.2.xpi` 的 SHA-256 与[正式版校验值](#installation)比对。`-VerifyOnly` 会核对安装包与 `update.json` 中的 SHA-512。
 
 </details>
 
