@@ -327,7 +327,7 @@ BridgeFlow 整合了 [TabFlow](https://github.com/groele/Zotero-TabFlow) 的标�
 
 [内核](src/kernel/)、[共享服务](src/services/)、[业务模块](src/domains/) 和[跨模块联动](src/bridges/) 通过命令、端口和事件协作。启停模块时先断开依赖，退出时等待排队的写入完成。
 
-本次本地候选版修复首次启动时引文样式尚未就绪导致的预览错误。详见[升级说明](docs/releases/v6.1.2.md)。
+本次正式版修复首次启动时引文样式尚未就绪导致的预览错误。详见[升级说明](docs/releases/v6.1.2.md)。
 
 <details>
 <summary>构建、测试与安装包校验</summary>

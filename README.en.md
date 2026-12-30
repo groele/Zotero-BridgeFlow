@@ -339,7 +339,7 @@ Plugin version **6.1.2** · [Changelog](CHANGELOG.md) · [Release tests](docs/re
 
 The [kernel](src/kernel/), [shared services](src/services/), [domains](src/domains/) and [bridges](src/bridges/) communicate through commands, ports and events. Dependent features disconnect before module shutdown. Queued writes are awaited on exit.
 
-This local candidate waits for citation styles to load on first startup. See the [upgrade notes](docs/releases/v6.1.2.md) for details.
+This release waits for citation styles to load on first startup. See the [upgrade notes](docs/releases/v6.1.2.md) for details.
 
 <details>
 <summary>Build, test and verify the installer</summary>
