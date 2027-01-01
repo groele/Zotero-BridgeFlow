@@ -12,7 +12,7 @@ import {
 } from './gallery-board-helpers.ts';
 import {
 	galleryHostElement, createGalleryVisibilityGuard, createZoteroPaneGalleryAdapter,
-	selectZoteroGalleryItems, type ZoteroPaneGalleryAdapter,
+	type ZoteroPaneGalleryAdapter,
 } from './gallery-pane-adapter.ts';
 import { ensureGalleryStyles, galEl } from './gallery-styles.ts';
 import { syncGallerySelectionBar } from './gallery-selection-bar.ts';
@@ -87,14 +87,14 @@ export class GalleryBoardController {
 
 	private bindGallery(st: WindowGalleryState): void {
 		if (st.paneAdapter) { st.paneAdapter.rebind(); return; }
-		const adapter = createZoteroPaneGalleryAdapter(st.win);
+		const adapter = createZoteroPaneGalleryAdapter(st.win, error => this.kernel.logger.error('gallery:selection', error));
 		st.paneAdapter = adapter;
 		adapter.onRefresh(() => { if (st.open && !st.win.closed) this.renderPanel(st, true); });
 		adapter.onSelection(() => {
 			if (!st.open || st.contentTab !== 'items') return;
 			const ids = adapter.getSelectedIDs();
 			st.selectedIDs = new Set(ids);
-			if (ids.length) st.anchorItemID = ids[ids.length - 1];
+			st.anchorItemID = ids.at(-1) || 0;
 			this.syncSelectionAttributes(st);
 		});
 	}
@@ -117,11 +117,12 @@ export class GalleryBoardController {
 		}
 	}
 
-	private applyGallerySelection(st: WindowGalleryState, nextIDs: number[], anchorID?: number, focusCard = false): Promise<void> {
+	private applyGallerySelection(st: WindowGalleryState, nextIDs: number[], anchorID?: number, focusCard = false): Promise<boolean> {
+		if (!st.open || !st.paneAdapter) return Promise.resolve(false);
 		st.selectedIDs = new Set(nextIDs);
-		if (anchorID) st.anchorItemID = anchorID;
+		if (anchorID !== undefined) st.anchorItemID = anchorID;
 		this.syncSelectionAttributes(st);
-		const pending = selectZoteroGalleryItems(st.win, nextIDs);
+		const pending = st.paneAdapter.select(nextIDs);
 		if (focusCard && anchorID) {
 			const cardEl = st.layout?.ensureItemVisible(anchorID);
 			cardEl?.focus?.({ preventScroll: true });

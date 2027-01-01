@@ -1,3 +1,5 @@
+import { createGallerySelection } from './gallery-selection.ts';
+
 export function galleryHostElement(win: Window, id: string): HTMLElement | null {
 	const view = (win as any).ZoteroPane?.libraryView;
 	if (view?.getElement) return view.getElement(id) ?? null;
@@ -61,11 +63,12 @@ export interface ZoteroPaneGalleryAdapter {
 	rebind(): void;
 	destroy(): void;
 	getSelectedIDs(): number[];
+	select(ids: readonly number[]): Promise<boolean>;
 	onRefresh(fn: () => void): () => void;
 	onSelection(fn: () => void): () => void;
 }
 
-export function createZoteroPaneGalleryAdapter(win: Window): ZoteroPaneGalleryAdapter {
+export function createZoteroPaneGalleryAdapter(win: Window, report: (error: unknown) => void = () => {}): ZoteroPaneGalleryAdapter {
 	let active = true;
 	let boundItemsView: any = null;
 	let boundCollectionsView: any = null;
@@ -83,6 +86,7 @@ export function createZoteroPaneGalleryAdapter(win: Window): ZoteroPaneGalleryAd
 		}
 	};
 
+	const selection = createGallerySelection(win, () => emit(selectionListeners), report);
 	const scheduleSourceCheck = () => {
 		if (!active) return;
 		if (debounceTimer !== null) clearTimeout(debounceTimer);
@@ -98,6 +102,7 @@ export function createZoteroPaneGalleryAdapter(win: Window): ZoteroPaneGalleryAd
 	};
 
 	const detach = () => {
+		selection.reset();
 		for (const fn of cleanups) fn();
 		cleanups = [];
 		boundItemsView = null;
@@ -124,7 +129,8 @@ export function createZoteroPaneGalleryAdapter(win: Window): ZoteroPaneGalleryAd
 				'refresh', 'sort', 'setFilter', 'refreshAndMaintainSelection',
 				'changeCollectionTreeRow', 'changeCollectionTreeRows', 'notify',
 			], scheduleSourceCheck));
-			const onSel = () => { if (active) emit(selectionListeners); };
+			const onSel = () => { if (active && boundItemsView === nextItems) selection.onHostSelection(); };
+			onSel();
 			if (typeof nextItems.onSelect?.addListener === 'function') {
 				nextItems.onSelect.addListener(onSel);
 				cleanups.push(() => nextItems.onSelect?.removeListener?.(onSel));
@@ -165,10 +171,8 @@ export function createZoteroPaneGalleryAdapter(win: Window): ZoteroPaneGalleryAd
 			refreshListeners.clear();
 			selectionListeners.clear();
 		},
-		getSelectedIDs(): number[] {
-			const sel = (win as any)?.ZoteroPane?.getSelectedItems?.() || [];
-			return sel.map((it: any) => Number(it?.id || 0)).filter((n: number) => n > 0);
-		},
+		getSelectedIDs: selection.read,
+		select: ids => active ? selection.select(ids) : Promise.resolve(false),
 		onRefresh(fn) {
 			if (!active) return () => {};
 			refreshListeners.add(fn);
@@ -287,22 +291,6 @@ export function createGalleryVisibilityGuard(
 			restoreAll();
 		},
 	};
-}
-
-export async function selectZoteroGalleryItems(win: Window, ids: readonly number[]): Promise<void> {
-	const view = (win as any)?.ZoteroPane?.itemsView;
-	if (!view) return;
-	try {
-		if (!ids.length) {
-			await view.selection?.clearSelection?.();
-			return;
-		}
-		if (typeof view.selectItems === 'function') {
-			await view.selectItems([...ids], true, true);
-		} else if (typeof view.selectItem === 'function') {
-			await view.selectItem(ids[0]);
-		}
-	} catch { /* ignore */ }
 }
 
 export async function openZoteroItemContextMenu(win: Window, event: MouseEvent, expected?: ReadonlySet<number>): Promise<void> {
