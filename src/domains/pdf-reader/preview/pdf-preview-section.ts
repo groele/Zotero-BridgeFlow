@@ -291,7 +291,7 @@ export class PdfPreviewSectionController {
 			}
 		}
 		if ((state.collapsible as { open?: boolean } | null)?.open === false && !state.fullActive) {
-			if (!ctrl?.lockedAttachmentID && (itemChanged || state.loading)) disposePreviewDocument(state, true);
+			if (!ctrl?.lockedAttachmentID && (itemChanged || state.loading || state.loadTimer)) disposePreviewDocument(state, true);
 			state.item = item ?? null;
 			return enabled;
 		}
@@ -314,9 +314,10 @@ export class PdfPreviewSectionController {
 		disposePreviewDocument(state, true);
 		const runLoad = () => {
 			state.loadTimer = null;
-			if (!state.body.isConnected) return;
+			if (!state.body.isConnected || this.states.get(body) !== state) return;
+			if ((state.collapsible as { open?: boolean } | null)?.open === false && !state.fullActive) return;
 			void loadItemPreviewAttachments(state, state.item, this.onRenderError).then(() => {
-				if (ctrl && state.body.isConnected) {
+				if (ctrl && state.body.isConnected && this.states.get(body) === state) {
 					const allow = this.kernel.prefs.get('inspector.pdfPreview.neighborCompareEnable');
 					syncNeighborCompareButtons(ctrl, state.compareUI.bar, state.compare.tabType, state.attachments.length, allow ? this.latestNeighbors : null);
 				}

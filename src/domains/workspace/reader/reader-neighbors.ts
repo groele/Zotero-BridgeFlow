@@ -23,8 +23,8 @@ export function computeReaderNeighbors(win: Window, tracked: readonly TrackedTab
 	if (idx < 0) return { activeTabID, openReaders };
 	return {
 		activeTabID,
-		left: idx > 0 ? toNeighborRef(readers[idx - 1]) : undefined,
-		right: idx + 1 < readers.length ? toNeighborRef(readers[idx + 1]) : undefined,
+		left: openReaders[idx - 1],
+		right: openReaders[idx + 1],
 		openReaders,
 	};
 }
@@ -34,7 +34,7 @@ export function neighborFingerprint(payload: ReaderNeighborsPayload): string {
 		payload.activeTabID,
 		payload.left ? `${payload.left.tabID}:${payload.left.itemID}` : '',
 		payload.right ? `${payload.right.tabID}:${payload.right.itemID}` : '',
-		(payload.openReaders || []).map((r) => `${r.tabID}:${r.itemID}`).join(','),
+		JSON.stringify((payload.openReaders || []).map(r => [`${r.tabID}:${r.itemID}`, r.parentItemID, r.title])),
 	].join('|');
 }
 

@@ -13,29 +13,40 @@ export function installDocPrefsFocus(
 	const host = (globalThis as { Zotero?: any }).Zotero;
 	const integration = host?.Integration;
 	const disposers: Array<() => void> = [];
+	const watchers = new Set<() => void>();
 	if (typeof integration?.displayDialog === 'function') {
 		disposers.push(kernel.runtime.patch(integration as Record<string, unknown>, 'displayDialog', 'Word doc prefs dialog',
-			(orig) => async function (this: unknown, url: unknown, dialogOpts: unknown, io: unknown, windowType: unknown) {
+			(orig) => async function (this: unknown, ...args: unknown[]) {
+				const [url, dialogOpts] = args;
+				if (!options.isCurrent() || !/\/integrationDocPrefs\.xhtml(?:[?#]|$)/i.test(String(url))) {
+					return Reflect.apply(orig as (...a: unknown[]) => Promise<unknown>, this, args);
+				}
 				const baseOpts = typeof dialogOpts === 'string' ? dialogOpts : '';
 				const nextOpts = /\balwaysRaised\b/i.test(baseOpts) ? baseOpts : (baseOpts ? `${baseOpts},alwaysRaised` : 'alwaysRaised');
 				const stopRaise = win32.watchAndRaiseProcessDialog();
 				const startedAt = Date.now();
-				// Only pull focus until the dialog owns it, so child windows such as Manage Styles stay usable.
+				const stop = () => {
+					if (!watchers.delete(stop)) return;
+					clearInterval(pollDom);
+					stopRaise();
+				};
+				// Stop both DOM and native focus polling before a child dialog can be raised.
 				const pollDom = setInterval(() => {
 					try {
 						const cw = integration.currentWindow as (Window & { closed?: boolean }) | false;
-						if (Date.now() - startedAt > 4000 || (cw && !cw.closed && cw.document?.hasFocus?.())) {
-							clearInterval(pollDom);
+						if (!options.isCurrent() || Date.now() - startedAt > 4000 || (cw && !cw.closed && cw.document?.hasFocus?.())) {
+							stop();
 							return;
 						}
 						if (cw && !cw.closed) cw.focus?.();
 					} catch { /* ignore */ }
 				}, 40);
+				watchers.add(stop);
 				try {
-					return await Reflect.apply(orig as (...a: unknown[]) => Promise<unknown>, this, [url, nextOpts, io, windowType]);
+					args[1] = nextOpts;
+					return await Reflect.apply(orig as (...a: unknown[]) => Promise<unknown>, this, args);
 				} finally {
-					clearInterval(pollDom);
-					stopRaise();
+					stop();
 				}
 			},
 		));
@@ -54,5 +65,8 @@ export function installDocPrefsFocus(
 			},
 		));
 	}
-	return () => { for (const d of disposers.reverse()) d(); };
+	return () => {
+		for (const stop of watchers) stop();
+		for (const d of disposers.splice(0).reverse()) d();
+	};
 }

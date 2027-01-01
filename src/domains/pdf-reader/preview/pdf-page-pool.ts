@@ -77,6 +77,15 @@ const activeSlotRenders = new WeakMap<PageSlot, Promise<void>>();
 // distinct slots array, so late cleanup cannot touch a replacement document.
 const activePages = new WeakMap<PageSlot[], Set<PageSlot>>();
 
+// Untouched cards start with zero-sized canvases. Detaching the viewport
+// removes their DOM without resetting thousands of empty canvas contexts.
+export function releasePreviewPages(slots: PageSlot[]): void {
+	const pages = activePages.get(slots);
+	if (!pages) return;
+	activePages.delete(slots);
+	for (const slot of pages) releasePage(slot);
+}
+
 function releasePage(slot: PageSlot): void {
 	slot.renderToken++;
 	const cancel = slot.cancelTask;

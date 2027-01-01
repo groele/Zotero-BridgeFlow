@@ -3,6 +3,7 @@ export interface HostTabRecord {
 	type: string;
 	title?: string;
 	pinned?: boolean;
+	sleeping?: boolean;
 	audioStatus?: { active?: boolean; paused?: boolean };
 	data?: {
 		itemID?: number;

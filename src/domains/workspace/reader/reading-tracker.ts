@@ -1,5 +1,5 @@
 import { librarySelected } from '../../../services/host/library-tabs.ts';
-import { readReaderPageMetricsByTabID } from '../../../services/host/index.ts';
+import { findHostTab, readReaderPageMetricsByTabID } from '../../../services/host/index.ts';
 import { formatReadingProgress as sharedFormatReadingProgress } from '../../../services/reading-stats.ts';
 import type { WorkspaceStateStore } from '../store/state-store.ts';
 
@@ -19,10 +19,20 @@ export function readReaderPageMetrics(tabID: string): { page: number; total: num
 	return { page, total };
 }
 
+// A timer tick needs only the selected attachment, not a projection of all tabs and notes.
+export function selectedReader(win: Window & { Zotero_Tabs?: { selectedID?: string } }) {
+	const tabID = win.Zotero_Tabs?.selectedID;
+	if (!tabID || librarySelected(win)) return null;
+	const tab = findHostTab(win, tabID);
+	const id = Number(tab?.data?.itemID);
+	if (!tab?.type.startsWith('reader') || !Number.isSafeInteger(id) || id <= 0) return null;
+	return { tabID, key: 'item:' + id, type: tab.type, virtual: false };
+}
+
 export function trackActiveReaderProgress(
 	win: Window,
 	store: WorkspaceStateStore,
-	tracked: readonly { tabID: string; key: string; type: string; virtual: boolean }[],
+	tracked: readonly { tabID: string; key: string; type: string; virtual: boolean }[] | undefined,
 	elapsedSeconds: number,
 	options: ReadingTrackOptions = {},
 ): boolean {
@@ -49,7 +59,7 @@ export function trackActiveReaderProgress(
 
 	const selectedID = String((win as any).Zotero_Tabs?.selectedID || '');
 	if (!selectedID || librarySelected(win)) return false;
-	const current = tracked.find((t) => !t.virtual && t.tabID === selectedID);
+	const current = tracked ? tracked.find((t) => !t.virtual && t.tabID === selectedID) : selectedReader(win);
 	if (!current || current.key.startsWith('tab:') || !current.type.startsWith('reader')) return false;
 
 	const prevProg = store.state.readingProgress[current.key];

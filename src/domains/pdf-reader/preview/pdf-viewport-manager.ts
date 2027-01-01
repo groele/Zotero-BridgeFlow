@@ -1,6 +1,6 @@
 import { applyStatusMessage, ensureSectionConnected, syncCompareBar, createXhtmlEl as el } from './pdf-preview-ui.ts';
 import {
-	buildPreviewSlots, jumpToPreviewPage, syncPreviewControls, type PreviewState,
+	buildPreviewSlots, jumpToPreviewPage, releasePreviewPages, syncPreviewControls, type PreviewState,
 } from './pdf-page-pool.ts';
 import {
 	openPdfDocumentFromFile, pickCompareAttachment, resolveAttachmentPath, resolveSameItemPdfContext,
@@ -24,11 +24,7 @@ export function disposePreviewDocument(state: PreviewState, clearAttachments = f
 	state.loading = false;
 	state.observer?.disconnect();
 	state.observer = null;
-	for (const slot of state.slots) {
-		slot.cancelTask?.();
-		slot.canvas.width = 0;
-		slot.canvas.height = 0;
-	}
+	releasePreviewPages(state.slots);
 	state.slots = [];
 	// Gecko can keep an old offset across DOM replacement until the next layout.
 	// Reset it while the old scroll range exists, before attaching another PDF.

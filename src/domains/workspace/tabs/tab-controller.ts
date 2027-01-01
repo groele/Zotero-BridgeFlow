@@ -1,4 +1,4 @@
-import { librarySelected } from '../../../services/host/library-tabs.ts';
+import { selectedReader } from '../reader/reading-tracker.ts';
 import { previewRestore } from './restore-preview.ts';
 import { projectWorkspaceTabs } from './tab-projection.ts';
 import { closeWorkspaceTabs, isTabBusy, sleepTrackedTabs } from './tab-close.ts';
@@ -329,16 +329,13 @@ export class WorkspaceTabController {
 	}
 
 	resolveActiveReaderSnapshot(win: Window): { tabID: string; key: string; page: number; total: number } | null {
-		const selectedID = String((win as any).Zotero_Tabs?.selectedID || '');
-		if (!selectedID || librarySelected(win)) return null;
-		const current = this.buildTrackedTabs(win).find((t) => !t.virtual && t.tabID === selectedID);
-		if (!current || current.key.startsWith('tab:') || !current.type.startsWith('reader')) return null;
-		const { page, total } = readReaderPageMetrics(selectedID);
-		return { tabID: selectedID, key: current.key, page, total };
+		const current = selectedReader(win);
+		if (!current) return null;
+		return { tabID: current.tabID, key: current.key, ...readReaderPageMetrics(current.tabID) };
 	}
 
 	trackReadingProgress(win: Window, elapsedSeconds: number, options?: ReadingTrackOptions): boolean {
-		return trackActiveReaderProgress(win, this.store, this.buildTrackedTabs(win), elapsedSeconds, options);
+		return trackActiveReaderProgress(win, this.store, undefined, elapsedSeconds, options);
 	}
 
 	openGroupAnnotationMatrix(win: Window, groupId?: string): void {

@@ -10,7 +10,7 @@ import { WorkspaceSpotlightEngine } from './spotlight/spotlight-engine.ts';
 import { computeReaderNeighbors, ReaderNeighborPublisher } from './reader/reader-neighbors.ts';
 import { WorkspaceStateStore } from './store/state-store.ts';
 import { WorkspaceTabController } from './tabs/tab-controller.ts';
-import { invalidateTabProjectionCache } from './tabs/tab-projection.ts';
+import { activatedTabs, invalidateTabProjectionCache } from './tabs/tab-projection.ts';
 import { buildWorkspaceGroupSummaries } from './workspace-group-emitter.ts';
 import {
 	flushWorkspaceReadingProgress, importBriefNotesWithLibraryMatch,
@@ -293,19 +293,14 @@ export class WorkspaceDomainModule implements DomainModule {
 			this.lastActivityAt = Date.now();
 		}
 		for (const win of this.windows.keys()) {
-			const tracked = this.tabs.buildTrackedTabs(win);
-
-			for (const id of tabIDs) {
-				const tab = tracked.find((t) => t.tabID === id);
-				if (!tab) continue;
-				if (event === 'select' || event === 'add') {
-					this.store.touchViewed(tab.key);
+			if (event === 'select' || event === 'add') {
+				for (const { key, unloaded } of activatedTabs(win, tabIDs)) {
+					this.store.touchViewed(key);
 					this.readingDirty = true;
-					this.store.removeVirtualMember(tab.key);
-					if (tab.sleeping) this.store.setSleeping(tab.key, false);
-					if (tab.groupId && this.store.state.collapsed.includes(tab.groupId)) {
-						this.store.setCollapsed(tab.groupId, false);
-					}
+					this.store.removeVirtualMember(key);
+					if (unloaded || this.store.isSleeping(key)) this.store.setSleeping(key, false);
+					const group = this.store.groupOfKey(key);
+					if (group && this.store.state.collapsed.includes(group)) this.store.setCollapsed(group, false);
 				}
 			}
 			const snap = this.tabs.resolveActiveReaderSnapshot(win);

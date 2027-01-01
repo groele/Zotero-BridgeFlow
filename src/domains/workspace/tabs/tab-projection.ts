@@ -15,6 +15,20 @@ interface NativeTab {
 }
 
 const MAX_COLLECTION_CACHE = 400;
+function nativeKey(tab: NativeTab, itemID = Number(tab.data?.itemID || 0)): string {
+	return itemID > 0 ? `item:${itemID}` : `tab:${tab.id}`;
+}
+
+export function activatedTabs(win: Window, ids: readonly string[]) {
+	const requested = new Set(ids);
+	const result = [];
+	for (const tab of getHostTabs(win)) {
+		if (!requested.has(tab.id) || isLibraryRecord(tab)) continue;
+		result.push({ key: nativeKey(tab), unloaded: tab.type.endsWith('-unloaded') });
+		if (result.length === requested.size) break;
+	}
+	return result;
+}
 const collectionNameCache = new Map<number, { stamp: string; name: string }>();
 
 export function invalidateTabProjectionCache(itemIDs?: readonly number[]): void {
@@ -83,7 +97,7 @@ export function projectWorkspaceTabs(win: Window, store: WorkspaceStateStore, pr
 	for (const tab of native) {
 		if (isLibraryRecord(tab)) continue;
 		const itemID = Number(tab.data?.itemID || 0);
-		const key = itemID > 0 ? `item:${itemID}` : `tab:${tab.id}`;
+		const key = nativeKey(tab, itemID);
 		live.add(key);
 		append(describe(key, itemID, tab.type, tab.title || ''), tab);
 	}

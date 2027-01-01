@@ -59,7 +59,7 @@ export function flushWorkspaceReadingProgress(
 				overrideKey: prev.key, overrideLastPage: prev.page, overrideTotalPages: prev.total,
 				idleCutoffMs, lastActivityAt: nextActivityAt, now, allowUnfocused,
 			})
-			: ctx.tabs.trackReadingProgress(win, Math.max(1, elapsed), {
+			: !usePreviousReader && ctx.tabs.trackReadingProgress(win, Math.max(1, elapsed), {
 				idleCutoffMs, lastActivityAt: nextActivityAt, now, allowUnfocused,
 				onPageChanged: () => { nextActivityAt = now; },
 			});

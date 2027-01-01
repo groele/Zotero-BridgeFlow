@@ -36,8 +36,7 @@ export class WorkspaceWindowUI {
 	private readonly lifetime: AbortController | null;
 	private readonly onActivity?: () => void;
 	private readonly onWindowBlur?: () => void;
-	private readonly boundReaderDocs = new WeakSet<Document>();
-	private readonly boundReaderTabIDs = new Set<string>();
+	private readonly readerListeners = new Map<Document, AbortController>();
 	private readonly readerBindRetries = new Map<string, number>();
 	private lastActivitySentAt = 0;
 	private lastBlurSentAt = 0;
@@ -151,29 +150,35 @@ export class WorkspaceWindowUI {
 		}
 		const nativeTabs = getHostTabs(this.win);
 		const openIds = new Set<string>();
+		const currentDocs = new Set<Document>();
 		let needsRetry = false;
 		for (const tab of nativeTabs) {
 			if (!tab?.id || tab.type !== 'reader') continue;
+			if (tab.sleeping || tab.data?.sleeping) continue;
 			openIds.add(tab.id);
-			if (Boolean((tab as any).sleeping || (tab as any).data?.sleeping)) continue;
-			const iframeDoc = getReaderPrimaryDocument((globalThis as any).Zotero?.Reader?.getByTabID?.(tab.id)) ?? undefined;
+			let iframeDoc: Document | null = null;
+			try { iframeDoc = getReaderPrimaryDocument((globalThis as any).Zotero?.Reader?.getByTabID?.(tab.id)); }
+			catch { /* A reader can be between iframe documents during a tab reload. */ }
 			if (!iframeDoc) {
 				const retries = (this.readerBindRetries.get(tab.id) ?? 0) + 1;
 				if (retries <= 20) { this.readerBindRetries.set(tab.id, retries); needsRetry = true; }
 				continue;
 			}
 			this.readerBindRetries.delete(tab.id);
-			this.boundReaderTabIDs.add(tab.id);
-			if (this.boundReaderDocs.has(iframeDoc)) continue;
-			this.boundReaderDocs.add(iframeDoc);
-			const sig = this.lifetime.signal;
+			currentDocs.add(iframeDoc);
+			if (this.readerListeners.has(iframeDoc)) continue;
+			const controller = new (this.win as Window & typeof globalThis).AbortController();
+			this.readerListeners.set(iframeDoc, controller);
+			const sig = controller.signal;
 			iframeDoc.addEventListener('keydown', this.onKeydown, { capture: true, signal: sig });
 			iframeDoc.addEventListener('pointerdown', this.onInputActivity, { capture: true, passive: true, signal: sig });
 			iframeDoc.addEventListener('keydown', this.onInputActivity, { capture: true, passive: true, signal: sig });
 			iframeDoc.addEventListener('wheel', this.onInputActivity, { capture: true, passive: true, signal: sig });
 		}
-		for (const prevId of this.boundReaderTabIDs) {
-			if (!openIds.has(prevId)) this.boundReaderTabIDs.delete(prevId);
+		for (const [doc, ctrl] of this.readerListeners) {
+			if (currentDocs.has(doc)) continue;
+			ctrl.abort();
+			this.readerListeners.delete(doc);
 		}
 		for (const prevId of [...this.readerBindRetries.keys()]) {
 			if (!openIds.has(prevId)) this.readerBindRetries.delete(prevId);
@@ -199,6 +204,9 @@ export class WorkspaceWindowUI {
 		this.tabObserver?.disconnect();
 		this.tabObserver = null;
 		this.lifetime?.abort();
+		for (const controller of this.readerListeners.values()) controller.abort();
+		this.readerListeners.clear();
+		this.readerBindRetries.clear();
 		this.horizontal?.destroy();
 		this.sidebar?.destroy();
 		this.tabMenu?.destroy();
