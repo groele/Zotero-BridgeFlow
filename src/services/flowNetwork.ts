@@ -2,7 +2,7 @@
 // Only a waiting ticket can wake its own caller. Never share request headers,
 // paths, bodies, transport objects, response data or a credential fingerprint.
 type Client = "RefFlow" | "MetaFlow" | "BridgeFlow";
-interface Ticket { client: Client; origin: string; ready: () => boolean; wake: () => void; drop: () => void }
+interface Ticket { client: Client; origin: string; ready: () => boolean; wake: () => void; drop: () => void; checkPressure?: () => void }
 interface Lane { waiting: number; limit: number }
 interface Cooldown { until: number; status: number }
 interface State {
@@ -40,24 +40,49 @@ function empty(): State {
   };
 }
 
+// Another add-on version may own this property. Keep a bounded local queue
+// if that registry cannot be joined, without replacing another client's state.
+function join(host: Registry, client: Client): Connection {
+  const state = host.ZoteroFlowNetworkV1;
+  if (state === undefined) {
+    const fresh = empty();
+    Object.defineProperty(host, "ZoteroFlowNetworkV1", { value: fresh, configurable: true });
+    fresh.clients.push(client);
+    return { host, state: fresh, client, waiting: new Set() };
+  }
+  const mutableList = (list: unknown) => Array.isArray(list) && Object.isExtensible(list);
+  if (state?.protocol !== 1 || ![state.clients, state.active, state.pending].every(mutableList)
+    || !state.last || !Number.isFinite(state.last[client]) || !Number.isFinite(state.turn)
+    || Object.isFrozen(state) || Object.isFrozen(state.last)
+    || typeof state.cooldowns?.get !== "function" || typeof state.cooldowns.set !== "function"
+    || typeof state.cooldowns.delete !== "function" || typeof state.cooldowns.keys !== "function") {
+    throw new Error("Incompatible Flow network registry");
+  }
+  state.clients.push(client);
+  return { host, state, client, waiting: new Set() };
+}
+
 export function connectFlowNetwork(host: object, client: Client) {
   if (connection?.host === host && connection.client === client)
     return;
   disconnectFlowNetwork();
-  const registry = host as Registry;
-  const state = registry.ZoteroFlowNetworkV1 ?? empty();
-  if (state.protocol !== 1 || !Array.isArray(state.clients) || !Array.isArray(state.pending))
-    throw new Error("Incompatible Flow network registry");
-  if (registry.ZoteroFlowNetworkV1 === undefined)
-    Object.defineProperty(host, "ZoteroFlowNetworkV1", { value: state, configurable: true });
-  state.clients.push(client);
-  connection = { host: registry, state, client, waiting: new Set() };
+  try {
+    connection = join(host, client);
+  }
+  catch {
+    connection = { ...join({}, client), host };
+  }
   stopped = false;
 }
 
 function retire({ state, host }: Connection) {
-  if (!state.clients.length && !state.active.length && !state.pending.length && host.ZoteroFlowNetworkV1 === state)
-    delete host.ZoteroFlowNetworkV1;
+  if (state.clients.length || state.active.length || state.pending.length)
+    return;
+  try {
+    if (host.ZoteroFlowNetworkV1 === state)
+      delete host.ZoteroFlowNetworkV1;
+  }
+  catch { /* A foreign host property can become inaccessible during shutdown. */ }
 }
 
 export function cancelFlowQueue() {
@@ -73,7 +98,9 @@ export function disconnectFlowNetwork() {
   const entry = connection;
   stopped = true;
   cancelFlowQueue();
-  entry.state.clients.splice(entry.state.clients.indexOf(entry.client), 1);
+  const index = entry.state.clients.indexOf(entry.client);
+  if (index >= 0)
+    entry.state.clients.splice(index, 1);
   connection = undefined;
   retire(entry);
 }
@@ -169,7 +196,7 @@ export function runFlowNetwork<T>(
     return send(() => {});
   const { state, client } = owner;
   const defer = (status: number, ms: number) => {
-    if ((status !== 503 && (status !== 429 || privateRequest)) || !(ms > 0) || !Number.isFinite(ms))
+    if (owner !== connection || (status !== 503 && (status !== 429 || privateRequest)) || !(ms > 0) || !Number.isFinite(ms))
       return;
     const until = Math.min(Number.MAX_SAFE_INTEGER, Date.now() + ms);
     const key = `${status}:${origin}`;
@@ -186,6 +213,16 @@ export function runFlowNetwork<T>(
     if (state.cooldowns.size >= 128)
       state.cooldowns.delete(state.cooldowns.keys().next().value!);
     state.cooldowns.set(key, { status, until });
+    // Release blocked lanes even if no slot is available to wake them. Older
+    // v1 tickets still check the cooldown when they start.
+    for (let i = state.pending.length - 1; i >= 0; i--) {
+      const job = state.pending[i];
+      try {
+        if (job.origin === origin)
+          job.checkPressure?.();
+      }
+      catch { discard(state, job); }
+    }
   };
   return new Promise<T>((resolve, reject) => {
     let timer: ReturnType<typeof globalThis.setTimeout> | undefined;
@@ -198,9 +235,9 @@ export function runFlowNetwork<T>(
         state.pending.splice(pos, 1);
       // Losing a window must still settle the promise after unlinking it.
       try {
-        globalThis.clearTimeout(timer);
         if (gate)
           gate.lane.waiting--;
+        globalThis.clearTimeout(timer);
         signal?.removeEventListener("abort", ticket.drop);
       }
       catch (error) {
@@ -253,7 +290,14 @@ export function runFlowNetwork<T>(
         catch (error) { reject(error); }
       }
     };
-    ticket = { origin, client, ready, wake, drop };
+    const checkPressure = () => {
+      const blocked = pressure(state, origin, privateRequest);
+      if (blocked && remove()) {
+        state.rejected++;
+        reject(blocked);
+      }
+    };
+    ticket = { origin, client, ready, wake, drop, checkPressure };
     if (state.active.length < 12 && sameOrigin(state, origin) < 4 && ready()) {
       start();
       return;

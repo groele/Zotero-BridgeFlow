@@ -2,7 +2,7 @@
 
 Compare a paper with its supplements, save highlights as evidence you can trace back to the page, and follow citations in a Word draft back to your papers and annotations. The reading, evidence and figure tools also work without Word.
 
-**[Download the release XPI](https://github.com/groele/Zotero-BridgeFlow/releases/download/v6.1.5/Zotero-BridgeFlow-6.1.5.xpi)** · [Install and verify](#installation) · [简体中文](README.md) · [中文速查](README.zh-CN.md) · [Report an issue](https://github.com/groele/Zotero-BridgeFlow/issues)
+**[Download the release XPI](https://github.com/groele/Zotero-BridgeFlow/releases/download/v6.1.6/Zotero-BridgeFlow-6.1.6.xpi)** · [Install and verify](#installation) · [简体中文](README.md) · [中文速查](README.zh-CN.md) · [Report an issue](https://github.com/groele/Zotero-BridgeFlow/issues)
 
 <a id="quick-start"></a>
 
@@ -23,29 +23,29 @@ Compare a paper with its supplements, save highlights as evidence you can trace 
 
 ## Install and verify
 
-1. Download `Zotero-BridgeFlow-6.1.5.xpi` and keep the `.xpi` extension.
+1. Download `Zotero-BridgeFlow-6.1.6.xpi` and keep the `.xpi` extension.
 2. In Zotero, open **Tools → Plugins**, click the gear and select **Install Plugin From File**. Choose the downloaded file.
 3. Open **Settings → Zotero BridgeFlow → Overview → Modules**. If you use the standalone TabFlow, ViewFlow or CiteFlow add-ons, consider disabling overlapping features to avoid duplicate controls.
 
-**Release [6.1.5](https://github.com/groele/Zotero-BridgeFlow/releases/tag/v6.1.5)** · [Latest release](https://github.com/groele/Zotero-BridgeFlow/releases/latest) · [Upgrade notes and test coverage](docs/releases/v6.1.5.md) · [Changelog](CHANGELOG.md)
+**Release [6.1.6](https://github.com/groele/Zotero-BridgeFlow/releases/tag/v6.1.6)** · [Latest release](https://github.com/groele/Zotero-BridgeFlow/releases/latest) · [Upgrade notes and test coverage](docs/releases/v6.1.6.md) · [Changelog](CHANGELOG.md)
 
-The manifest targets Zotero `10.0` through `12.*`. See the [test coverage](docs/releases/v6.1.5.md#verification) for the versions and workflows checked on Windows. Word features target Windows and macOS and require Microsoft Word with Zotero’s Word integration. They are disabled on Linux. **Drag-to-cite is Windows-only.**
+The manifest targets Zotero `10.0` through `12.*`. See the [test coverage](docs/releases/v6.1.6.md#verification) for the versions and workflows checked on Windows. Word features target Windows and macOS and require Microsoft Word with Zotero’s Word integration. They are disabled on Linux. **Drag-to-cite is Windows-only.**
 
 <details>
-<summary>Verify the release installer · v6.1.5</summary>
+<summary>Verify the release installer · v6.1.6</summary>
 
-`Zotero-BridgeFlow-6.1.5.xpi` · 765,534 bytes · 19 runtime files
+`Zotero-BridgeFlow-6.1.6.xpi` · 765,759 bytes · 19 runtime files
 
 ```text
-SHA-256  D7DC30FBD1E437FC1EF36279437ABF01B3682B4ABF8ECBFD4EA7E478BD7E2128
-SHA-512  CF063A123ED407AB46FBDBAE7DFE7CF2937B5EDAACEC154D7564DF2E64DCD2AA8D553586B8A3E162DF5B3C1FC02743B9C8C6FE3B3851AC0BADDB5153B013C072
+SHA-256  6132048496B440F91A4487BF15CA2D121D0511EF876628510E8A38F1097E9F39
+SHA-512  007ED0AC3E49BF0E3187A14F7AD2A8E61520D73401226AE761ED7BCD94A4DCF2602B12C4ED60FB1EF9E8172B2174B2F4116C02D3816643D77ECC0D3646526E15
 ```
 
-PowerShell · `Get-FileHash ./Zotero-BridgeFlow-6.1.5.xpi -Algorithm SHA256`
+PowerShell · `Get-FileHash ./Zotero-BridgeFlow-6.1.6.xpi -Algorithm SHA256`
 
-macOS · `shasum -a 256 Zotero-BridgeFlow-6.1.5.xpi`
+macOS · `shasum -a 256 Zotero-BridgeFlow-6.1.6.xpi`
 
-Linux · `sha256sum Zotero-BridgeFlow-6.1.5.xpi`
+Linux · `sha256sum Zotero-BridgeFlow-6.1.6.xpi`
 
 </details>
 
@@ -335,11 +335,11 @@ Before downgrading, close Zotero, copy the entire `reading` folder and restore t
 
 ## Development and verification
 
-Plugin version **6.1.5** · [Changelog](CHANGELOG.md) · [Release tests](docs/releases/v6.1.5.md) · [Report an issue](https://github.com/groele/Zotero-BridgeFlow/issues)
+Plugin version **6.1.6** · [Changelog](CHANGELOG.md) · [Release tests](docs/releases/v6.1.6.md) · [Report an issue](https://github.com/groele/Zotero-BridgeFlow/issues)
 
 The [kernel](src/kernel/), [shared services](src/services/), [domains](src/domains/) and [bridges](src/bridges/) communicate through commands, ports and events. Dependent features disconnect before module shutdown. Queued writes are awaited on exit.
 
-Switching tabs cancels pending gallery selections. The gallery checks the current items before opening a context menu. See the [upgrade notes](docs/releases/v6.1.5.md).
+Local concurrency limits remain active if the shared registry is unavailable. Late throttle notifications from unloaded clients are ignored. See the [upgrade notes](docs/releases/v6.1.6.md).
 
 <details>
 <summary>Build, test and verify the installer</summary>
@@ -353,9 +353,9 @@ npm run build
 pwsh -NoProfile -File scripts/build.ps1 -VerifyOnly
 ```
 
-### Local build verification (`v6.1.5`)
+### Local build verification (`v6.1.6`)
 
-Compare the SHA-256 of `dist/Zotero-BridgeFlow-6.1.5.xpi` with the [local checksum](#installation). The `-VerifyOnly` option checks the installer against the SHA-512 in `update.json`.
+Compare the SHA-256 of `dist/Zotero-BridgeFlow-6.1.6.xpi` with the [local checksum](#installation). The `-VerifyOnly` option checks the installer against the SHA-512 in `update.json`.
 
 </details>
 
