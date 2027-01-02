@@ -58,11 +58,11 @@ export function createGalleryCardElementFactory(deps: GalleryCardFactoryDeps) {
 					deps.applySelection([picked.itemID], picked.itemID);
 				}
 			},
-			onContextMenu: async (picked, _el, ev) => {
+			onContextMenu: async (picked, el, ev) => {
 				if (!deps.getSelectedIDs().has(picked.itemID)) {
 					if (!await deps.applySelection([picked.itemID], picked.itemID)) return;
 				}
-				if (!deps.getSelectedIDs().has(picked.itemID) || deps.win.closed) return;
+				if (!el.isConnected || !deps.getSelectedIDs().has(picked.itemID) || deps.win.closed) return;
 				await openZoteroItemContextMenu(deps.win, ev, deps.getSelectedIDs());
 			},
 			onOpenReader: (picked, ev) => {

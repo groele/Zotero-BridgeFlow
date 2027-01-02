@@ -14,6 +14,12 @@ interface Pane {
 	getSelectedItems?(asIDs: true): number[];
 }
 
+export function galleryTabGuard(win: Window): () => boolean {
+	const tabs = () => (win as Window & { Zotero_Tabs?: { selectedID?: string; selectedType?: string } }).Zotero_Tabs;
+	const id = tabs()?.selectedID;
+	return () => !win.closed && tabs()?.selectedID === id && (tabs()?.selectedType ?? 'library') === 'library';
+}
+
 function matches(ids: readonly number[], selected: readonly number[]): boolean {
 	if (ids.length !== selected.length) return false;
 	const expected = new Set(ids);
@@ -57,7 +63,8 @@ export function createGallerySelection(win: Window, notify: () => void, report: 
 		const provider = view.rowProvider;
 		const scope = () => view.collectionTreeRows?.map(row => row.id).join(',');
 		const collection = scope();
-		const current = () => token === epoch && !win.closed && library?.isConnected !== false
+		const sameTab = galleryTabGuard(win);
+		const current = () => token === epoch && sameTab() && library?.isConnected !== false
 			&& pane()?.libraryView === library && pane()?.itemsView === view
 			&& view.rowProvider === provider && scope() === collection;
 		// Share one bounded wait budget across dispatch and acknowledgement.

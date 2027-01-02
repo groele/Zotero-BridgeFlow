@@ -103,6 +103,18 @@ test('a permanently detached tree times out without writing to the stub', { time
 	assert.deepEqual(calls, []);
 });
 
+test('a reader tab taking focus cancels a deferred gallery write even when the library view is reused', async t => {
+	const { win, adapter, view, calls } = fixture(t);
+	win.Zotero_Tabs = { selectedID: 'library', selectedType: 'library' };
+	const pending = adapter.select([2]);
+	win.Zotero_Tabs.selectedID = 'reader-2';
+	win.Zotero_Tabs.selectedType = 'reader';
+	view.tree = {};
+	assert.equal(await pending, false);
+	assert.equal(await adapter.select([3]), false);
+	assert.deepEqual(calls, []);
+});
+
 test('a redraw after dispatch delays readback without submitting the same selection twice', async t => {
 	const { view, adapter, calls } = fixture(t, true);
 	const write = view.selectItems;

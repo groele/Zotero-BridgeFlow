@@ -1,4 +1,4 @@
-import { createGallerySelection } from './gallery-selection.ts';
+import { createGallerySelection, galleryTabGuard } from './gallery-selection.ts';
 
 export function galleryHostElement(win: Window, id: string): HTMLElement | null {
 	const view = (win as any).ZoteroPane?.libraryView;
@@ -297,16 +297,26 @@ export async function openZoteroItemContextMenu(win: Window, event: MouseEvent, 
 	const pane = (win as any)?.ZoteroPane;
 	if (!pane) return;
 	try {
-		if (expected && typeof pane.getSelectedItems === 'function') {
+		const sameTab = galleryTabGuard(win);
+		const view = pane.itemsView;
+		const library = pane.libraryView;
+		const current = () => {
+			if (!sameTab() || (event.target as Node | null)?.isConnected === false
+				|| pane !== (win as any).ZoteroPane || library !== pane.libraryView
+				|| library?.isConnected === false || view !== pane.itemsView) return false;
+			if (!expected) return true;
+			if (!expected.size || typeof pane.getSelectedItems !== 'function') return false;
 			const ids = pane.getSelectedItems(true) as number[];
-			if (ids.length !== expected.size || ids.some(id => !expected.has(id))) return;
-		}
+			return ids.length === expected.size && ids.every(id => expected.has(id));
+		};
+		if (!current()) return;
 		if (typeof pane.onItemsContextMenuOpen === 'function') {
 			await pane.onItemsContextMenuOpen.call(pane, event);
 			return;
 		}
 		if (typeof pane.buildItemContextMenu === 'function') {
 			await pane.buildItemContextMenu.call(pane);
+			if (!current()) return;
 			const menu = win.document?.getElementById('zotero-itemmenu') as any;
 			menu?.openPopupAtScreen?.(event.screenX + 1, event.screenY + 1, true);
 		}
